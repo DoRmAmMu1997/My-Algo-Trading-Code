@@ -15202,3 +15202,63 @@ the gap-down was BOUGHT (+0.45R at 09:20, +0.59 / +0.26 by half), which is v5v's
 "gap-downs have tended to be bought", not IH's sell. No rule; a SELL note on a
 flat open after a normal up day carries no measured edge of its own, so the
 ordinary pattern + confirmation still has to carry the trade.
+
+## November 30 pre-open note
+
+[Prediction For 30 NOV 2026](https://www.youtube.com/watch?v=Kj_UwjaP3Q8), uploaded
+2026-11-29 21:01 IST (Sunday), 1:28, 11 transcript segments, read in full.
+
+**Read.** All three indices saw continuous selling on 27 Nov. Sellers came in, but
+with the holiday (the weekend) in between they booked and did not hold their
+positions, so there are no sellers to target: go with the selling.
+
+**Plan.**
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | SELL, with the selling |
+| GAP DOWN | SELL, same plan |
+
+**Levels.** The transcript garbled four levels, read from the frames at 0:29 to
+0:36 and 1:19:
+
+- **BankNIFTY's "6463600"** is drawn at 64,006.4 and 63,605.3, recorded as
+  64,000 and 63,600.
+- **BankNIFTY's "6250"** is drawn at 62,049.4, recorded as 62,050; its 62,500 is
+  drawn at 62,506.6.
+- **NIFTY's "2580"** is drawn at 25,882.1, recorded as 25,880.
+- **NIFTY's spoken 25,740** is drawn at 25,742.5; the spoken level wins.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,740 / 25,880 | 25,400 / 25,260 |
+| BankNIFTY | 63,600 / 64,000 | 62,500 / 62,050 |
+| Sensex | 84,000 / 84,420 | 82,800 / 82,500 |
+
+**How it meets the corpus.** 27 Nov fell 1.17% at the 3:15 level (25,897.40 to
+25,594.35) and closed at 0.083 of its range, its low at 15:12. Checked by running
+`pivot_and_levels` on the CSVs with simulated 30 Nov opens:
+
+- **v5x's scope is met on a FLAT open:** a one-way selling day closing in its
+  bottom third. It allows the BUY side while NIFTY's next 500 under the open and
+  BankNIFTY's next 500 hold, against the note's SELL; v5z then decides a cross
+  of those numbers.
+- **v6i applies on a GAP_UP** (an open at 25,722 or higher): a fall of 1% or more
+  and not an expiry day, so the note's gap-up SELL waits until 09:30, and from
+  09:30 to 09:45 a short while NIFTY is still above the open gets one more reason.
+- **v6c's opening follow is NOT active:** the low came at 15:12, after 13:30.
+- **v6e's veto is off** (no up days), **v6g** does not apply (0.083 is under its
+  third), and **v6h** and **v6a** do not apply: 30 Nov is not NIFTY's expiry
+  (1 Dec is).
+
+`test_shipped_note_matches_november_30_intraday_hunter_plan` pins the date gate,
+the source, both plan lines, the context and all twelve levels. Each of these 7
+mutations fails it, and the unmutated note passes:
+
+* NIFTY's 25,740 recorded as drawn (25,742);
+* BankNIFTY's 62,050 recorded as 62,550;
+* the gap-down branch turned into BUY;
+* the date set to November 27;
+* BankNIFTY's resistances swapped;
+* the sell branch's reason dropped;
+* a Sensex support moved by 500 points.

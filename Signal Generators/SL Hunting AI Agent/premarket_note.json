@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-11-27",
-  "source": "Intraday Hunter, 'Prediction For 27 NOV 2026' (8pJdKxgHcY0, uploaded 2026-11-26)",
-  "context": "November 26 had little momentum either way, but the market held itself up all day, so buyers are seated in all three indices and can be targeted.",
+  "for_date": "2026-11-30",
+  "source": "Intraday Hunter, 'Prediction For 30 NOV 2026' (Kj_UwjaP3Q8, uploaded 2026-11-29)",
+  "context": "November 27 sold off continuously in all three indices, but with the weekend in between the sellers booked and did not hold, so there are no sellers to target: go with the selling.",
   "plan": [
-    "FLAT TO GAP UP -> SELL: target the seated buyers; identify selling-side setups.",
-    "GAP DOWN -> SELL, MORE RISK: IH keeps the same plan of targeting the buyers, but warns the risk is higher."
+    "FLAT TO GAP UP -> SELL, WITH THE SELLING: the sellers booked and left, so they cannot be targeted; identify selling-side setups.",
+    "GAP DOWN -> SELL, SAME PLAN: IH keeps the selling-side plan on a gap down too."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        26000,
-        26120
+        25740,
+        25880
       ],
       "support": [
-        25630,
-        25480
+        25400,
+        25260
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64090,
-        64700
+        63600,
+        64000
       ],
       "support": [
-        63190,
-        62680
+        62500,
+        62050
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        84800,
-        85200
+        84000,
+        84420
       ],
       "support": [
-        83800,
-        83200
+        82800,
+        82500
       ]
     }
   ]
