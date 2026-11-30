@@ -361,7 +361,11 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # Windows). Same standing check: on the next session decisions return and
     # "SLHuntingAgent decision latency" has not crept up. If either fails, revert
     # this pin first.
-    assert "claude-agent-sdk==0.2.185" in ai
+    # 0.2.185 -> 0.2.189 (2026-11-30, PR #256). CLI-only: a diff of the installed
+    # package against 0.2.185 shows nothing but the two version strings, and the
+    # bundled CLI moves 2.1.328 -> 2.1.332. The win_amd64 wheel ships
+    # _bundled/claude.exe (`--version` = 2.1.332 on Windows). Same standing check.
+    assert "claude-agent-sdk==0.2.189" in ai
     # 2.13.4 -> 2.13.5 (2026-09-02, PR #151). Patch. Still inside every window
     # that matters: mcp 1.29.1 wants pydantic>=2.11.0,<3.0.0 and openai-codex
     # wants >=2.12, and the strict models both agents rely on are unaffected.
@@ -493,7 +497,16 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # build_isolated_thread_config switches off that 0.167.2 listed. The lockstep
     # CLI, openai-codex-cli-bin 0.170.0, publishes a win_amd64 wheel. Standing
     # check unchanged.
-    assert "openai-codex==0.170.0" in ai
+    # 0.170.0 -> 0.172.0 (2026-11-30, PR #256). Again only the generated
+    # protocol models moved (v2_all.py, notification_registry.py); every
+    # hand-written module is byte-identical. Same isolated introspection, all
+    # surfaces identical, the four item types the evidence gate reads keep their
+    # `type` literals (mcpToolCall keeps tool/status), and `codex features list`
+    # on the 0.172.0 CLI lists the same flags build_isolated_thread_config
+    # switches off as 0.170.0 did. The lockstep CLI, openai-codex-cli-bin
+    # 0.172.0, ships a win_amd64 wheel (installed and run here). Standing check
+    # unchanged.
+    assert "openai-codex==0.172.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
