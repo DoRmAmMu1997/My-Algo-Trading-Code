@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-11-30",
-  "source": "Intraday Hunter, 'Prediction For 30 NOV 2026' (Kj_UwjaP3Q8, uploaded 2026-11-29)",
-  "context": "November 27 sold off continuously in all three indices, but with the weekend in between the sellers booked and did not hold, so there are no sellers to target: go with the selling.",
+  "for_date": "2026-12-01",
+  "source": "Intraday Hunter, 'Prediction For 01 DEC 2026' (ZYX0GuY3duU, uploaded 2026-11-30)",
+  "context": "November 30 showed continuous positive momentum in all three indices, so buyers held positions and are seated. NIFTY expires tomorrow.",
   "plan": [
-    "FLAT TO GAP UP -> SELL, WITH THE SELLING: the sellers booked and left, so they cannot be targeted; identify selling-side setups.",
-    "GAP DOWN -> SELL, SAME PLAN: IH keeps the selling-side plan on a gap down too."
+    "FLAT TO GAP DOWN -> SELL: target the seated buyers; identify selling-side setups.",
+    "GAP UP -> BUY, WITH THE MARKET: a gap up puts the buyers in good profit and confidence, so they cannot be targeted; identify buying-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25740,
-        25880
+        26076,
+        26200
       ],
       "support": [
-        25400,
-        25260
+        25870,
+        25760
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        63600,
-        64000
+        64500,
+        65000
       ],
       "support": [
-        62500,
-        62050
+        63960,
+        63500
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        84000,
-        84420
+        85200,
+        85770
       ],
       "support": [
-        82800,
-        82500
+        84420,
+        84000
       ]
     }
   ]

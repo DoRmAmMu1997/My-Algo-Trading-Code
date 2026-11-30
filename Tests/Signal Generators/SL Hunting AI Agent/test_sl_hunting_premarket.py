@@ -228,45 +228,45 @@ def test_shipped_note_targets_the_next_TRADING_day_not_the_next_calendar_day():
     )
 
 
-def test_shipped_note_matches_november_30_intraday_hunter_plan():
-    """Render the Sunday 29 Nov forecast for Monday: SELL on any open, with the selling.
+def test_shipped_note_matches_december_1_intraday_hunter_plan():
+    """Render the November 30 evening forecast: SELL flat to gap down, BUY a gap up.
 
-    Kj_UwjaP3Q8 was uploaded 29 Nov at 21:01 IST. Its direct Hindi transcript says
-    all three indices saw continuous selling on 27 Nov, but with the holiday (the
-    weekend) in between the sellers booked and did not hold, so they cannot be
-    targeted: on flat to gap up IH goes with the market and identifies selling-side
-    setups, and keeps the same plan on a gap down. The transcript garbled four
-    levels, read from the frames: BankNIFTY's "6463600" is drawn at 64,006.4 and
-    63,605.3, its "6250" at 62,049.4, and NIFTY's "2580" at 25,882.1 -- recorded as
-    64,000, 63,600, 62,050 and 25,880. NIFTY's spoken 25,740 is drawn at 25,742.5;
-    the spoken level wins. Resistances are recorded nearest first.
+    ZYX0GuY3duU was uploaded 30 Nov at 21:20 IST. Its direct Hindi transcript says
+    NIFTY, BankNIFTY and Sensex saw continuous positive momentum, so buyers held
+    their positions: on a flat to gap-down open IH targets them with selling-side
+    setups, and on a gap up -- which puts them in good profit and confidence -- he
+    goes with the market and identifies buying-side setups. NIFTY expires on 1 Dec.
+    The transcript garbled BankNIFTY's levels, read from the frames: "6564500" is
+    drawn at 65,001.45 and 64,508.15, "63963500" at 63,962.80 and 63,50x --
+    recorded as 65,000, 64,500, 63,960 and 63,500. NIFTY's spoken 26,076 is drawn
+    at 26,076.50. Resistances are recorded nearest first.
     """
     import os
 
     note = load_premarket_note(os.path.join(AGENT_DIR, "premarket_note.json"))
 
     assert note is not None
-    block = format_premarket_note(note, date(2026, 11, 30))
-    assert "PRE-OPEN ANALYST NOTE for 2026-11-30" in block
-    assert "Kj_UwjaP3Q8" in block
-    assert "uploaded 2026-11-29" in note.source
-    assert "sold off continuously in all three indices" in note.context
-    assert "no sellers to target" in note.context
-    assert format_premarket_note(note, date(2026, 11, 27)) == ""
-    assert format_premarket_note(note, date(2026, 12, 1)) == ""
+    block = format_premarket_note(note, date(2026, 12, 1))
+    assert "PRE-OPEN ANALYST NOTE for 2026-12-01" in block
+    assert "ZYX0GuY3duU" in block
+    assert "uploaded 2026-11-30" in note.source
+    assert "buyers held positions and are seated" in note.context
+    assert "NIFTY expires tomorrow" in note.context
+    assert format_premarket_note(note, date(2026, 11, 30)) == ""
+    assert format_premarket_note(note, date(2026, 12, 2)) == ""
 
-    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP UP -> SELL, WITH THE SELLING"))
-    assert "cannot be targeted" in sell
+    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL"))
+    assert "seated buyers" in sell
     assert "selling-side setups" in sell
-    gap_down = next(line for line in note.plan if line.startswith("GAP DOWN -> SELL, SAME PLAN"))
-    assert "on a gap down too" in gap_down
+    buy = next(line for line in note.plan if line.startswith("GAP UP -> BUY, WITH THE MARKET"))
+    assert "cannot be targeted" in buy
+    assert "buying-side setups" in buy
     assert len(note.plan) == 2
-    assert not any("BUY" in line for line in note.plan)
     assert "ADVISORY ONLY" in block
     assert "does NOT satisfy the pattern + confirmation" in block
 
     assert [level.model_dump() for level in note.levels] == [
-        {"index": "NIFTY", "resistance": [25740.0, 25880.0], "support": [25400.0, 25260.0]},
-        {"index": "BANKNIFTY", "resistance": [63600.0, 64000.0], "support": [62500.0, 62050.0]},
-        {"index": "SENSEX", "resistance": [84000.0, 84420.0], "support": [82800.0, 82500.0]},
+        {"index": "NIFTY", "resistance": [26076.0, 26200.0], "support": [25870.0, 25760.0]},
+        {"index": "BANKNIFTY", "resistance": [64500.0, 65000.0], "support": [63960.0, 63500.0]},
+        {"index": "SENSEX", "resistance": [85200.0, 85770.0], "support": [84420.0, 84000.0]},
     ]
