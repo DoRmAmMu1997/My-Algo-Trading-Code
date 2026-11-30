@@ -60,7 +60,7 @@ ruff==0.17.6
 mypy==2.4.1
 bandit==1.9.4
 pre-commit==4.7.0
-coverage==7.17.3
+coverage==7.17.5
 pytest-cov==7.1.0
 pip-audit==2.10.1
 # Type stubs for typed third-party usage in the mypy scope. pandas-stubs is
