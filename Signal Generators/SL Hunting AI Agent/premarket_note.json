@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-12-02",
-  "source": "Intraday Hunter, 'Prediction For 02 DEC 2026' (vvpmeAJF1sg, uploaded 2026-12-01)",
-  "context": "December 1 held the positive momentum, so buyers are seated, but they will not cut until a particular level is crossed; they can be targeted only on a gap down.",
+  "for_date": "2026-12-03",
+  "source": "Intraday Hunter, 'Prediction For 03 DEC 2026' (IxuyVuHHAv0, uploaded 2026-12-02)",
+  "context": "December 2 gapped down and sold continuously in all three indices; sellers came in, but the retracement already pushed them out, so go with the selling. Sensex expires tomorrow.",
   "plan": [
-    "FLAT TO GAP UP -> BUY: the seated buyers hold until their level breaks, so they cannot be targeted directly; identify buying-side setups.",
-    "GAP DOWN -> SELL: a good gap down puts the seated buyers under pressure; identify selling-side setups."
+    "FLAT TO GAP DOWN -> SELL, WITH THE SELLING: the sellers were already pushed out by the retracement; identify selling-side setups.",
+    "GOOD GAP UP -> BUY: in a positive trend this rejection may be just a trap; only a good gap up, not a small one; identify buying-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        26076,
-        26200
+        25650,
+        25720
       ],
       "support": [
-        25870,
-        25760
+        25400,
+        25260
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64600,
-        65000
+        63660,
+        64000
       ],
       "support": [
-        63960,
-        63600
+        63000,
+        62600
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        85000,
-        85400
+        83620,
+        84000
       ],
       "support": [
-        84000,
-        83620
+        82800,
+        82500
       ]
     }
   ]

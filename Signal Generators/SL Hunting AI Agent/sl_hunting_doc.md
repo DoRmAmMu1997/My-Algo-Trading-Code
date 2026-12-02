@@ -15473,3 +15473,114 @@ mutations fails it, and the unmutated note passes:
 * a Sensex support moved by 20 points;
 * NIFTY's resistances swapped;
 * the context's level clause dropped.
+
+## December 2 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=D2N-hPRe-6o), 2 Dec,
+6:44, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY gapped down -0.73% (25,989.70 at 1 Dec's 3:15 level to a
+25,800.70 open), never traded above its first candle's 25,813.85 high, and fell to
+25,536.80 at 12:05; its 3:15 level was 25,597.85 (-1.51%). The note's GAP DOWN ->
+SELL branch fired and was right.
+
+**The agent: one short, at target, +5,664 (paper, with the BankNIFTY mirror).** At
+09:23 it shorted 25,674.95 (stop 25,706, target 25,600, conf 7,
+`gap_down_continuation_short`: a shared gap-down, both indices, the note's gap-down
+SELL) and the target hit at 10:12 (NIFTY +2,499, BankNIFTY +3,165). The feed and
+the login were clean.
+
+**IH: one short, at target, about +3.08 lakh.** He bought puts in BankNIFTY (63,600
+and 63,500), Sensex and NIFTY at 09:16, "fast, because the open was already below
+the round number: as it trades under it the buyers have to run", and booked at
+09:27, ending a three-day losing run. "A small gap down carries more risk; a good
+one can be worked."
+
+**Comparison.** Both sold the gap-down, as the note said, and both booked at target;
+IH entered seven minutes earlier.
+
+### Measured, not encoded
+
+**"Sell a GOOD gap-down fast; a small one is riskier."** 5-year NIFTY, GAP_DOWN
+opens (0.5% or more under the 3:15 level), fixed-minute trades in the book's shape:
+
+| Gap-downs | Sessions | Short 09:16 | Short 09:17 | Short 09:20 | Long 09:16 | Long 09:20 |
+|---|---|---|---|---|---|---|
+| all | 129 | -0.29R | -0.20R | -0.19R | +0.41R | +0.34R |
+| 0.5% to 0.7% | 45 | -0.55R | -0.54R | +0.03R | +0.92R | +0.17R |
+| 0.7% to 1% | 48 | -0.34R | -0.11R | -0.31R | +0.48R | +0.22R |
+| 1% or more | 36 | +0.09R | +0.12R | -0.32R | -0.32R | +0.72R |
+| after an up day, 0.7% or more | 26 | -0.62R | -0.11R | +0.00R | +0.17R | +0.52R |
+
+The early short loses at every size but the largest, and there the halves split
+(+0.59 / -0.46 at 09:16). Gap-downs have been bought, as v5v already says. No rule;
+2 Dec was one good day.
+
+### Already in the corpus
+
+- **"Below the round number the buyers have to run":** the round-number crowd rules
+  in LEVELS and GAP-DOWN CONTINUATION SHORT.
+- **"In option buying, take the profit fast; do not sit an hour":** BOOK WHEN THE
+  PROFIT STOPS GROWING (v4f) and the 15-minute hold of the book's shape.
+
+## December 3 pre-open note
+
+[Prediction For 03 DEC 2026](https://www.youtube.com/watch?v=IxuyVuHHAv0), uploaded
+2026-12-02 21:05 IST, 1:42, 13 transcript segments, read in full.
+
+**Read.** All three indices gapped down and sold continuously on 2 Dec. Sellers came
+in, but the retracement already pushed them out, so go with the selling. Sensex
+expires on 3 Dec.
+
+**Plan.**
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL, with the selling |
+| GOOD GAP UP | BUY: in a positive trend this rejection may be a trap; not on a small gap up |
+
+**Levels.** The transcript garbled three pairs, read from the frames at 0:38 and
+1:10:
+
+- **Sensex's "84000836200"** is drawn at 84,002.21 and 83,621.70, recorded as
+  84,000 and 83,620.
+- **BankNIFTY's "646360"** is drawn at 64,004.60 and 63,663.15, recorded as 64,000
+  and 63,660.
+- **BankNIFTY's "6362600"** is drawn at 63,005.00 and 62,606.70, recorded as 63,000
+  and 62,600.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,650 / 25,720 | 25,400 / 25,260 |
+| BankNIFTY | 63,660 / 64,000 | 63,000 / 62,600 |
+| Sensex | 83,620 / 84,000 | 82,800 / 82,500 |
+
+**How it meets the corpus.** Checked by running `pivot_and_levels` on the CSVs with
+simulated 3 Dec opens. 2 Dec fell 1.51% at the 3:15 level and closed at 0.22 of its
+range, its low at 12:05.
+
+- **On a FLAT open, v6c's opening follow is active SHORT**, with the note's SELL;
+  **v5x's scope is also met** (a one-way selling day closing in its bottom third),
+  which allows the BUY side while NIFTY's and BankNIFTY's next 500s hold, and v5z
+  decides a cross.
+- **On a GAP_UP of 0.5% or more, v6i applies** (a fall of 1% or more, not NIFTY's
+  expiry): no short before 09:30, consistent with the note's BUY; **v6f** leans the
+  early long its way above 2 Dec's high of 25,813.85.
+- **On a GAP_DOWN**, the note's SELL stands against v5v's finding that gap-downs have
+  tended to be bought.
+- **Not in play:** v6e (no up days), v6g (0.22 is under its third), v6h and v6a
+  (Sensex's expiry does not count; NIFTY's is 8 Dec).
+
+`test_shipped_note_matches_december_3_intraday_hunter_plan` pins the date gate, the
+source, both plan lines, the expiry context and all twelve levels. Each of these 8
+mutations fails it, and the unmutated note passes:
+
+* BankNIFTY's 63,660 recorded as 63,600;
+* Sensex's 83,620 recorded as drawn (83,621);
+* the sell branch turned into BUY;
+* the gap-up branch turned into SELL;
+* the date set to December 2;
+* the "not a small one" clause dropped;
+* a NIFTY support moved by 60 points;
+* the expiry context dropped.
