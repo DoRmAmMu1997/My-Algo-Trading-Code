@@ -15366,3 +15366,110 @@ these 8 mutations fails it, and the unmutated note passes:
 * the expiry context dropped;
 * Sensex's resistances swapped;
 * a BankNIFTY resistance moved by 100 points.
+
+## December 1 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=t1VywE4Tsfw), 1 Dec,
+6:26, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY's expiry. It opened FLAT (+0.23% off 30 Nov's 3:15 level of
+25,971.60 to 26,031.70), dipped to 25,933 by 09:17, spiked to 26,077.15 at 09:30,
+then fell for two hours to 25,864.35 at 11:30. The note said SELL on a flat open
+(buyers seated after 30 Nov's rally) and the morning bore it out. The runner was on
+the upgraded claude-agent-sdk 0.2.189 with no auth or feed errors (367 frames).
+
+**The agent: four shorts, +8,737 (paper, with the BankNIFTY mirror).**
+
+| Entry | Setup | Exit | Basket |
+|---|---|---|---|
+| 09:16, 25,951 | the note's flat SELL, conf 7 | 09:17, BankNIFTY's morning star off 64,015 | +1,251 |
+| 09:35, 26,027 | bearish inside bar at the 09:30 high, conf 6 | 09:38, premise exit at the stop | -1,058 |
+| 09:44, 26,029 | double top + shooting star, conf 7 | 09:53, target | +5,589 |
+| 10:18, 25,979 | double-top breakdown, conf 6 | 10:24, target | +2,956 |
+
+A short at 09:33 (stop 26,078) was refused by sizing: one lot's risk was 2,951
+against the 2,500 budget.
+
+**IH: one short, cut at his limit, about -2.85 lakh.** He bought puts in BankNIFTY
+(63,900 and 63,800), Sensex (84,500) and NIFTY at 09:18 as the flat open started to
+fall: "a big gap-up would have put the buyers in profit; this opening is close by,
+so they can be targeted". The market rose instead and he cut at 09:27, three
+minutes before NIFTY's 09:30 top, refusing to let the loss run past 3 lakh after
+two losing days. It was his third loss in a row on an early short (27 Nov, 30 Nov,
+1 Dec).
+
+**Comparison.** Same read, opposite outcomes, and the difference was the exit: the
+agent took its 09:16 short off within a minute on the leading index's reversal and
+re-shorted the 09:30 top; IH held through the spike to his limit.
+
+### Measured, not encoded
+
+**Waiting past 09:30 does not help on a FLAT open.** Three early shorts lost for IH
+in a row, so the v6i timing was tested on flat opens (5-year NIFTY, opens within
+0.5% of the 3:15 level, fixed-minute shorts in the book's shape):
+
+| Flat opens | Sessions | 09:17 | 09:20 | 09:30 | 09:35 | 09:35, above the open |
+|---|---|---|---|---|---|---|
+| all | 944 | +0.07R | +0.11R | -0.03R | -0.02R | +0.05R (406) |
+| after an up day of 0.3% or more | 348 | +0.15R | +0.03R | -0.15R | -0.16R | -0.03R (136) |
+| the same, on NIFTY's expiry | 75 | +0.38R | +0.07R | -0.62R | -0.30R | -0.17R (34) |
+
+On a flat open the early short is the better one, not the later. v6i stays scoped
+to a GAP_UP after a fall of 1% or more; IH's three losses are not a timing rule.
+
+### Already in the corpus
+
+- **"A big gap-up puts the buyers in profit, so they cannot be targeted; a close
+  open can":** GAP SIZE IS A RISK DIAL and the flat-vs-gap split in READ THE GAP
+  AGAINST THE PRIOR DAYS.
+- **"After two losing days, do not let the loss run past the limit":** THE LOSS
+  LIMIT IS A PERMISSION TO WAIT (v4h) and PRE-COMMIT THE ADVERSE MOVE (v4d).
+
+## December 2 pre-open note
+
+[Prediction For 02 DEC 2026](https://www.youtube.com/watch?v=vvpmeAJF1sg), uploaded
+2026-12-01 21:05 IST, 1:44, 13 transcript segments, read in full.
+
+**Read.** BankNIFTY, Sensex and NIFTY held the positive momentum, so buyers are
+seated. A flat open would put them in a loss, but they will not cut until a
+particular level is crossed, so only a good gap down lets IH target them.
+
+**Plan.**
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY: the buyers hold until their level breaks |
+| GAP DOWN | SELL: target the seated buyers |
+
+**Levels.** BankNIFTY's "65064600" is drawn at 65,003.45 and 64,604.90, recorded
+as 65,000 and 64,600 (frames at 0:36). The rest were spoken clearly; NIFTY's are
+the same as 1 Dec's.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 26,076 / 26,200 | 25,870 / 25,760 |
+| BankNIFTY | 64,600 / 65,000 | 63,960 / 63,600 |
+| Sensex | 85,000 / 85,400 | 84,000 / 83,620 |
+
+**How it meets the corpus.** Checked by running `pivot_and_levels` on the CSVs with
+simulated 2 Dec opens. 1 Dec's 3:15 level was 25,989.70 (+0.07%), at 0.589 of its
+range; `levels.up_run` reads two straight up days.
+
+- **v6f agrees with the note on a gap-up:** an open above 1 Dec's high of
+  26,077.15 leans the early long its way (2 Dec is not an expiry day).
+- **Nothing else speaks:** v6c is not active (no close in the outer third), v6e's
+  veto needs four up days, v6g, v6i and v5x need a down day, and v6h and v6a need
+  NIFTY's expiry (the next is 8 Dec).
+
+`test_shipped_note_matches_december_2_intraday_hunter_plan` pins the date gate,
+the source, both plan lines, the context and all twelve levels. Each of these 7
+mutations fails it, and the unmutated note passes:
+
+* BankNIFTY's 64,600 recorded as drawn (64,604);
+* the flat-to-gap-up branch turned into SELL;
+* the gap-down branch turned into BUY;
+* the date set to December 1;
+* a Sensex support moved by 20 points;
+* NIFTY's resistances swapped;
+* the context's level clause dropped.
