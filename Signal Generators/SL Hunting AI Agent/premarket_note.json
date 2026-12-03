@@ -1,10 +1,10 @@
 {
-  "for_date": "2026-12-03",
-  "source": "Intraday Hunter, 'Prediction For 03 DEC 2026' (IxuyVuHHAv0, uploaded 2026-12-02)",
-  "context": "December 2 gapped down and sold continuously in all three indices; sellers came in, but the retracement already pushed them out, so go with the selling. Sensex expires tomorrow.",
+  "for_date": "2026-12-04",
+  "source": "Intraday Hunter, 'Prediction For 04 DEC 2026' (o2D8oWIlCkc, uploaded 2026-12-03)",
+  "context": "December 3's gap up fell straight back and all three indices sold continuously; the sellers booked and the retracement pushed them out, so go with the selling.",
   "plan": [
-    "FLAT TO GAP DOWN -> SELL, WITH THE SELLING: the sellers were already pushed out by the retracement; identify selling-side setups.",
-    "GOOD GAP UP -> BUY: in a positive trend this rejection may be just a trap; only a good gap up, not a small one; identify buying-side setups."
+    "FLAT TO GAP DOWN -> SELL, WITH THE MARKET: the sellers booked and left; identify selling-side setups.",
+    "GAP UP -> NO PLAN: the last gap up fell straight back and no buying setup is visible; IH names no side."
   ],
   "levels": [
     {

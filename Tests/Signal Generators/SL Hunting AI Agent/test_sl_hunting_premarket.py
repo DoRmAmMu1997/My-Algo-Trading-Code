@@ -228,40 +228,38 @@ def test_shipped_note_targets_the_next_TRADING_day_not_the_next_calendar_day():
     )
 
 
-def test_shipped_note_matches_december_3_intraday_hunter_plan():
-    """Render the December 2 evening forecast: SELL flat to gap down, BUY a good gap up.
+def test_shipped_note_matches_december_4_intraday_hunter_plan():
+    """Render the December 3 evening forecast: SELL flat to gap down, no plan on a gap up.
 
-    IxuyVuHHAv0 was uploaded 2 Dec at 21:05 IST. Its direct Hindi transcript says
-    Sensex, BankNIFTY and NIFTY gapped down and sold continuously; sellers came in
-    but the retracement already pushed them out, so on flat to gap down IH goes
-    with the selling, and on a GOOD gap up -- not a small one -- he identifies
-    buying-side setups, because a rejection inside a positive trend may be a trap.
-    Sensex expires on 3 Dec. The transcript garbled three pairs, read from the
-    frames: Sensex's "84000836200" is drawn at 84,002.21 and 83,621.70, BankNIFTY's
-    "646360" at 64,004.60 and 63,663.15, and its "6362600" at 63,005.00 and
-    62,606.70 -- recorded as 84,000, 83,620, 64,000, 63,660, 63,000 and 62,600.
-    Resistances are recorded nearest first.
+    o2D8oWIlCkc was uploaded 3 Dec at 21:16 IST. Its direct Hindi transcript says
+    BankNIFTY, Sensex and NIFTY sold continuously; the sellers booked and the
+    retracement pushed them out, so on flat to gap down IH follows the market with
+    selling-side setups; on a gap up he has no plan, because the last gap up fell
+    straight back and no buying setup is visible. The garbled level strings
+    ("646360", "6362600", "8483620", NIFTY's "2560") match the 3 Dec video's, and
+    BankNIFTY's top line is drawn at the same 64,004.6, so the 3 Dec levels are
+    kept: 63,660 / 64,000 and 63,000 / 62,600 for BankNIFTY, 83,620 / 84,000 for
+    Sensex, and 25,260 for NIFTY's second support.
     """
     import os
 
     note = load_premarket_note(os.path.join(AGENT_DIR, "premarket_note.json"))
 
     assert note is not None
-    block = format_premarket_note(note, date(2026, 12, 3))
-    assert "PRE-OPEN ANALYST NOTE for 2026-12-03" in block
-    assert "IxuyVuHHAv0" in block
-    assert "uploaded 2026-12-02" in note.source
-    assert "the retracement already pushed them out" in note.context
-    assert "Sensex expires tomorrow" in note.context
-    assert format_premarket_note(note, date(2026, 12, 2)) == ""
-    assert format_premarket_note(note, date(2026, 12, 4)) == ""
+    block = format_premarket_note(note, date(2026, 12, 4))
+    assert "PRE-OPEN ANALYST NOTE for 2026-12-04" in block
+    assert "o2D8oWIlCkc" in block
+    assert "uploaded 2026-12-03" in note.source
+    assert "gap up fell straight back" in note.context
+    assert format_premarket_note(note, date(2026, 12, 3)) == ""
+    assert format_premarket_note(note, date(2026, 12, 7)) == ""
 
-    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL, WITH THE SELLING"))
+    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL, WITH THE MARKET"))
     assert "selling-side setups" in sell
-    buy = next(line for line in note.plan if line.startswith("GOOD GAP UP -> BUY"))
-    assert "not a small one" in buy
-    assert "buying-side setups" in buy
+    gap_up = next(line for line in note.plan if line.startswith("GAP UP -> NO PLAN"))
+    assert "names no side" in gap_up
     assert len(note.plan) == 2
+    assert not any("BUY" in line for line in note.plan)
     assert "ADVISORY ONLY" in block
     assert "does NOT satisfy the pattern + confirmation" in block
 
