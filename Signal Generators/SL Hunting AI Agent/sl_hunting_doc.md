@@ -15584,3 +15584,95 @@ mutations fails it, and the unmutated note passes:
 * the "not a small one" clause dropped;
 * a NIFTY support moved by 60 points;
 * the expiry context dropped.
+
+## December 3 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=5nN_u2feeaI), 3 Dec,
+7:11, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY gapped up +0.71% (25,597.85 at 2 Dec's 3:15 level to a 25,779.85
+open), made its high at 09:17 (25,820), and fell all morning to 25,480.75 at 12:50.
+The note's GOOD GAP UP -> BUY branch was wrong.
+
+**The agent: one long, closed by the max-loss kill-switch, -9,149 (paper).** At
+09:15 it bought the gap (`opening_drive_gap_up_continuation`, conf 7, the note's
+gap-up BUY) at 25,767.05 with the stop only 9 points away at 25,758. Dynamic sizing
+turned that 9-point stop into 4 lots (260 quantity), and the BankNIFTY mirror copied
+4 lots (120 quantity). At 09:21 the daily max-loss (7,500) fired with NIFTY still
+above the stop: the NIFTY leg had lost 2,093 and the mirror 7,056. The worker was
+blocked for the rest of the day.
+
+**The mirror carried three times the NIFTY leg's loss.** Sizing reads only NIFTY's
+stop distance, so a tight NIFTY stop raises the lot count, and the mirror takes the
+same lot count with no stop of its own. The documented cost is that the mirror
+"roughly doubles" the basket's risk; here it was 3.4x the NIFTY leg. Recorded for
+the operator; no change is made here.
+
+**IH: one long, cut early, about -2.38 lakh.** He waited for the opening dip and
+bought calls in BankNIFTY (63,900 and 64,000), Sensex (expiry day, 84,000) and NIFTY
+at 09:24: "a long uptrend, then 2 Dec's gap-down pushed the long-term buyers out;
+neither side is seated; a gap up invites sellers with a small rejection and then
+goes up." It went into profit, then NIFTY and Sensex broke down, and he cut at about
+09:43, well inside his 3-lakh limit: "the trust lasted until the breakdown".
+
+**v6i's scope, live for the third time.** 3 Dec was a GAP_UP after a fall of 1.51%,
+not on NIFTY's expiry. This time the early short won:
+
+| Short at | 25 Nov | 30 Nov | 3 Dec |
+|---|---|---|---|
+| 09:20 | -1.36R | -1.50R | +2.81R |
+| 09:30 | -1.07R | -1.14R | +2.81R |
+| 09:35, NIFTY above the open | +2.81R | +1.95R | below the open (-1.21R) |
+
+Three sessions are mixed, as three sessions will be; v6i stands on its five-year
+measurement and stays under review. The early long, which v6i does not touch, lost
+on 3 Dec at every minute from 09:16 to 09:40.
+
+**Net-new.** None. "A breakdown ends the gap-up premise" is THE STOP FIRES ON A
+CLOSE and premise invalidation; "a non-directional range is where momentum fails" is
+the flat-open warning IH gave on 25 Nov.
+
+## December 4 pre-open note
+
+[Prediction For 04 DEC 2026](https://www.youtube.com/watch?v=o2D8oWIlCkc), uploaded
+2026-12-03 21:16 IST, 1:44, 13 transcript segments, read in full (the transcript
+loaded on the second try).
+
+**Read.** 3 Dec's gap up fell straight back and all three indices sold continuously.
+The sellers booked, and the retracement pushed out the rest, so go with the selling.
+
+**Plan.**
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL, with the market |
+| GAP UP | NO PLAN: no buying setup is visible |
+
+**Levels.** The garbled strings ("646360", "6362600", "8483620", NIFTY's "2560") are
+the same as the 3 Dec video's, and BankNIFTY's top line is drawn at the same
+64,004.6, so the 3 Dec levels are kept.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,650 / 25,720 | 25,400 / 25,260 |
+| BankNIFTY | 63,660 / 64,000 | 63,000 / 62,600 |
+| Sensex | 83,620 / 84,000 | 82,800 / 82,500 |
+
+**How it meets the corpus.** Checked by running `pivot_and_levels` on the CSVs with
+simulated 4 Dec opens. 3 Dec's 3:15 level was 25,614.05 (+0.06%), at 0.393 of its
+range, its low at 12:50. No rule speaks: v6c is not active, v6e's veto needs four up
+days (one), v6g, v6i and v5x need a down day, and v6h and v6a need NIFTY's expiry
+(8 Dec).
+
+`test_shipped_note_matches_december_4_intraday_hunter_plan` pins the date gate, the
+source, both plan lines, the context and all twelve levels. Each of these 7
+mutations fails it, and the unmutated note passes:
+
+* the gap-up branch given a BUY side;
+* the sell branch turned into BUY;
+* the date set to December 3;
+* NIFTY's second support recorded as the literal "2560" (25,600);
+* BankNIFTY's 63,660 recorded as 63,600;
+* the gap-up line's reason dropped;
+* the context turned into "gap up held".
