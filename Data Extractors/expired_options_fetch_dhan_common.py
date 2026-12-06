@@ -164,11 +164,14 @@ CALENDAR_COLUMNS: tuple[str, ...] = (
     "trading_days_to_expiry",
 )
 
-# Dhan documents a 30-day ceiling per call, and `toDate` is inclusive (measured
-# -- see `chunk_ranges`), so a 29-day window spans 29 days and keeps a day of
-# headroom under the cap.
-MAX_CHUNK_DAYS = 30
-DEFAULT_CHUNK_DAYS = 29
+# `toDate` is inclusive (measured -- see `chunk_ranges`). Dhan once allowed 30
+# days per call; by 2026-12-06 it refused anything wider than toDate = fromDate
+# + 1 day with a bare "DH-905 Input_Exception" (02-Nov -> 03-Nov served 770
+# rows, 02-Nov -> 04-Nov was refused), and its docs now say one day per call.
+# So a window is at most two calendar days. A five-year backfill is therefore
+# ~913 windows per series instead of 63.
+MAX_CHUNK_DAYS = 2
+DEFAULT_CHUNK_DAYS = 2
 
 # The API's own strike ceiling for index options.
 MAX_STRIKE_RANGE = 10
@@ -730,13 +733,19 @@ def run_signature(args: argparse.Namespace, start: date, end: date) -> dict[str,
 
     Deliberately excludes `--strike-range` and `--option-types`: those only add
     or drop whole series, and a series with no manifest entry simply starts
-    fresh. Everything here changes what a given series' rows MEAN, or where its
-    chunk boundaries fall.
+    fresh. Also excludes `--chunk-days`: the window size only moves REQUEST
+    boundaries, and resuming stays exact across a change -- every window ending
+    on or before `last_to_date` is skipped, every later day still falls in some
+    window, and `append_chunk` drops rows at or before `last_timestamp`. It used
+    to be included, so Dhan's Dec-2026 two-day cap (default 30 -> 2) would have
+    discarded every existing manifest and re-downloaded five years of CSVs. An
+    older manifest that still stores `chunk_days` resumes fine: only the keys
+    returned here are compared. Everything here changes what a given series'
+    rows MEAN.
     """
     return {
         "start": start.isoformat(),
         "interval": int(args.interval),
-        "chunk_days": int(args.chunk_days),
         "expiry_flag": str(args.expiry_flag),
         "expiry_code": int(args.expiry_code),
         "security_id": int(args.security_id),
