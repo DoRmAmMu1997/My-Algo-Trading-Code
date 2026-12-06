@@ -105,6 +105,12 @@ def _key(right, expiry, strike, session, minute) -> np.ndarray:
     -- so one contract's bars on one day end up next to each other.
 
     Each argument may be a single value or a whole numpy array (one per row).
+
+    Worked example (small numbers to keep it readable): right=1 (PE), then
+    expiry, strike 470 (= 23,500), session and minute 555 (09:15) are each
+    shifted in to the left of the previous fields. Reading a field back is
+    the reverse: shift right past the fields below it, then mask with
+    ``(1 << bits) - 1`` -- e.g. ``key & 2047`` is the minute.
     """
 
     key = np.asarray(right).astype(np.int64)
@@ -193,6 +199,13 @@ class OptionBook:
     """
 
     def __init__(self, frame: pd.DataFrame) -> None:
+        """Index ``frame`` (from ``load_option_frame``) for fast binary-search lookups.
+
+        All the heavy work happens once, here: every row gets its packed key,
+        rows are sorted by key, and duplicates are dropped. After that every
+        lookup (``bars``, ``price_at``, ``oi_at``) is a pair of binary searches.
+        """
+
         keys = _key(frame["right"].to_numpy(), frame["expiry"].to_numpy(), frame["strike"].to_numpy(),
                     frame["session"].to_numpy(), frame["minute"].to_numpy())
         # `order` lists the row numbers in sorted-key order; using it on the

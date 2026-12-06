@@ -240,6 +240,12 @@ class SpotTape:
     """
 
     def __init__(self, ohlc: pd.DataFrame) -> None:
+        """Build the sorted key array once from 1-minute candles (already sorted by time).
+
+        ``load_spot`` sorts and de-duplicates the candles, which is what keeps
+        ``_keys`` sorted -- the binary search in ``open_at`` relies on that.
+        """
+
         sessions = session_offsets(ohlc["timestamp"])
         minutes = ohlc["timestamp"].dt.hour * 60 + ohlc["timestamp"].dt.minute
         self._keys = sessions.to_numpy(np.int64) * 2048 + minutes.to_numpy(np.int64)

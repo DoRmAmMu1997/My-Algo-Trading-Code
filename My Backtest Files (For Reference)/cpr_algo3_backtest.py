@@ -193,6 +193,10 @@ def replay(spot: pd.DataFrame, near: OptionBook, trade_book: OptionBook | None, 
                 continue
             if trade is not None and trade.contract is not None and trade_book is not None:
                 option_bars = trade_book.bars(trade.contract, session)
+                # Walk each minute since the last mark (stopping before 15:15) and
+                # find the FIRST whose option close takes the day's total to the
+                # limit; `next(..., None)` gives None when no minute does. The exit
+                # then fills at the following minute's open (`hit + 1`).
                 hit = next((m for m in range(marked_to, min(minute, SQUARE_OFF))
                             if m in option_bars and realized + net(trade, option_bars[m][3]) <= -settings.max_loss),
                            None)

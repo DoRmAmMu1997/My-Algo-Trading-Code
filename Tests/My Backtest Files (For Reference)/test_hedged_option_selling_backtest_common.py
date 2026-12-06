@@ -47,7 +47,11 @@ def signal_on(bar_start: str):
     """A signals() stand-in that flags ``enter`` only on the bar starting at ``bar_start``."""
 
     def signals(window: pd.DataFrame) -> pd.DataFrame:
+        """Return the window with an ``enter`` flag on one bar and no ``leave`` flags."""
+
         frame = window.copy()
+        # The harness reads only the LAST row, so this fires on the decision for
+        # the bar that starts at `bar_start` and on no other.
         frame["enter"] = frame["timestamp"].dt.strftime("%H:%M") == bar_start
         frame["leave"] = False
         return frame
@@ -117,6 +121,8 @@ def test_bullish_put_spread_exits_on_its_signal_and_respects_the_cooldown():
                       exit_column="leave", spot_stop_pct=None, spot_target_pct=None, start_minute=9 * 60 + 18)
 
     def signals(window: pd.DataFrame) -> pd.DataFrame:
+        """Scripted flags: entries on three bars, an exit on the 10:06 bar in between."""
+
         frame = window.copy()
         stamp = frame["timestamp"].dt.strftime("%H:%M")
         frame["enter"] = stamp.isin(["10:00", "10:09", "10:15"])

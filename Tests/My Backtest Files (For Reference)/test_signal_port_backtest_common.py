@@ -59,13 +59,20 @@ class ScriptedEngine:
     """Returns a scripted action for the bar whose START time is listed."""
 
     def __init__(self, script: dict[str, str]) -> None:
+        """``script`` maps "YYYY-MM-DD HH:MM" (a bar's START time) to the action to return."""
+
         self.script = script
+        # Every call is recorded as (bar start time, was a position passed in?).
         self.seen: list[tuple[pd.Timestamp, bool]] = []
 
     def minimum_history_bars(self) -> int:
+        """Ask for just one bar, so the very first completed bar is already evaluated."""
+
         return 1
 
     def evaluate_candle(self, frame: pd.DataFrame, position=None) -> Decision:
+        """Return the scripted action for the newest bar (HOLD while in a trade unless it is EXIT)."""
+
         # Remember what was asked (bar time, in a trade or not) so tests can check it.
         stamp = frame["timestamp"].iloc[-1]
         self.seen.append((stamp, position is not None))
@@ -159,6 +166,8 @@ def test_each_session_gets_a_fresh_engine_like_a_daily_master_run():
     built: list[ScriptedEngine] = []
 
     def make_engine() -> ScriptedEngine:
+        """Build a new engine and remember it, so the test can see which one judged which day."""
+
         built.append(ScriptedEngine({}))
         return built[-1]
 
