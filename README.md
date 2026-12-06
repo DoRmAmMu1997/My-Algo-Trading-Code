@@ -197,7 +197,7 @@ Each subfolder has its own `Readme.md` with the details.
 |---|---|---|
 | `fetch-data --index {nifty,banknifty,finnifty}` | Download 1-min OHLC for an index | `python algo.py fetch-data --index nifty --interval 5 --lookback 5y` |
 | `fetch-expired-options --index nifty` | Download expired option history (premium, OI, IV) — add `--dry-run` to see the call plan first | `python algo.py fetch-expired-options --index nifty --lookback 5y --verify-expiries` |
-| `backtest --strategy {renko,ema,heikin,cpr,profit-shooter,goldmine,money-machine}` | Backtest one strategy against a CSV | `python algo.py backtest --strategy renko --data "Backtest Outputs/nifty_renko_futures_5y_1min_data.csv"` |
+| `backtest --strategy <name>` (every strategy; `python algo.py backtest --help` lists them) | Backtest one strategy against a CSV | `python algo.py backtest --strategy renko --data "Backtest Outputs/nifty_renko_futures_5y_1min_data.csv"` |
 | `run` | Start the front-test master (paper by default; live per `.env`) | `python algo.py run` |
 | `setup-token` | One-time DhanHQ token setup (writes `.env`) | `python algo.py setup-token` |
 | `setup-broker-token --broker {zerodha,mstock}` | Daily login for the position-group monitor's broker (writes its token into `.env`) | `python algo.py setup-broker-token --broker zerodha` |
@@ -234,11 +234,11 @@ pip install -r requirements.txt
 pip install -r requirements-ai.txt
 python -m unittest Tests.test_nifty_multi_strategy_master
 python -m unittest Tests.test_market_data_health
-python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" -q
+python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
 python -m coverage erase
 python -m coverage run -m unittest Tests.test_nifty_multi_strategy_master
 python -m coverage run --append -m unittest Tests.test_market_data_health
-python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" -q
+python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
 python -m coverage json -o coverage.json
 python scripts/check_coverage_thresholds.py coverage.json
 python -m pip_audit -r requirements.txt --no-deps --progress-spinner off

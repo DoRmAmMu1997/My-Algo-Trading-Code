@@ -227,7 +227,11 @@ Data Extractors/                                   # DhanHQ downloaders (shared 
                                                    #   + expiry_calendar.py -- read docs/adr/0015 first: strikes
                                                    #   are RELATIVE (ATM+/-n), not contracts, and the expiry
                                                    #   date is derived rather than returned by the API
-My Backtest Files (For Reference)/                 # backtesting.py backtests (+ Subhamoy Strategies/)
+My Backtest Files (For Reference)/                 # backtesting.py backtests (+ Subhamoy Strategies/), plus
+                                                   #   replay backtests for every other worker: the 14 ATM ports
+                                                   #   share signal_port_backtest_common.py, the two hedged-put
+                                                   #   workers hedged_option_selling_backtest_common.py; option
+                                                   #   premiums come from expired_option_book.py
 Signal Generators/                                 # strategy signal logic (+ CPR Strategy/, Subhamoy Strategies/,
                                                    #   SL Hunting AI Agent/ — optional Claude-agent strategy;
                                                    #   Regime Adaptive Strategy/ — the ADX router plus its two
@@ -365,7 +369,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
   `python -m unittest Tests.test_nifty_multi_strategy_master`,
   `python -m unittest Tests.test_market_data_health`,
-  `python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" -q`,
+  `python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment,
   Ruff, mypy, compileall,
