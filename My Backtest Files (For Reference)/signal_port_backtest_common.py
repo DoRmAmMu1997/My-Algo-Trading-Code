@@ -315,7 +315,8 @@ def replay_signal_engine(
     ``bars``          resampled candles (from ``resample_complete``), oldest first;
     ``tape``          1-minute spot, for fill prices;
     ``book``          option premiums, or None for spot points only;
-    ``make_engine``   builds the strategy's engine once (engines may keep state);
+    ``make_engine``   builds a fresh engine at the start of every session (engines
+                      may keep state, which must not carry overnight);
     ``build_frame``   turns a window of bars into the engine's input frame;
     ``make_position`` builds the strategy's position-context object.
 
@@ -399,8 +400,12 @@ def replay_signal_engine(
                 # short or patchy day). Live squares off at 15:15 regardless; the
                 # price falls back to that day's last print.
                 close_trade(open_trade, current_session, SQUARE_OFF, "SQUARE_OFF")
-            # A new day: the kill switch and the marking start from zero.
+            # A new day: the kill switch and the marking start from zero, and the
+            # engine is rebuilt -- the master is a fresh process every trading
+            # day, so no engine state (an ML model, a "last signal" memory)
+            # survives overnight live, and none may survive here either.
             current_session, realized_today, last_mark_minute = session, 0.0, TRADING_START
+            engine = make_engine()
         if (first is not None and session < first) or (last is not None and session > last):
             continue  # outside --start/--end (bars before --start are warm-up only)
         if session == halted_session:

@@ -152,6 +152,26 @@ def test_a_trade_never_carries_overnight_even_when_the_day_ends_early():
     assert trade.exit_spot == day1["close"].iloc[-1]  # the day's last print
 
 
+def test_each_session_gets_a_fresh_engine_like_a_daily_master_run():
+    """Engine state never carries overnight: every session is evaluated by a newly built engine."""
+
+    spot = pd.concat([spot_minutes(DAY1), spot_minutes(DAY2)], ignore_index=True)
+    built: list[ScriptedEngine] = []
+
+    def make_engine() -> ScriptedEngine:
+        built.append(ScriptedEngine({}))
+        return built[-1]
+
+    harness.replay_signal_engine(
+        harness.resample_complete(spot, 5), harness.SpotTape(spot), None,
+        make_engine=make_engine, build_frame=lambda window: window.reset_index(drop=True),
+        make_position=Position, settings=harness.RunSettings(),
+    )
+    # The engine that judged DAY2 never saw a DAY1 decision, and vice versa.
+    day_engines = [e for e in built if e.seen]
+    assert [{stamp.date() for stamp, _ in e.seen} for e in day_engines] == [{DAY1}, {DAY2}]
+
+
 def option_book(premiums: dict[int, float], right: str = "CE", strike: int = 23500) -> OptionBook:
     """One contract on DAY1 whose price at each minute is ``premiums[minute]`` (a flat bar)."""
 
