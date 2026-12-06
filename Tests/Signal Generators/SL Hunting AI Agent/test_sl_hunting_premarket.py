@@ -228,43 +228,43 @@ def test_shipped_note_targets_the_next_TRADING_day_not_the_next_calendar_day():
     )
 
 
-def test_shipped_note_matches_december_4_intraday_hunter_plan():
-    """Render the December 3 evening forecast: SELL flat to gap down, no plan on a gap up.
+def test_shipped_note_matches_december_7_intraday_hunter_plan():
+    """Render the Sunday 6 Dec forecast for Monday: SELL flat to gap down, BUY a gap up.
 
-    o2D8oWIlCkc was uploaded 3 Dec at 21:16 IST. Its direct Hindi transcript says
-    BankNIFTY, Sensex and NIFTY sold continuously; the sellers booked and the
-    retracement pushed them out, so on flat to gap down IH follows the market with
-    selling-side setups; on a gap up he has no plan, because the last gap up fell
-    straight back and no buying setup is visible. The garbled level strings
-    ("646360", "6362600", "8483620", NIFTY's "2560") match the 3 Dec video's, and
-    BankNIFTY's top line is drawn at the same 64,004.6, so the 3 Dec levels are
-    kept: 63,660 / 64,000 and 63,000 / 62,600 for BankNIFTY, 83,620 / 84,000 for
-    Sensex, and 25,260 for NIFTY's second support.
+    JsJZlIHu8aI was uploaded 6 Dec at 21:05 IST. Its direct Hindi transcript says
+    BankNIFTY, Sensex and NIFTY showed continuous positive momentum and held
+    themselves up, so buyers are seated: on flat to gap down IH targets them with
+    selling-side setups, and on a gap up -- which puts them in profit -- he goes
+    with the market and identifies buying-side setups. The transcript garbled two
+    pairs, read from the frames: BankNIFTY's "6564350" is drawn at 65,003.45 and
+    64,347.00, NIFTY's "2625800" at 26,001.00 and 25,802.75 -- recorded as 65,000,
+    64,350, 26,000 and 25,800. Resistances are recorded nearest first.
     """
     import os
 
     note = load_premarket_note(os.path.join(AGENT_DIR, "premarket_note.json"))
 
     assert note is not None
-    block = format_premarket_note(note, date(2026, 12, 4))
-    assert "PRE-OPEN ANALYST NOTE for 2026-12-04" in block
-    assert "o2D8oWIlCkc" in block
-    assert "uploaded 2026-12-03" in note.source
-    assert "gap up fell straight back" in note.context
-    assert format_premarket_note(note, date(2026, 12, 3)) == ""
-    assert format_premarket_note(note, date(2026, 12, 7)) == ""
+    block = format_premarket_note(note, date(2026, 12, 7))
+    assert "PRE-OPEN ANALYST NOTE for 2026-12-07" in block
+    assert "JsJZlIHu8aI" in block
+    assert "uploaded 2026-12-06" in note.source
+    assert "buyers are seated" in note.context
+    assert format_premarket_note(note, date(2026, 12, 4)) == ""
+    assert format_premarket_note(note, date(2026, 12, 8)) == ""
 
-    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL, WITH THE MARKET"))
+    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL"))
+    assert "seated buyers" in sell
     assert "selling-side setups" in sell
-    gap_up = next(line for line in note.plan if line.startswith("GAP UP -> NO PLAN"))
-    assert "names no side" in gap_up
+    buy = next(line for line in note.plan if line.startswith("GAP UP -> BUY, WITH THE MARKET"))
+    assert "cannot be targeted" in buy
+    assert "buying-side setups" in buy
     assert len(note.plan) == 2
-    assert not any("BUY" in line for line in note.plan)
     assert "ADVISORY ONLY" in block
     assert "does NOT satisfy the pattern + confirmation" in block
 
     assert [level.model_dump() for level in note.levels] == [
-        {"index": "NIFTY", "resistance": [25650.0, 25720.0], "support": [25400.0, 25260.0]},
-        {"index": "BANKNIFTY", "resistance": [63660.0, 64000.0], "support": [63000.0, 62600.0]},
-        {"index": "SENSEX", "resistance": [83620.0, 84000.0], "support": [82800.0, 82500.0]},
+        {"index": "NIFTY", "resistance": [25800.0, 26000.0], "support": [25520.0, 25400.0]},
+        {"index": "BANKNIFTY", "resistance": [64350.0, 65000.0], "support": [63500.0, 63060.0]},
+        {"index": "SENSEX", "resistance": [84175.0, 84500.0], "support": [83460.0, 83200.0]},
     ]

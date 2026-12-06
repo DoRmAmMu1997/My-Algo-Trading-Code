@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-12-04",
-  "source": "Intraday Hunter, 'Prediction For 04 DEC 2026' (o2D8oWIlCkc, uploaded 2026-12-03)",
-  "context": "December 3's gap up fell straight back and all three indices sold continuously; the sellers booked and the retracement pushed them out, so go with the selling.",
+  "for_date": "2026-12-07",
+  "source": "Intraday Hunter, 'Prediction For 07 DEC 2026' (JsJZlIHu8aI, uploaded 2026-12-06)",
+  "context": "December 4 showed continuous positive momentum and held itself up in all three indices, so buyers are seated; a gap up would put them in profit.",
   "plan": [
-    "FLAT TO GAP DOWN -> SELL, WITH THE MARKET: the sellers booked and left; identify selling-side setups.",
-    "GAP UP -> NO PLAN: the last gap up fell straight back and no buying setup is visible; IH names no side."
+    "FLAT TO GAP DOWN -> SELL: target the seated buyers; identify selling-side setups.",
+    "GAP UP -> BUY, WITH THE MARKET: the buyers would be in profit and cannot be targeted; identify buying-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25650,
-        25720
+        25800,
+        26000
       ],
       "support": [
-        25400,
-        25260
+        25520,
+        25400
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        63660,
-        64000
+        64350,
+        65000
       ],
       "support": [
-        63000,
-        62600
+        63500,
+        63060
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        83620,
-        84000
+        84175,
+        84500
       ],
       "support": [
-        82800,
-        82500
+        83460,
+        83200
       ]
     }
   ]
