@@ -344,7 +344,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
   script still runs standalone, and
   any flag beyond the selector passes straight through. A bare `python algo.py` prints help.
-  `fetch-expired-options` is a long job (~2,700 calls for a 5-year NIFTY backfill) -- it takes
+  `fetch-expired-options` is a long job (~40,000 calls for a 5-year NIFTY backfill since Dhan capped each call at two days in Dec 2026) -- it takes
   `--dry-run` to print the call plan first, and resumes per chunk from its `_manifest.json`.
 - **Config drift:** `python algo.py check-env` (`Dependencies/check_env_config.py`) audits
   `Dependencies/.env` against `env.example` and against the keys the code's `_env_*` calls actually

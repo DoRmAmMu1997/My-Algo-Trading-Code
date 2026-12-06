@@ -114,6 +114,7 @@ BACKTEST_SCRIPTS = {
     "cpr": "My Backtest Files (For Reference)/cpr_strategy_backtest.py",
     "cpr-algo4": "My Backtest Files (For Reference)/cpr_algo4_backtest.py",
     "cpr-ai-trend-day": "My Backtest Files (For Reference)/cpr_ai_trend_day_backtest.py",
+    "btst-option-buying": "My Backtest Files (For Reference)/btst_option_buying_backtest.py",
     "profit-shooter": "My Backtest Files (For Reference)/profit_shooter_backtest.py",
     "goldmine": "My Backtest Files (For Reference)/Subhamoy Strategies/goldmine_strategy_backtest.py",
     "money-machine": "My Backtest Files (For Reference)/Subhamoy Strategies/money_machine_strategy_backtest.py",

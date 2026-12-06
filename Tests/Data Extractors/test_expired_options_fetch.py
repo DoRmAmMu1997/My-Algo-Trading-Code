@@ -109,6 +109,20 @@ def test_chunk_ranges_do_not_overlap_on_a_trading_day():
     assert covered[0] == date(2025, 1, 6) and covered[-1] == date(2025, 2, 28)
 
 
+def test_default_window_respects_the_two_session_cap_measured_2026_12_06():
+    """Dhan now refuses any call whose toDate is more than 1 day after fromDate.
+
+    Measured live on 2026-12-06: 02-Nov -> 03-Nov returned 770 one-minute rows,
+    02-Nov -> 04-Nov answered DH-905. The old 29-day default failed every call.
+    """
+    args = make_args()
+    assert args.chunk_days == engine.DEFAULT_CHUNK_DAYS == 2
+    assert all((end - start).days <= 1 for start, end in engine.chunk_ranges(
+        date(2025, 1, 1), date(2025, 1, 31), args.chunk_days))
+    problems = engine.validate_args(make_args(chunk_days=3))
+    assert any("--chunk-days" in p for p in problems), problems
+
+
 def test_chunk_ranges_handles_a_single_day():
     assert engine.chunk_ranges(date(2025, 1, 6), date(2025, 1, 6), 29) == [
         (date(2025, 1, 6), date(2025, 1, 6))
@@ -785,7 +799,8 @@ def test_dry_run_prints_the_plan_and_makes_no_calls(tmp_path, capsys, monkeypatc
     )
 
     printed = capsys.readouterr().out
-    assert "TOTAL API CALLS: 8" in printed
+    # 5 days in 2-day windows = 3 windows: 6 series x 3, plus 2 calendar calls x 3.
+    assert "TOTAL API CALLS: 24" in printed
     assert not list(tmp_path.iterdir()), "--dry-run must not write anything"
 
 
@@ -1075,6 +1090,55 @@ def test_strike_range_and_option_types_do_not_invalidate_progress():
         make_args(strike_range=10, option_types="CALL"), date(2021, 9, 6), date(2026, 9, 1)
     )
     assert narrow == wide
+
+
+def test_a_new_chunk_size_still_resumes_a_manifest_written_under_the_old_one():
+    """Dhan's Dec-2026 two-day cap moved the default from 30 days to 2.
+
+    A manifest written by a 30-day run must stay resumable under the new
+    default: discarding it would delete and re-download every CSV (~40k calls
+    for five years). The window size only moves request boundaries; skipping by
+    `last_to_date` plus de-duplication by `last_timestamp` keep the rows exact.
+    """
+    old = engine.run_signature(make_args(chunk_days=30), date(2021, 9, 6), date(2026, 9, 1))
+    old["chunk_days"] = 30  # what a pre-fix manifest carries on disk
+    manifest = {engine.RUN_SIGNATURE_KEY: old, "ATM_CALL": {"last_to_date": "2026-09-01", "rows": 10}}
+
+    new = engine.run_signature(make_args(chunk_days=2), date(2021, 9, 6), date(2026, 12, 1))
+    kept, reason = engine.resumable_manifest(manifest, new)
+
+    assert reason is None
+    assert kept["ATM_CALL"]["rows"] == 10
+    assert "chunk_days" not in new
+
+
+def test_download_series_resumes_across_a_window_that_straddles_the_old_boundary(tmp_path):
+    """Smaller windows may re-request a day already on disk; it must not duplicate."""
+
+    csv_path = tmp_path / "nifty_1m_WEEK_ATM_CALL.csv"
+    header = ",".join(engine.OUTPUT_COLUMNS) + "\n"
+    first_row = "2025-01-06 09:15:00,1,1,1,100.0,1,1,1,21500,21500,ATM,CALL,2025-01-09,3\n"
+    csv_path.write_bytes((header + first_row).encode("utf-8"))
+    # The old (wider) window ended on 01-07; the new windows end on 01-08 and 01-10.
+    manifest = {
+        "ATM_CALL": {
+            "last_to_date": "2025-01-07",
+            "last_timestamp": "2025-01-06 09:15:00",
+            "bytes": csv_path.stat().st_size,
+            "rows": 1,
+        }
+    }
+    windows = [(date(2025, 1, 6), date(2025, 1, 8)), (date(2025, 1, 8), date(2025, 1, 10))]
+
+    rows = engine.download_series(
+        one_day_client({"2025-01-06": 100.0, "2025-01-08": 120.0}),
+        make_args(), DEFAULTS, tmp_path, "ATM", "CALL",
+        windows, EXPIRY_MAP, manifest, tmp_path / engine.MANIFEST_FILENAME, None,
+    )
+
+    written = pd.read_csv(csv_path)
+    assert written["close"].tolist() == [100.0, 120.0], "01-06 re-served must be dropped, 01-08 added"
+    assert rows == 2
 
 
 # ---------------------------------------------------------------------------

@@ -154,7 +154,9 @@ below. Two calibration notes, both learned there:
 
 - Backtests can read real premium, OI and IV instead of modelling them.
 - The relative-strike shape is a natural fit for the existing ATM/OTM1 workers.
-- No new dependency; a full five-year NIFTY backfill is ~2,772 calls.
+- No new dependency; a full five-year NIFTY backfill was ~2,772 calls. Since
+  2026-12-06 Dhan refuses any window wider than toDate = fromDate + 1 day
+  (a bare DH-905), so the window is now two days and the backfill ~40,000 calls.
 - The download is resumable at chunk granularity, which matters on a machine
   that has hung mid-session before ([ADR-0012](0012-crash-durable-session-state.md)).
 
