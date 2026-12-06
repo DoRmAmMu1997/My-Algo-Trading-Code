@@ -15736,4 +15736,57 @@ or the runner already:
   (27 Nov).
 
 **Net-new.** None. 1-minute data topped up through 4 Dec (local). The 7 Dec note
-waits for tonight's prediction video.
+follows below.
+
+## December 7 pre-open note
+
+[Prediction For 07 DEC 2026](https://www.youtube.com/watch?v=JsJZlIHu8aI), uploaded
+2026-12-06 21:05 IST (Sunday), 1:36, 12 transcript segments, read in full.
+
+**Read.** BankNIFTY, Sensex and NIFTY showed continuous positive momentum on 4 Dec
+and held themselves up, so buyers are seated. A gap up would put them in profit.
+
+**Plan.**
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL: target the seated buyers |
+| GAP UP | BUY, with the market: the buyers are in profit |
+
+**Levels.** The transcript garbled two pairs, read from the frames at 0:28 and 1:24:
+
+- **BankNIFTY's "6564350"** is drawn at 65,003.45 and 64,347.00, recorded as 65,000
+  and 64,350.
+- **NIFTY's "2625800"** is drawn at 26,001.00 and 25,802.75, recorded as 26,000 and
+  25,800.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,800 / 26,000 | 25,520 / 25,400 |
+| BankNIFTY | 64,350 / 65,000 | 63,500 / 63,060 |
+| Sensex | 84,175 / 84,500 | 83,460 / 83,200 |
+
+**How it meets the corpus.** Checked by running `pivot_and_levels` on the CSVs with
+simulated 7 Dec opens. 4 Dec rose 0.50% at the 3:15 level (25,742.25) and closed at
+0.825 of its range, its high at 10:48; `levels.up_run` reads two straight up days.
+
+- **On a FLAT open, v6c's opening follow is active LONG, against the note's SELL.**
+  It is the 27 Nov arrangement, when the agent took the v6c long against the note's
+  flat SELL and was stopped. Both stand: the note is advisory, and v6c fires only on
+  the ordinary pattern + confirmation in its window.
+- **On a gap-up above 4 Dec's high of 25,802.65, v6f leans the early long its way**,
+  with the note's BUY (7 Dec is not NIFTY's expiry; that is 8 Dec).
+- **Not in play:** v6e's veto (two up days of four), v6g, v6i and v5x (no down day),
+  v6h and v6a (not an expiry day).
+
+`test_shipped_note_matches_december_7_intraday_hunter_plan` pins the date gate, the
+source, both plan lines, the context and all twelve levels. Each of these 7
+mutations fails it, and the unmutated note passes:
+
+* BankNIFTY's 64,350 recorded as drawn (64,347);
+* NIFTY's 25,800 recorded as 25,880;
+* the flat-to-gap-down branch turned into BUY;
+* the gap-up branch turned into SELL;
+* the date set to December 4;
+* Sensex's resistances swapped;
+* the context's seated buyers changed to "buyers left".
