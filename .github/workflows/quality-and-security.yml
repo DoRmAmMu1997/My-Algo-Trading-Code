@@ -63,7 +63,7 @@ jobs:
           python -m coverage erase
           python -m coverage run -m unittest Tests.test_nifty_multi_strategy_master
           python -m coverage run --append -m unittest Tests.test_market_data_health
-          python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" -q
+          python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
           python -m coverage json -o coverage.json
           python -m coverage report
           python scripts/check_coverage_thresholds.py coverage.json

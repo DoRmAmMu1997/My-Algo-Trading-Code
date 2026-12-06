@@ -12,6 +12,14 @@ Beginner flow:
 This backtest trades the underlying futures directionally:
 - ENTER_LONG  -> buy futures
 - ENTER_SHORT -> sell futures
+
+`--algorithms` picks which CPR sub-strategies the engine may fire, matching the
+three single-chart wrappers in `Signal Generators/CPR Strategy/`:
+- combined (default, the live CPR worker): Algo 1 + Algo 2 zones + RSI divergence
+  (`cpr_combined_signal_generator.py`);
+- algo1: the trend breakout / EMA20 retrace only (`cpr_algo1_signal_generator.py`);
+- algo2: the sideways zones + RSI divergence only (`cpr_algo2_signal_generator.py`).
+Algo 3 (three charts) and Algo 4 have their own backtests.
 """
 
 from __future__ import annotations
@@ -30,10 +38,14 @@ from backtesting import Backtest, Strategy
 # The backtest lives in `My Backtest Files (For Reference)`, while the CPR
 # signal logic lives in `Signal Generators/CPR Strategy`. Add that folder to
 # sys.path so the import below works no matter where this script is run from.
+# The repository root goes on too: `cpr_strategy_logic` imports
+# `Dependencies.market_data_health`, and without the root this script failed
+# with "No module named 'Dependencies'" (cpr_algo4_backtest.py does the same).
 ROOT_DIR = Path(__file__).resolve().parent.parent
 CPR_SIGNAL_GENERATOR_DIR = ROOT_DIR / "Signal Generators" / "CPR Strategy"
-if str(CPR_SIGNAL_GENERATOR_DIR) not in sys.path:
-    sys.path.insert(0, str(CPR_SIGNAL_GENERATOR_DIR))
+for _path in (ROOT_DIR, CPR_SIGNAL_GENERATOR_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
 from cpr_strategy_logic import (
     CPRPositionContext,
@@ -96,6 +108,15 @@ STRATEGY_CONFIG = CPRStrategyConfig(
     divergence_requires_trend_move=bool(_env_int("CPR_DIVERGENCE_REQUIRES_TREND_MOVE", 1)),
 )
 
+# Which sub-algorithms the engine may fire; `--algorithms` sets this before the
+# run. The sets are the ones the wrapper generators pass to the shared engine.
+ALGORITHM_SETS = {
+    "combined": ("ALGO1", "ALGO2_ZONE", "RSI_DIVERGENCE"),
+    "algo1": ("ALGO1",),
+    "algo2": ("ALGO2_ZONE", "RSI_DIVERGENCE"),
+}
+ENABLED_ALGORITHMS: tuple[str, ...] = ALGORITHM_SETS["combined"]
+
 # Supports the older typo alias just like other project backtests.
 BROKERAGE = _env_float("BROKERAGE", _env_float("BROGERAGE", 80.0))
 
@@ -123,9 +144,12 @@ def resolve_data_path(dataset_key: str, explicit_path: str = "") -> Path:
     return DEFAULT_DATA_PATHS[dataset_key]
 
 
-def build_output_paths(dataset_key: str) -> dict[str, Path]:
+def build_output_paths(dataset_key: str, algorithms: str = "combined") -> dict[str, Path]:
     """Keep all output filenames consistent and easy to find."""
-    prefix = f"{dataset_key}_cpr_strategy_futures_5y"
+    # The combined run keeps its historical filenames; a single-algo run gets
+    # its own so the two never overwrite each other.
+    variant = "" if algorithms == "combined" else f"_{algorithms}"
+    prefix = f"{dataset_key}_cpr_strategy{variant}_futures_5y"
     return {
         "log": OUTPUT_DIR / f"{prefix}_backtest.log",
         "trades": OUTPUT_DIR / f"{prefix}_trades.csv",
@@ -186,7 +210,7 @@ class NiftyCPRStrategyBacktest(Strategy):
 
     def init(self) -> None:
         """Prepare reusable state for the whole backtest run."""
-        self.signal_engine = CPRSignalEngine(STRATEGY_CONFIG)
+        self.signal_engine = CPRSignalEngine(STRATEGY_CONFIG, enabled_algorithms=ENABLED_ALGORITHMS)
         self.last_processed_candle_ts = None
         self.trade_direction = ""
         self.entry_underlying = 0.0
@@ -457,17 +481,28 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="NIFTY CPR strategy futures backtest")
     parser.add_argument("--dataset", default="nifty", help="nifty, banknifty, or finnifty")
     parser.add_argument("--data", default="", help="Optional explicit OHLC CSV path")
+    parser.add_argument(
+        "--algorithms",
+        default="combined",
+        choices=sorted(ALGORITHM_SETS),
+        help="combined (live CPR worker), algo1 (trend only) or algo2 (zones + RSI divergence)",
+    )
     args = parser.parse_args()
 
+    # backtesting.py builds the Strategy class itself, so the chosen set reaches
+    # its `init()` through this module-level setting rather than an argument.
+    global ENABLED_ALGORITHMS
+    ENABLED_ALGORITHMS = ALGORITHM_SETS[args.algorithms]
     dataset_key = normalize_dataset_key(args.dataset)
     data_path = resolve_data_path(dataset_key, args.data)
-    output_paths = build_output_paths(dataset_key)
+    output_paths = build_output_paths(dataset_key, args.algorithms)
     setup_logging(output_paths["log"])
 
     logging.info(
-        "Config | dataset=%s | data=%s | capital=%s | qty=%s | margin=%s | "
+        "Config | dataset=%s | algorithms=%s | data=%s | capital=%s | qty=%s | margin=%s | "
         "entry_start=%s | square_off=%s | brokerage=%s",
         dataset_key,
+        ",".join(ENABLED_ALGORITHMS),
         data_path,
         STARTING_CAPITAL,
         POSITION_SIZE,

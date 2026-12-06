@@ -118,6 +118,27 @@ BACKTEST_SCRIPTS = {
     "profit-shooter": "My Backtest Files (For Reference)/profit_shooter_backtest.py",
     "goldmine": "My Backtest Files (For Reference)/Subhamoy Strategies/goldmine_strategy_backtest.py",
     "money-machine": "My Backtest Files (For Reference)/Subhamoy Strategies/money_machine_strategy_backtest.py",
+    # The fourteen ATM "signal generator port" workers share one replay harness
+    # (signal_port_backtest_common.py); each script below only names its engine.
+    "sma-crossover": "My Backtest Files (For Reference)/sma_crossover_backtest.py",
+    "bollinger-bands": "My Backtest Files (For Reference)/bollinger_bands_backtest.py",
+    "keltner-squeeze": "My Backtest Files (For Reference)/keltner_squeeze_backtest.py",
+    "mean-reversion-zscore": "My Backtest Files (For Reference)/mean_reversion_zscore_backtest.py",
+    "ml-ensemble": "My Backtest Files (For Reference)/ml_ensemble_backtest.py",
+    "multi-timeframe": "My Backtest Files (For Reference)/multi_timeframe_backtest.py",
+    "opening-range-breakout": "My Backtest Files (For Reference)/opening_range_breakout_backtest.py",
+    "parabolic-sar": "My Backtest Files (For Reference)/parabolic_sar_backtest.py",
+    "rsi-divergence": "My Backtest Files (For Reference)/rsi_divergence_backtest.py",
+    "rsi-reversal": "My Backtest Files (For Reference)/rsi_reversal_backtest.py",
+    "stochastic-oscillator": "My Backtest Files (For Reference)/stochastic_oscillator_backtest.py",
+    "supertrend-port": "My Backtest Files (For Reference)/supertrend_port_backtest.py",
+    "volatility-breakout": "My Backtest Files (For Reference)/volatility_breakout_backtest.py",
+    "regime-adaptive": "My Backtest Files (For Reference)/regime_adaptive_backtest.py",
+    "opening-strike-pcr": "My Backtest Files (For Reference)/opening_strike_pcr_backtest.py",
+    "cpr-algo3": "My Backtest Files (For Reference)/cpr_algo3_backtest.py",
+    # The two hedged option-selling workers share hedged_option_selling_backtest_common.py.
+    "supertrend-bullish": "My Backtest Files (For Reference)/supertrend_bullish_backtest.py",
+    "donchian-bearish": "My Backtest Files (For Reference)/donchian_bearish_backtest.py",
 }
 
 # `diagnose --broker <key>`. argparse builds its allowed --broker choices from
