@@ -15452,6 +15452,119 @@ class TestDashboardLiveModeToggle(unittest.TestCase):
         self.assertEqual(view["toggle_status"], "PENDING")
 
 
+class TestOvernightBookExcusal(unittest.TestCase):
+    """The audit excuses EXACT legs the store names from the BTST overnight book."""
+
+    SYMBOL = "NIFTY25N2724500CE"
+
+    @staticmethod
+    def _position(symbol=SYMBOL, quantity=75, product="NRML"):
+        from Dependencies.broker_contract import OpenPosition
+
+        return OpenPosition(symbol, quantity, product)
+
+    @staticmethod
+    def _store(legs):
+        store = master_file.SharedMarketDataStore()
+        store.overnight_declared_legs = dict(legs)
+        return store
+
+    @contextmanager
+    def _live(self, *, product="INTRADAY", switch=False):
+        with ExitStack() as stack:
+            for name, value in (
+                ("LIVE_TOLERATE_DECLARED_CARRIED_LEGS", switch),
+                ("LIVE_PRODUCT_TYPE", product),
+                ("LIVE_BROKER", "ZERODHA"),
+            ):
+                stack.enter_context(patch.object(master_file, name, value))
+            yield
+
+    def test_book_leg_exact_match_is_excused(self):
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        client = TestDeclaredCarriedLegs._Books([self._position()])
+        with self._live():
+            audit = master_file._audit_live_account(client, store)
+        self.assertTrue(audit.safe_to_enable_live)
+        self.assertIn("declared_carried_positions=1", audit.evidence)
+
+    def test_book_leg_quantity_mismatch_is_not_excused(self):
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        client = TestDeclaredCarriedLegs._Books([self._position(quantity=150)])
+        with self._live():
+            audit = master_file._audit_live_account(client, store)
+        self.assertFalse(audit.safe_to_enable_live)
+
+    def test_no_book_legs_and_switch_off_is_historical_call(self):
+        store = self._store({})
+        client = TestDeclaredCarriedLegs._Books([])
+        verdict = master_file.StartupExposureAudit(
+            safe_to_enable_live=True, reasons=(), evidence=()
+        )
+        with self._live(), patch.object(
+            master_file, "audit_startup_exposure", return_value=verdict
+        ) as audit:
+            self.assertEqual(master_file._declared_carried_legs(store), (None, ""))
+            master_file._audit_live_account(client, store)
+        audit.assert_called_once_with(client)
+
+    def test_book_and_groups_conflict_tolerates_nothing(self):
+        helper = TestDeclaredCarriedLegs
+        text = json.dumps({
+            "schema_version": 1,
+            "groups": [{
+                "name": "g", "broker": "ZERODHA", "target": 1000,
+                "legs": [helper._leg(self.SYMBOL, quantity=-75)],
+            }],
+            "unassigned": [],
+        })
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "position_groups.json"
+            path.write_text(text, encoding="utf-8")
+            with self._live(switch=True), patch.object(master_file, "GROUP_MONITOR_FILE", str(path)):
+                declared, note = master_file._declared_carried_legs(store)
+                audit = master_file._audit_live_account(
+                    helper._Books([self._position()]), store
+                )
+        self.assertEqual((declared, note), ({}, "declared_legs=conflict"))
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertEqual(audit.evidence[-1], "declared_legs=conflict")
+
+    def test_book_and_groups_same_quantity_is_one_excusal(self):
+        helper = TestDeclaredCarriedLegs
+        text = json.dumps({
+            "schema_version": 1,
+            "groups": [{
+                "name": "g", "broker": "ZERODHA", "target": 1000,
+                "legs": [helper._leg(self.SYMBOL, quantity=75)],
+            }],
+            "unassigned": [],
+        })
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "position_groups.json"
+            path.write_text(text, encoding="utf-8")
+            with self._live(switch=True), patch.object(master_file, "GROUP_MONITOR_FILE", str(path)):
+                declared, note = master_file._declared_carried_legs(store)
+        self.assertEqual((declared, note), ({(self.SYMBOL, "NRML"): 75}, ""))
+
+    def test_book_legs_need_an_isolated_product(self):
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        client = TestDeclaredCarriedLegs._Books([self._position()])
+        with self._live(product="NORMAL"):
+            audit = master_file._audit_live_account(client, store)
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertEqual(audit.evidence[-1], "declared_legs=product_not_isolated")
+
+    def test_book_symbols_feed_collision_guard(self):
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        client = TestDeclaredCarriedLegs._Books([self._position()])
+        with self._live():
+            master_file._audit_live_account(client, store)
+        self.assertEqual(store.declared_carried_symbols, frozenset({self.SYMBOL}))
+
+
 class TestDeclaredCarriedLegs(unittest.TestCase):
     """ADR-0023: the account audit may excuse carried legs the operator declared.
 

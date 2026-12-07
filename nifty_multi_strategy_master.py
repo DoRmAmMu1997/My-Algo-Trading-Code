@@ -2526,6 +2526,11 @@ class SharedMarketDataStore:
         # refused, so the runner's exposure and the operator's never share a
         # contract. Empty unless LIVE_TOLERATE_DECLARED_CARRIED_LEGS is on.
         self.declared_carried_symbols: frozenset[str] = frozenset()
+        # Legs the BTST worker carried overnight, as {(broker symbol, "NRML"):
+        # signed quantity} (long = positive). Empty unless this session armed
+        # BTST live and its own book named them. The account audit excuses
+        # EXACTLY these legs (same symbol, product and quantity) and nothing else.
+        self.overnight_declared_legs: dict[tuple[str, str], int] = {}
         # Ledger exposure ids of legs a strategy (BTST) deliberately carries
         # overnight. The end-of-day runner-flat check ignores exactly these.
         # Only that worker writes it, and only AFTER its book was saved with the
@@ -18718,13 +18723,24 @@ def _live_broker_login_ok(client: ExecutionClient, *, purpose: str) -> bool:
     return login_ok
 
 
-def _declared_carried_legs() -> tuple[dict[tuple[str, str], int] | None, str]:
+def _declared_carried_legs(
+    store: SharedMarketDataStore | None = None,
+) -> tuple[dict[tuple[str, str], int] | None, str]:
     """The carried legs the account audit may excuse, plus an evidence note.
 
-    Returns ``(None, "")`` when ``LIVE_TOLERATE_DECLARED_CARRIED_LEGS`` is off:
-    the audit then runs exactly as it always has.
+    Returns ``(None, "")`` when ``LIVE_TOLERATE_DECLARED_CARRIED_LEGS`` is off
+    AND the store names no overnight-book legs: the audit then runs exactly as
+    it always has.
 
-    Otherwise returns ``{(symbol, "NRML"): signed quantity}`` for every leg
+    Two sources can excuse legs: the operator's groups file (only while the
+    switch is on) and ``store.overnight_declared_legs`` (the BTST worker's own
+    book, set only when BTST is armed live this session). The result is their
+    union. If both name the same (symbol, product) with DIFFERENT quantities the
+    books disagree, so nothing is tolerated (``declared_legs=conflict``); the
+    same key with the same quantity is a single excusal. Both sources need the
+    strategies to trade INTRADAY, otherwise nothing is tolerated.
+
+    The groups-file part returns ``{(symbol, "NRML"): signed quantity}`` for every leg
     that sits INSIDE A GROUP of the groups file, belongs to ``LIVE_BROKER`` and
     is carried (NRML). Three things are deliberately left out:
 
@@ -18741,26 +18757,33 @@ def _declared_carried_legs() -> tuple[dict[tuple[str, str], int] | None, str]:
     and is fixed vocabulary, safe for a log line and a Telegram alert.
     """
 
-    if not LIVE_TOLERATE_DECLARED_CARRIED_LEGS:
+    book_legs = dict(getattr(store, "overnight_declared_legs", None) or {})
+    if not LIVE_TOLERATE_DECLARED_CARRIED_LEGS and not book_legs:
         return None, ""
     if LIVE_PRODUCT_TYPE != "INTRADAY":
         return {}, "declared_legs=product_not_isolated"
-    try:
-        groups_module = importlib.import_module("Dependencies.position_groups")
-        config = groups_module.load_config(Path(GROUP_MONITOR_FILE))
-    except Exception:  # noqa: BLE001 - an unreadable file must tolerate nothing
-        logger.error(
-            "Declared carried legs could not be read from %s; none are tolerated.",
-            GROUP_MONITOR_FILE,
-        )
-        return {}, "declared_legs=unreadable"
     declared: dict[tuple[str, str], int] = {}
-    for group in config.groups:
-        if group.broker != LIVE_BROKER:
-            continue
-        for leg in group.legs:
-            if leg.product == "NRML":
-                declared[(leg.symbol, "NRML")] = leg.quantity
+    if LIVE_TOLERATE_DECLARED_CARRIED_LEGS:
+        try:
+            groups_module = importlib.import_module("Dependencies.position_groups")
+            config = groups_module.load_config(Path(GROUP_MONITOR_FILE))
+        except Exception:  # noqa: BLE001 - an unreadable file must tolerate nothing
+            logger.error(
+                "Declared carried legs could not be read from %s; none are tolerated.",
+                GROUP_MONITOR_FILE,
+            )
+            return {}, "declared_legs=unreadable"
+        for group in config.groups:
+            if group.broker != LIVE_BROKER:
+                continue
+            for leg in group.legs:
+                if leg.product == "NRML":
+                    declared[(leg.symbol, "NRML")] = leg.quantity
+    for key, quantity in book_legs.items():
+        if key in declared and declared[key] != quantity:
+            # Two sources disagree about one contract: trust neither.
+            return {}, "declared_legs=conflict"
+        declared[key] = quantity
     return declared, ""
 
 
@@ -18780,7 +18803,7 @@ def _audit_live_account(
     the order path's collision guard.
     """
 
-    declared, note = _declared_carried_legs()
+    declared, note = _declared_carried_legs(store)
     if declared is None:
         # Switch off: the historical call, argument for argument.
         audit = audit_startup_exposure(client)
