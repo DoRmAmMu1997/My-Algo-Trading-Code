@@ -15855,3 +15855,427 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
             self.assertTrue(master_file._warn_if_account_not_flat(store, client, None))
         with self._switched_on():
             self.assertFalse(master_file._warn_if_account_not_flat(store, client, None))
+
+
+# =============================================================================
+# BTST (buy today, sell tomorrow) WORKER -- intraday cycle (Task 7)
+# =============================================================================
+class BTSTWorkerTests(unittest.TestCase):
+    """The BTST worker's 09:20 scan, 1.5x buy-stop, 50% stop and max loss.
+
+    Everything runs on a fake store, a fake option chain and a frozen IST clock,
+    so no broker, file or real time is touched. Overnight carry, the book and
+    the 09:25 exit are later tasks; here a "carried" side is only stubbed in to
+    prove today's rules leave it alone.
+    """
+
+    TODAY = date(2026, 12, 8)  # a Tuesday: not an expiry day in these fakes
+    EXPIRY = date(2026, 12, 10)
+    NEXT_EXPIRY = date(2026, 12, 17)
+    SEG = None  # filled in setUp (master constant)
+
+    def setUp(self):
+        self.SEG = master_file.OPTION_EXCHANGE_SEGMENT
+        self.store = master_file.SharedMarketDataStore()
+        self.broker = MagicMock()
+        # A cache miss must read as "no price", never as a MagicMock.
+        self.broker.fetch_ltp_map.return_value = {}
+        self.worker = master_file.BTSTWorker(
+            store=self.store, stop_event=threading.Event(), broker=self.broker
+        )
+        resolver = MagicMock()
+        resolver.get_current_week_expiry.return_value = self.EXPIRY
+        resolver.get_target_expiry.return_value = self.NEXT_EXPIRY
+        resolver.get_option_for_strike.side_effect = self._contract_for
+        self.worker.contract_resolver = resolver
+        self.chain_calls = []
+
+    # ----- fakes ---------------------------------------------------------------
+    def _contract_for(self, expiry, strike, right):
+        security_id = (1 if right == "CE" else 2) * 100000 + int(strike)
+        return {
+            "security_id": security_id,
+            "exchange_segment": self.SEG,
+            "trading_symbol": f"NIFTY-{int(strike)}-{right}",
+            "custom_symbol": f"NIFTY {int(strike)} {right}",
+            "strike": float(strike),
+            "option_type": right,
+            "expiry_date": expiry,
+            "lot_size": 75,
+            "freeze_qty": 1800,
+        }
+
+    @staticmethod
+    def _chain(ce: dict, pe: dict) -> dict:
+        """A `/optionchain`-shaped payload from {strike: ltp} per side."""
+        oc: dict = {}
+        for strike, ltp in ce.items():
+            oc.setdefault(f"{float(strike):.6f}", {})["ce"] = {"last_price": ltp}
+        for strike, ltp in pe.items():
+            oc.setdefault(f"{float(strike):.6f}", {})["pe"] = {"last_price": ltp}
+        return {"status": "success", "data": {"last_price": 22450.0, "oc": oc}}
+
+    def _clock(self, hhmm: str, day: date | None = None):
+        hour, minute = (int(part) for part in hhmm.split(":"))
+        day = day or self.TODAY
+        moment = datetime(day.year, day.month, day.day, hour, minute, 5,
+                          tzinfo=master_file.IST_TIMEZONE)
+        return patch.object(master_file, "_ist_now", return_value=moment)
+
+    def _fake_fetch(self, payload=None, error=None):
+        def fetch(broker, under_security_id, under_segment, expiry):
+            self.chain_calls.append(expiry)
+            if error is not None:
+                raise error
+            return payload
+        return patch.object(master_file, "_fetch_option_chain_cached", side_effect=fetch)
+
+    def _set_ltp(self, side: str, price: float):
+        contract = self.worker._sides[side].contract
+        self.store.update_ltp_map({(self.SEG, int(contract["security_id"])): price})
+
+    def _scan(self, ce=None, pe=None, at="09:20"):
+        ce = {22500: 110.0, 22600: 64.0, 22700: 40.0} if ce is None else ce
+        pe = {22300: 61.0, 22200: 48.0, 22400: 90.0} if pe is None else pe
+        with self._clock(at), self._fake_fetch(self._chain(ce, pe)):
+            self.worker._run_scan_if_due()
+
+    def _open_ce(self, fill=97.0, at="10:00"):
+        self._scan()
+        self._set_ltp("CE", fill)
+        with self._clock(at):
+            self.worker.poll_safety_checks()
+        side = self.worker._sides["CE"]
+        self.assertEqual(side.state, master_file.BTST_OPEN)
+        return side
+
+    # ----- config / registration ---------------------------------------------
+    def test_btst_config_matches_env_defaults(self):
+        config, error = master_file._build_btst_config()
+        self.assertEqual(error, "")
+        self.assertEqual(config.target_premium, 62.5)
+        self.assertEqual(config.min_premium, 50.0)
+        self.assertEqual(config.max_premium, 75.0)
+        self.assertEqual(config.trigger_pct, 0.50)
+        self.assertEqual(config.stop_pct, 0.50)
+        self.assertEqual(config.scan_minute, 9 * 60 + 20)
+        self.assertEqual(config.exit_minute, 9 * 60 + 25)
+        self.assertEqual(config.last_entry_minute, 915)
+        self.assertEqual(master_file.BTST_LOTS, 1)
+        self.assertEqual(master_file.BTST_MAX_LOSS, 6000.0)
+        self.assertEqual(master_file.BTST_BOOK_FILE, "Dependencies/btst_overnight_book.json")
+        self.assertIs(self.worker.config, master_file.BTST_CONFIG)
+        self.assertEqual(self.worker.order_product_type, "NORMAL")
+        self.assertEqual(self.worker.strategy_name, "BTST")
+        # The committed template documents the same defaults the code falls
+        # back to, so an operator copying it changes nothing.
+        template = {
+            key.strip(): value.strip()
+            for line in (REPO_ROOT / "Dependencies" / "env.example").read_text(
+                encoding="utf-8"
+            ).splitlines()
+            if line.strip() and not line.lstrip().startswith("#") and "=" in line
+            for key, value in [line.split("=", 1)]
+        }
+        expected = {
+            "BTST_ENABLED": "false",
+            "BTST_VIRTUAL_TRADING": "true",
+            "BTST_LIVE_TRADING": "false",
+            "BTST_SIZE_MULTIPLIER": "1",
+            "BTST_LOTS": "1",
+            "BTST_MAX_LOSS": "6000",
+            "BTST_TARGET_PREMIUM": "62.5",
+            "BTST_MIN_PREMIUM": "50",
+            "BTST_MAX_PREMIUM": "75",
+            "BTST_TRIGGER_PCT": "0.5",
+            "BTST_STOP_PCT": "0.5",
+            "BTST_SCAN_TIME": "09:20",
+            "BTST_EXIT_TIME": "09:25",
+            "BTST_LAST_ENTRY_TIME": "15:15",
+            "BTST_BOOK_FILE": "Dependencies/btst_overnight_book.json",
+        }
+        self.assertEqual({key: template.get(key) for key in expected}, expected)
+
+    def test_btst_malformed_time_falls_back_and_reports_an_error(self):
+        with patch.dict(os.environ, {"BTST_SCAN_TIME": "9h20"}):
+            config, error = master_file._build_btst_config()
+        self.assertEqual(config.scan_minute, 9 * 60 + 20)
+        self.assertIn("BTST_SCAN_TIME", error)
+
+    def test_btst_registered_only_when_enabled(self):
+        stop = threading.Event()
+        with patch.object(master_file, "_env_bool", side_effect=lambda key, default=False: default):
+            self.assertEqual(master_file._optional_btst_workers(self.store, stop, self.broker), [])
+        values = {"BTST_ENABLED": True}
+        with patch.object(
+            master_file, "_env_bool",
+            side_effect=lambda key, default=False: values.get(key, default),
+        ):
+            built = master_file._optional_btst_workers(self.store, stop, self.broker)
+        self.assertEqual([type(worker) for worker in built], [master_file.BTSTWorker])
+        # A construction failure disables only this optional worker.
+        with (
+            patch.object(
+                master_file, "_env_bool",
+                side_effect=lambda key, default=False: values.get(key, default),
+            ),
+            patch.object(master_file, "BTSTWorker", side_effect=RuntimeError("boom")),
+        ):
+            self.assertEqual(master_file._optional_btst_workers(self.store, stop, self.broker), [])
+        self.assertIn("_optional_btst_workers(", inspect.getsource(master_file.main))
+        self.assertEqual(master_file.STRATEGY_ENV_PREFIX["BTST"], "BTST")
+        self.assertEqual(master_file._PNL_SHEET_ROW_LABELS["BTST"], "BTST")
+        self.assertFalse(self.worker.live_trading)
+
+    # ----- 09:20 scan ----------------------------------------------------------
+    def test_scan_picks_nearest_in_band_per_side_and_arms_1_5x(self):
+        with self._clock("09:19"), self._fake_fetch(self._chain({}, {})):
+            self.worker._run_scan_if_due()
+        self.assertEqual(self.chain_calls, [], "no scan before 09:20")
+
+        self._scan()
+        self.assertEqual(self.chain_calls, [self.EXPIRY])
+        ce, pe = self.worker._sides["CE"], self.worker._sides["PE"]
+        self.assertEqual(ce.state, master_file.BTST_WATCHING)
+        self.assertEqual(ce.contract["strike"], 22600.0)
+        self.assertEqual(ce.contract["expiry_date"], self.EXPIRY)
+        self.assertAlmostEqual(ce.trigger, 96.0)
+        self.assertEqual(pe.state, master_file.BTST_WATCHING)
+        self.assertEqual(pe.contract["strike"], 22300.0)
+        self.assertAlmostEqual(pe.trigger, 91.5)
+        # Both armed contracts are on the feed so their LTPs keep refreshing.
+        subscribed = {sub.security_id for sub in self.store.snapshot_option_subscriptions()}
+        self.assertTrue({ce.contract["security_id"], pe.contract["security_id"]} <= subscribed)
+        # Scanning is once a day.
+        self._scan(at="09:21")
+        self.assertEqual(self.chain_calls, [self.EXPIRY])
+
+    def test_scan_failure_skips_the_side_for_the_day(self):
+        # (a) The chain read fails: retried, but never faster than the cache
+        # window and never past the 09:25 deadline.
+        with self._clock("09:20"), self._fake_fetch(error=RuntimeError("rate limited")):
+            self.worker._run_scan_if_due()
+            self.worker._run_scan_if_due()  # same instant: inside the cache window
+        self.assertEqual(len(self.chain_calls), 1)
+        self.assertEqual(self.worker._sides, {})
+        with (
+            self._clock("09:22"),
+            self._fake_fetch(error=RuntimeError("still down")),
+            patch.object(master_file.time, "monotonic", return_value=time.monotonic() + 60),
+        ):
+            self.worker._run_scan_if_due()
+        self.assertEqual(len(self.chain_calls), 2)
+        with (
+            self._clock("09:26"),
+            self._fake_fetch(self._chain({22600: 64.0}, {22300: 61.0})),
+            patch.object(master_file.time, "monotonic", return_value=time.monotonic() + 120),
+        ):
+            self.worker._run_scan_if_due()
+        self.assertEqual(len(self.chain_calls), 2, "no scan after the 09:25 deadline")
+        self.assertTrue(self.worker._scan_done)
+        self.assertEqual(self.worker._sides, {})
+
+        # (b) The read succeeds but one side has nothing in band: that side is
+        # out for the day, the other still arms, and nothing re-scans.
+        fresh = master_file.BTSTWorker(
+            store=self.store, stop_event=threading.Event(), broker=self.broker
+        )
+        fresh.contract_resolver = self.worker.contract_resolver
+        self.worker = fresh
+        self.chain_calls.clear()
+        self._scan(ce={22500: 80.0, 22700: 45.0}, pe={22300: 61.0})
+        self.assertNotIn("CE", self.worker._sides)
+        self.assertEqual(self.worker._sides["PE"].state, master_file.BTST_WATCHING)
+        self._scan(at="09:21")
+        self.assertEqual(len(self.chain_calls), 1)
+
+    def test_expiry_day_scans_next_week(self):
+        self.assertEqual(self.worker._scan_expiry(self.TODAY), self.EXPIRY)
+        self.worker.contract_resolver.get_current_week_expiry.return_value = self.TODAY
+        self.assertEqual(self.worker._scan_expiry(self.TODAY), self.NEXT_EXPIRY)
+        # ...and the scan really reads that chain.
+        self._scan()
+        self.assertEqual(self.chain_calls, [self.NEXT_EXPIRY])
+        self.assertEqual(self.worker._sides["CE"].contract["expiry_date"], self.NEXT_EXPIRY)
+
+    def test_btst_scan_skips_a_side_whose_contract_is_held_open(self):
+        held = self._contract_for(self.EXPIRY, 22600, "CE")
+        carried = master_file._BTSTSide(
+            side="CE", contract=dict(held), trigger=96.0, ref_price=64.0,
+            state=master_file.BTST_OPEN, entry_fill=96.0, stop=48.0,
+            opened_session=self.TODAY - timedelta(days=1),
+        )
+        self.worker._carried_sides.append(carried)
+        self.assertTrue(self.worker._contract_is_held_open(held))
+        self.assertFalse(
+            self.worker._contract_is_held_open(self._contract_for(self.EXPIRY, 22300, "PE"))
+        )
+        self._scan()
+        self.assertNotIn("CE", self.worker._sides, "a held contract is never re-armed")
+        self.assertEqual(self.worker._sides["PE"].state, master_file.BTST_WATCHING)
+
+    # ----- trigger / stop --------------------------------------------------------
+    def test_trigger_buys_at_market_and_sets_half_fill_stop(self):
+        self._scan()
+        self._set_ltp("CE", 95.0)
+        with self._clock("10:00"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(self.worker._sides["CE"].state, master_file.BTST_WATCHING)
+
+        side = self._open_ce(fill=97.0)
+        self.assertEqual(side.entry_fill, 97.0)
+        self.assertAlmostEqual(side.stop, 48.5)
+        self.assertEqual(side.opened_session, self.TODAY)
+        self.assertTrue(side.position.active)
+        self.assertEqual(side.position.quantity, 75 * master_file.BTST_LOTS)
+        self.assertEqual(side.position.option_opening_side, "BUY")
+        self.assertTrue(side.leg_id)
+        self.assertRegex(side.correlation_id, r"^[A-Z0-9]{8}$")
+        self.assertEqual(self.worker.entry_submit_count, 1)
+        # The PE side is independent and still watching.
+        self.assertEqual(self.worker._sides["PE"].state, master_file.BTST_WATCHING)
+        self.assertTrue(self.worker._paper_positions_active())
+
+    def test_btst_both_sides_get_distinct_leg_and_correlation_ids(self):
+        self._scan()
+        self._set_ltp("CE", 97.0)
+        self._set_ltp("PE", 92.0)
+        with self._clock("10:00"):
+            self.worker.poll_safety_checks()
+        ce, pe = self.worker._sides["CE"], self.worker._sides["PE"]
+        self.assertEqual((ce.state, pe.state), (master_file.BTST_OPEN, master_file.BTST_OPEN))
+        self.assertNotEqual(ce.leg_id, pe.leg_id)
+        self.assertNotEqual(ce.correlation_id, pe.correlation_id)
+        self.assertEqual(
+            [slot for slot, _ in self.worker._owned_open_positions()], ["ce_pos", "pe_pos"]
+        )
+
+    def test_stop_sells_and_side_never_reenters_today(self):
+        side = self._open_ce(fill=97.0)
+        quantity = side.position.quantity
+        self._set_ltp("CE", 49.0)
+        with self._clock("11:00"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_OPEN, "49 is above the 48.5 stop")
+        self._set_ltp("CE", 48.0)
+        with self._clock("11:01"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertFalse(side.position.active)
+        self.assertAlmostEqual(self.worker.realized_pnl, (48.0 - 97.0) * quantity)
+        self.assertAlmostEqual(self.worker._today_realized_pnl, (48.0 - 97.0) * quantity)
+        self.assertEqual(self.worker.completed_trades, 1)
+        # A fresh breakout the same day is ignored: one entry per side per day.
+        self._set_ltp("CE", 150.0)
+        with self._clock("12:00"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertEqual(self.worker.entry_submit_count, 1)
+        self.assertFalse(self.worker._paper_positions_active())
+
+    def test_no_entry_after_last_entry_time(self):
+        # 15:15 itself is still inside the window (inclusive, like the backtest).
+        self._scan()
+        self._set_ltp("CE", 97.0)
+        with self._clock("15:15"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(self.worker._sides["CE"].state, master_file.BTST_OPEN)
+        # The square-off runs after the last entry minute, never inside it.
+        self.assertEqual(
+            (self.worker.square_off_hour, self.worker.square_off_minute), (15, 16)
+        )
+
+        late = master_file.BTSTWorker(
+            store=master_file.SharedMarketDataStore(),
+            stop_event=threading.Event(), broker=self.broker,
+        )
+        late.contract_resolver = self.worker.contract_resolver
+        self.worker, self.store = late, late.store
+        self._scan()
+        self._set_ltp("CE", 97.0)
+        with self._clock("15:16"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(self.worker._sides["CE"].state, master_file.BTST_DONE)
+        self.assertEqual(self.worker.entry_submit_count, 0)
+
+    # ----- max loss ------------------------------------------------------------
+    def test_max_loss_sells_todays_legs_only(self):
+        self.worker.max_loss = 1000.0
+        side = self._open_ce(fill=97.0)
+        quantity = side.position.quantity
+        # A carried leg from yesterday, deep in loss: it must not count.
+        carried_contract = self._contract_for(self.EXPIRY, 22650, "CE")
+        carried = master_file._BTSTSide(
+            side="CE", contract=carried_contract, trigger=90.0, ref_price=60.0,
+            state=master_file.BTST_OPEN, entry_fill=90.0, stop=10.0,
+            opened_session=self.TODAY - timedelta(days=1),
+        )
+        carried.position = master_file.PaperPosition(
+            active=True, direction="CE", symbol=carried_contract["trading_symbol"],
+            quantity=quantity, entry_trade_price=90.0,
+            option_security_id=carried_contract["security_id"],
+            option_exchange_segment=self.SEG, option_right="CE",
+            option_strike=22650.0, option_expiry=self.EXPIRY, option_lot_size=75,
+        )
+        self.worker._carried_sides.append(carried)
+        self.store.update_ltp_map({(self.SEG, carried_contract["security_id"]): 20.0})
+        self._set_ltp("CE", 96.0)
+        with self._clock("11:00"):
+            breached, _total, _open = self.worker.is_max_loss_breached()
+        self.assertFalse(breached, "the carried leg's loss is not today's budget")
+
+        # Today's CE drops enough to breach on its own.
+        self._set_ltp("CE", 80.0)  # (80 - 97) * 75 = -1275 <= -1000
+        with self._clock("11:01"):
+            breached, total, open_pnl = self.worker.is_max_loss_breached()
+            self.assertTrue(breached)
+            self.assertAlmostEqual(open_pnl, (80.0 - 97.0) * quantity)
+            self.worker.handle_max_loss_and_stop(total, open_pnl)
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertEqual(carried.state, master_file.BTST_OPEN)
+        self.assertTrue(carried.position.active)
+        # The thread keeps running (carried legs still need it) ...
+        self.assertIs(self.worker.lifecycle.snapshot().state, master_file.LifecycleState.RUNNING)
+        # ... the breach is latched so the loop reaches its other checks ...
+        with self._clock("11:02"):
+            self.assertFalse(self.worker.is_max_loss_breached()[0])
+        # ... and no new entry happens today, even on a PE breakout.
+        self._set_ltp("PE", 120.0)
+        with self._clock("11:03"):
+            self.worker.poll_safety_checks()
+        self.assertNotEqual(self.worker._sides["PE"].state, master_file.BTST_OPEN)
+        self.assertEqual(self.worker.entry_submit_count, 1)
+        self.assertAlmostEqual(self.worker._carried_realized_pnl, 0.0)
+
+    # ----- live order path -------------------------------------------------------
+    def test_btst_live_orders_use_normal_product_through_the_ledger(self):
+        class ProductRecordingFake(_FakeShoonya):
+            def __init__(self):
+                super().__init__(fill_prices=[98.0, 47.0])
+                self.products = []
+
+            def place_market_order(self, symbol, side, quantity, **kwargs):
+                self.products.append(kwargs.get("product_type"))
+                return super().place_market_order(
+                    symbol, side, quantity, order_tag=kwargs.get("order_tag", "")
+                )
+
+        self._scan()
+        self.worker.live_trading = True
+        self._set_ltp("CE", 97.0)
+        fake = ProductRecordingFake()
+        with patch.object(master_file, "execution_client", fake):
+            with self._clock("10:00"):
+                self.worker.poll_safety_checks()
+            side = self.worker._sides["CE"]
+            self.assertEqual(side.state, master_file.BTST_OPEN)
+            self.assertEqual(side.entry_fill, 98.0, "the broker fill, not the mark")
+            self.assertAlmostEqual(side.stop, 49.0)
+            self.assertIsNotNone(side.position.live_leg)
+            self._set_ltp("CE", 48.0)
+            with self._clock("10:30"):
+                self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertEqual([call[1] for call in fake.calls], ["BUY", "SELL"])
+        self.assertEqual(set(fake.products), {"NORMAL"})
+        self.assertEqual(self.store.execution_ledger.active_states(), ())

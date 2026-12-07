@@ -58,6 +58,7 @@ NOTICE_ACTIONS = frozenset(
         "UNHEDGED_LEG_OPEN",
         "UNHEDGED_LEG_CLOSED",
         "MARKET_DATA_AUTO_SQUARE_OFF",
+        "MARKET_DATA_HOLD_CARRIED",
         "SHUTDOWN_DEGRADED",
     }
 )

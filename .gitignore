@@ -34,6 +34,8 @@ Dependencies/session_state*.json.tmp
 # position_groups.example.json is the committed template.
 Dependencies/position_groups.json*
 Dependencies/position_groups.state.json*
+# BTST overnight book (plus its .tmp / .recovery copies).
+Dependencies/btst_overnight_book.json*
 
 # IDE / OS
 .vscode/
