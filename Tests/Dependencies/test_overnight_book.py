@@ -1,0 +1,157 @@
+"""Tests for the crash-durable overnight book of carried BTST legs."""
+
+from __future__ import annotations
+
+import dataclasses
+import json
+import tempfile
+import unittest
+from datetime import date
+from pathlib import Path
+from typing import Any
+
+from overnight_book import (
+    SCHEMA_VERSION,
+    CarriedLeg,
+    OvernightBook,
+    load_overnight_book,
+)
+
+TODAY = date(2026, 12, 7)
+
+
+def _leg(**overrides: Any) -> CarriedLeg:
+    base: dict[str, Any] = {
+        "leg_id": "L1", "side": "CE", "mode": "LIVE", "broker": "ZERODHA",
+        "broker_symbol": "NIFTY26DEC24000CE", "security_id": 12345,
+        "exchange_segment": "NSE_FNO", "expiry": date(2026, 12, 15), "strike": 24000,
+        "quantity": -75, "product": "NRML", "entry_fill": 62.5,
+        "entry_session": date(2026, 12, 4), "entry_time": "15:10:00", "stop": 31.25,
+        "correlation_id": "corr-1", "role": "BTST_CE", "owner_id": "BTST",
+    }
+    base.update(overrides)
+    return CarriedLeg(**base)
+
+
+class OvernightBookTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self._tmp.cleanup)
+        self.path = Path(self._tmp.name) / "overnight_book.json"
+
+    def test_roundtrip_keeps_every_field(self) -> None:
+        legs = [_leg(), _leg(leg_id="L2", side="PE", mode="PAPER", quantity=75)]
+        OvernightBook(self.path, broker="ZERODHA").save(legs)
+        loaded = load_overnight_book(self.path, previous_session=date(2026, 12, 4))
+        self.assertTrue(loaded.readable)
+        self.assertEqual(loaded.notes, ())
+        self.assertEqual(list(loaded.legs), legs)
+        self.assertIsInstance(loaded.legs[0].expiry, date)
+        self.assertEqual(loaded.legs[0].quantity, -75)
+
+    def test_missing_book_is_empty_and_readable(self) -> None:
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertTrue(loaded.readable)
+        self.assertEqual(loaded.legs, ())
+        self.assertEqual(loaded.notes, ())
+
+    def test_corrupt_book_restores_nothing_and_keeps_file(self) -> None:
+        self.path.write_bytes(b"{not json at all")
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertFalse(loaded.readable)
+        self.assertEqual(loaded.legs, ())
+        self.assertEqual(loaded.notes, ("book=unreadable",))
+        self.assertEqual(self.path.read_bytes(), b"{not json at all")
+
+    def test_wrong_schema_is_unreadable(self) -> None:
+        for doc in (
+            {"schema_version": SCHEMA_VERSION + 1, "legs": []},
+            {"schema_version": SCHEMA_VERSION},
+            {"schema_version": SCHEMA_VERSION, "legs": "x"},
+            [1, 2],
+        ):
+            self.path.write_text(json.dumps(doc), encoding="utf-8")
+            loaded = load_overnight_book(self.path, previous_session=TODAY)
+            self.assertFalse(loaded.readable, doc)
+            self.assertEqual(loaded.notes, ("book=unreadable",))
+
+    def test_one_bad_leg_makes_whole_book_unreadable(self) -> None:
+        OvernightBook(self.path, broker="ZERODHA").save([_leg(), _leg(leg_id="L2")])
+        doc = json.loads(self.path.read_text("utf-8"))
+        mutations = [
+            lambda leg: leg.pop("stop"),
+            lambda leg: leg.__setitem__("quantity", "75"),
+            lambda leg: leg.__setitem__("quantity", True),
+            lambda leg: leg.__setitem__("strike", 24000.5),
+            lambda leg: leg.__setitem__("expiry", "not-a-date"),
+            lambda leg: leg.__setitem__("expiry", 5),
+            lambda leg: leg.__setitem__("entry_fill", "x"),
+            lambda leg: leg.__setitem__("side", None),
+        ]
+        for mutate in mutations:
+            bad = json.loads(json.dumps(doc))
+            mutate(bad["legs"][1])
+            self.path.write_text(json.dumps(bad), encoding="utf-8")
+            loaded = load_overnight_book(self.path, previous_session=TODAY)
+            self.assertFalse(loaded.readable)
+            self.assertEqual(loaded.legs, ())
+        bad = json.loads(json.dumps(doc))
+        bad["legs"][0] = "nope"
+        self.path.write_text(json.dumps(bad), encoding="utf-8")
+        self.assertFalse(load_overnight_book(self.path, previous_session=TODAY).readable)
+
+    def test_int_entry_fill_is_accepted_as_float(self) -> None:
+        OvernightBook(self.path, broker="KOTAK").save([_leg()])
+        doc = json.loads(self.path.read_text("utf-8"))
+        doc["legs"][0]["entry_fill"] = 60
+        self.path.write_text(json.dumps(doc), encoding="utf-8")
+        loaded = load_overnight_book(self.path, previous_session=date(2026, 12, 4))
+        self.assertEqual(loaded.legs[0].entry_fill, 60.0)
+
+    def test_stale_paper_legs_dropped_live_legs_kept(self) -> None:
+        old = date(2026, 12, 1)
+        legs = [
+            _leg(leg_id="live-old", mode="LIVE", entry_session=old),
+            _leg(leg_id="paper-old", mode="PAPER", entry_session=old),
+            _leg(leg_id="paper-old2", mode="PAPER", entry_session=old),
+            _leg(leg_id="paper-fresh", mode="PAPER", entry_session=date(2026, 12, 4)),
+        ]
+        OvernightBook(self.path, broker="ZERODHA").save(legs)
+        loaded = load_overnight_book(self.path, previous_session=date(2026, 12, 4))
+        self.assertTrue(loaded.readable)
+        self.assertEqual([x.leg_id for x in loaded.legs], ["live-old", "paper-fresh"])
+        self.assertEqual(loaded.notes, ("book=stale_paper_dropped:2",))
+
+    def test_first_save_archives_previous_file_then_overwrites(self) -> None:
+        self.path.write_text('{"old": true}', encoding="utf-8")
+        book = OvernightBook(self.path, broker="ZERODHA")
+        book.save([_leg()])
+        archives = list(self.path.parent.glob("overnight_book.*.recovery.json"))
+        self.assertEqual(len(archives), 1)
+        self.assertEqual(archives[0].read_text("utf-8"), '{"old": true}')
+        self.assertEqual(len(load_overnight_book(self.path, previous_session=TODAY).legs), 1)
+        # A second save in the same process must not archive again.
+        book.save([_leg(), _leg(leg_id="L2")])
+        self.assertEqual(len(list(self.path.parent.glob("*.recovery.json"))), 1)
+
+    def test_first_save_with_no_existing_file_makes_no_archive(self) -> None:
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+        self.assertEqual(list(self.path.parent.glob("*.recovery.json")), [])
+
+    def test_save_empty_writes_empty_legs_not_deletes(self) -> None:
+        book = OvernightBook(self.path, broker="ZERODHA")
+        book.save([_leg()])
+        book.save([])
+        self.assertTrue(self.path.is_file())
+        self.assertEqual(json.loads(self.path.read_text("utf-8"))["legs"], [])
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertTrue(loaded.readable)
+        self.assertEqual(loaded.legs, ())
+
+    def test_carried_leg_is_frozen(self) -> None:
+        with self.assertRaises(dataclasses.FrozenInstanceError):
+            _leg().stop = 1.0  # type: ignore[misc]
+
+
+if __name__ == "__main__":
+    unittest.main()

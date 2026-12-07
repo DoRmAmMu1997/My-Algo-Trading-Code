@@ -85,8 +85,10 @@ files = [
     "Data Extractors/expiry_calendar.py",
     "Data Extractors/expired_options_fetch_dhan_common.py",
     "Data Extractors/nifty_expired_options_fetch_dhan.py",
+    "Dependencies/atomic_json.py",
     "Dependencies/broker_contract.py",
     "Dependencies/check_env_config.py",
+    "Dependencies/overnight_book.py",
     # The read-only monitoring dashboard. Typed from the start; the pure half
     # carries a 90% coverage budget in scripts/check_coverage_thresholds.py.
     "Dependencies/dashboard_snapshot.py",

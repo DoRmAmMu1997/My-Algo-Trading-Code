@@ -61,6 +61,7 @@ import glob
 import json
 import logging
 import os
+import sys
 import threading
 import time
 from collections.abc import Mapping, Sequence
@@ -69,6 +70,15 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any
 from zoneinfo import ZoneInfo
+
+# Sibling modules are imported by bare name (like the broker adapters), so this
+# file resolves the same whether the master imports it as ``Dependencies.x`` or
+# a test imports it directly.
+_DEPENDENCIES_DIR = Path(__file__).resolve().parent
+if str(_DEPENDENCIES_DIR) not in sys.path:
+    sys.path.insert(0, str(_DEPENDENCIES_DIR))
+
+from atomic_json import write_json_atomic  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -740,16 +750,7 @@ class SessionStateStore:
         fsync; the marks document never does, because re-deriving it costs at
         most one snapshot interval and it is written 200+ times a session.
         """
-        started_at = time.monotonic()
-        target.parent.mkdir(parents=True, exist_ok=True)
-        tmp_path = target.with_name(target.name + ".tmp")
-        with open(tmp_path, "w", encoding="utf-8") as handle:
-            json.dump(document, handle, indent=2, sort_keys=False)
-            if durable:
-                handle.flush()
-                os.fsync(handle.fileno())
-        os.replace(tmp_path, target)
-        return time.monotonic() - started_at
+        return write_json_atomic(target, document, durable=durable)
 
     def _durable_document_locked(self) -> dict[str, Any]:
         """The crash-critical half: everything except the volatile marks."""
