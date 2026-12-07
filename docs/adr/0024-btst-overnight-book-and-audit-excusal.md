@@ -1,0 +1,216 @@
+# ADR-0024: BTST holds overnight, so it keeps its own book and the audit excuses it
+
+**Status:** Accepted
+**Date:** 2026-12-07
+**Deciders:** repository owner
+
+## Context
+
+BTST (buy today, sell tomorrow) buys one weekly NIFTY option per side, keeps it
+overnight and sells it at 09:25 the next trading day. The rules live in
+`Signal Generators/BTST Option Buying/` and were backtested in PR #262. It is the
+only worker that is *meant* to be holding something when the day ends. Three
+things in the runner assume the opposite:
+
+* **Crash-resume is for same-day paper only (ADR-0012).** It restores today's
+  PAPER single-leg positions after an unclean shutdown. It never restores live
+  positions, and it never restores yesterday's. That is deliberate, and BTST
+  must not widen it for other strategies.
+* **The account audit disarms live on any open position.** At startup the runner
+  proves the account holds no NIFTY/BANKNIFTY position before it arms live
+  (ADR-0023 explains why). A live BTST leg carried from yesterday is exactly such
+  a position, so without a change live would stay disarmed for every strategy
+  every morning.
+* **Every worker flattens at the end of the day.** The 15:15 square-off, a
+  Ctrl+C, a supervisor crash and a 30-second feed loss all close positions.
+  For BTST, flattening is the opposite of the strategy.
+
+## Decision
+
+**Approach A: a `BTSTWorker` in the master, plus its own overnight book, plus an
+exact-match excusal in the account audit.**
+
+### 1. The worker
+
+`BTSTWorker` (prefix `BTST_`) lives in `nifty_multi_strategy_master.py` and uses
+the ordinary worker base, so it inherits the live double gate, the size
+multiplier, the execution ledger, the order gate and the safety checks.
+
+* **Opt-in:** it is built only when `BTST_ENABLED=true` (default `false`), the
+  same pattern as `CPR_AI_ENABLED`. `BTST_VIRTUAL_TRADING` keeps the repository
+  default (true) once it is built. It trades live only when
+  `LIVE_TRADING_ENABLED` and `BTST_LIVE_TRADING` are both true.
+* **Rules:** at 09:20 pick, per side, the weekly option nearest Rs 62.5 (accepted
+  only inside Rs 50-75); arm a buy-stop at 1.5 times that price; on a fill set a
+  stop at 50% of the fill; no target; each side trades at most once a day;
+  anything open is sold at 09:25 the next trading day. On an expiry day the next
+  week's expiry is used.
+* **Live orders use the carry product.** The worker has an
+  `order_product_type` attribute (`NORMAL`, label `NRML` at the broker). Every
+  other worker keeps `INTRADAY`.
+* **Stops are emulated.** The buy-stop and the 50% stop are not resting broker
+  orders. The worker watches the LTP and sends a market order.
+
+### 2. The overnight book
+
+`Dependencies/overnight_book.py` is a pure module (no broker). The book file
+(`BTST_BOOK_FILE`, default `Dependencies/btst_overnight_book.json`) holds one
+record per open BTST leg (side, mode PAPER or LIVE, broker symbol, security id,
+expiry, strike, signed quantity, product, entry fill, entry session, stop, order
+tag, broker) and a `day` record for the current session (sides already traded,
+realised P&L, the part of it that came from carried legs).
+
+* It is written after every fill and every confirmed exit, with the same
+  temp-file, fsync, atomic-rename discipline as the session state. The shared
+  writer is `Dependencies/atomic_json.py`, lifted out of `session_state.py` so
+  there is one implementation. The previous file is archived to a timestamped
+  `.recovery` copy on the first write of a session.
+* It fails closed. An unreadable file, a schema mismatch or an invalid value
+  (a zero quantity, a duplicate leg id, a non-finite price) yields no legs and an
+  `unreadable` note. The runner turns that into an ERROR and an alert, and the
+  file is left as it was.
+* **Paper legs go stale; live legs never do.** A paper leg older than the
+  previous session is dropped (it is fictional). A live leg is real exposure and
+  is never dropped for age.
+* The end-of-day cleanup (`_remove_published_session_state`) never touches the
+  book or its `.recovery` archives. Session state resume skips BTST entirely, so
+  the two restore paths can never both restore a leg.
+
+### 3. The audit excusal
+
+`_declared_carried_legs` now has two sources: the groups file (ADR-0023, still
+behind `LIVE_TOLERATE_DECLARED_CARRIED_LEGS`) and the book.
+
+* **When it applies.** The book source is active only when BTST is armed live
+  this session: `LIVE_TRADING_ENABLED`, `BTST_LIVE_TRADING` and
+  `BTST_VIRTUAL_TRADING` on, and `_live_config_errors` clean for BTST. No extra
+  switch is needed, because the runner wrote the legs itself and the match is
+  exact.
+* **What is excused.** Only LIVE legs whose recorded broker is `LIVE_BROKER`, as
+  `(broker symbol, "NRML"): signed quantity`, through the same exact-match
+  `tolerated_positions` mechanism ADR-0023 added. A broker row with the same
+  symbol but a different quantity is not excused: that is a partial exit made
+  elsewhere, and live stays disarmed. A contract that appears on two book legs is
+  never excused.
+* **BTST not live this session.** Nothing in the book is excused. Live stays
+  disarmed for every strategy, and a `BTST_LEGS_UNMANAGED` alert names the live
+  legs to exit by hand.
+* **Reconciliation after the audit passes.** The runner reads the broker's
+  positions. A book leg the broker no longer holds is removed with an alert
+  ("closed outside the runner"; its P&L is unknown). The excusal is narrowed to
+  the legs the broker still holds at the booked size. If the broker's reply
+  cannot be trusted, everyone is disarmed.
+* **`LIVE_PRODUCT_TYPE` must stay `INTRADAY`**, as in ADR-0023, so a carried NRML
+  leg never merges with another strategy's intraday order.
+* **Runner-flat check.** `_finalize_flat_session` accepts a ledger leg that the
+  book carries (matched by the ledger's `exposure_id`), but only after the book
+  write for that leg succeeded. Any other active state still blocks, as today.
+
+### 4. Carrying instead of flattening
+
+An attribute only BTST sets ("carry on stop") changes four paths. Every other
+worker flattens exactly as before.
+
+* **15:15 square-off, Ctrl+C and a supervisor crash.** The worker writes the book,
+  stops managing, and does not close its legs (today's or carried). The next
+  start restores them and exits by the rules. A `BTST_CARRYING` notice lists the
+  legs and their last marks.
+* **Feed loss.** The 30-second unhealthy-feed rule blocks BTST's new entries but
+  does not sell its legs. A live carried leg is held with no stop until the feed
+  returns, and the worker publishes a `MARKET_DATA_HOLD_CARRIED` alert.
+
+## Options rejected
+
+* **B: a separate BTST process.** Two processes on one broker account. The
+  master's audit would still see BTST's legs, the one-session-per-login rule
+  breaks, and the shared order gate and poison flag would not be shared.
+* **C: the operator declares each night's legs in the groups file.** No new
+  excusal code, but a manual step every evening, and a typo either disarms live
+  or excuses the wrong leg. It also needs the live runner to read what the
+  operator typed instead of what it wrote.
+
+## Operator decisions
+
+* **Live-capable from the start**, under the usual double gate.
+* **Carry, do not flatten**, on Ctrl+C, a supervisor crash, a stop and the 15:15
+  square-off.
+* **Feed loss blocks entries and holds legs** (alert `MARKET_DATA_HOLD_CARRIED`).
+  Selling an overnight position at a blind price on a data blip is worse than
+  waiting for the feed.
+* **The last entry is before 15:15, with the rest of the roster** (a poll at
+  15:15 refuses), not the backtest's 15:29. That keeps BTST inside the normal end
+  of day and the Sheet parser's window. The cost was measured by re-running the
+  backtest with both cutoffs:
+
+  | Last entry | Trades | Net | Profit factor | Max drawdown |
+  |---|---|---|---|---|
+  | 15:15 | 901 | Rs 2,86,436 | 1.21 | Rs 68,712 |
+  | 15:29 | 909 | Rs 2,78,721 | 1.20 | Rs 69,870 |
+
+  The earlier cutoff was not worse on any of the four measures.
+* **`BTST_MAX_LOSS` counts only legs opened today** (their realised plus open
+  P&L). A carried leg follows its own stop and the 09:25 exit, so an overnight
+  gap cannot cancel that morning's 09:20 scan.
+* **The Sheet row label is `BTST`** (column A). Add `BTST [LIVE]` and
+  `BTST [MIXED]` rows before going live.
+  P&L is booked on the exit day.
+
+## Controller rulings made while building it
+
+* **R1.** BTST is built only when `BTST_ENABLED=true`; `BTST_VIRTUAL_TRADING`
+  keeps the usual default of true. (The design said the virtual flag defaults to
+  false; the `CPR_AI_ENABLED` pattern gives the same opt-in.)
+* **R2.** The runner-flat check identifies a carried leg by the ledger's
+  `exposure_id`, not the order tag. The id is the ledger's stable per-leg identity;
+  the tag is per attempt.
+* **R3.** The book loader does not check broker identity. The caller keeps only
+  LIVE legs whose `broker` equals `LIVE_BROKER` before offering them for excusal.
+* **R4.** No collision-guard exemption for BTST. The guard only blocks orders that
+  open exposure, so BTST's own exits pass anyway. To avoid a re-entry on a
+  contract it still carries, BTST does not arm a side whose selected contract it
+  currently carries.
+* **R5.** BTST's square-off stays 15:15 with the roster, and entries are allowed
+  strictly before 15:15.
+* **R6.** The day record may only tighten the budget. The P&L charged to today's
+  `BTST_MAX_LOSS` is the lower of the figure computed without the restored day
+  record and the figure computed with it, so a hand-edited record cannot widen
+  the budget.
+
+## Consequences and known limits
+
+* **Live BTST is allowed only on KOTAK, ZERODHA and MSTOCK.** The audit compares
+  the product label the broker reports. Those three report `NRML`. Shoonya and
+  Flattrade report `M` and Dhan reports `MARGIN`, which are not matched yet, so
+  `_live_config_errors` forces BTST to paper there. Normalising the labels would
+  also fix the same blind spot in ADR-0023. `LIVE_PRODUCT_TYPE` other than
+  `INTRADAY`, or an unwritable `BTST_BOOK_FILE` directory, also forces BTST to
+  paper.
+* **Gap risk is real.** The stop and the buy-stop are market orders sent after the
+  LTP crosses the trigger. A spike fills past it. Overnight the process may be
+  down and nothing watches the stop; it is checked again from 09:15, so a gap
+  down exits at the open, as in the backtest.
+* **A restore failure freezes new live entries.** If a live leg the broker
+  confirmed (and the audit excused) cannot be put under management at startup
+  (the rebuild, subscription or adoption fails, or its slot is taken), the runner
+  calls `freeze_entries`, logs an ERROR and publishes `BTST_LEGS_UNMANAGED`. Exits
+  stay available. **The frozen legs have no stop and no 09:25 exit: close them by
+  hand.** A dashboard promotion of BTST to live is refused while such legs exist.
+* **Preserved legs stay in the book.** A LIVE leg recorded for a different broker,
+  or one the worker could not verify, is kept in the file and is not managed. It
+  stays there until the operator removes it by hand.
+* **"Previous session" means the previous weekday.** The runner has no NSE holiday
+  calendar, so after a holiday a PAPER carried leg may be dropped as stale. Live
+  legs are never dropped for age.
+* **A hand-deleted `day` record re-arms the sides.** The record is what stops a
+  side trading twice after a restart. Removing it by hand lets a side that
+  already traded today arm again. The record can only tighten the max-loss budget
+  (R6); it can still be deleted.
+* **The book is never cleaned up automatically.** The end-of-day cleanup leaves
+  `Dependencies/btst_overnight_book.json` and its `.recovery` archives alone. Both
+  are gitignored.
+* **Another worker's live entry on a BTST contract is refused** and falls back to
+  paper, through ADR-0023's collision guard, because the book's symbols are added
+  to the declared set. BTST itself has no exemption (R4).
+* **The same audit path serves four decisions** (startup, a dashboard promotion,
+  resume after a freeze, the shutdown warning), so the shutdown advisory does not
+  warn about BTST's own carried legs.
