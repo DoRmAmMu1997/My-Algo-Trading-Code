@@ -11034,6 +11034,47 @@ class TestCoordinatedShutdownSupervisor(unittest.TestCase):
         self.assertTrue(finalized)
         self.assertFalse(finalized.results_published)
 
+    def test_runner_flat_audit_ignores_only_book_carried_states(self):
+        def spec(role: str) -> master_file.LegSpec:
+            return master_file.LegSpec(
+                strategy="BTST",
+                correlation_id="4F8D2Q7J",
+                role=role,
+                underlying="NIFTY",
+                symbol=f"NIFTY-22500-{role}",
+                option_type="CE",
+                strike=22500.0,
+                expiry=date(2031, 1, 30),
+                opening_side="BUY",
+                target_quantity=65,
+            )
+
+        store = master_file.SharedMarketDataStore()
+        self.assertEqual(store.carried_exposure_ids, set())
+        carried = store.execution_ledger.adopt_carried(spec("C"), 65)
+        # Nothing is declared carried yet: the leg blocks exactly as before.
+        blocked = master_file._runner_exposure_audit(store)
+        self.assertFalse(blocked.safe_to_enable_live)
+        self.assertNotIn("carried_legs=1", blocked.evidence)
+
+        # Declared carried: it alone no longer blocks.
+        store.carried_exposure_ids.add(carried.exposure_id)
+        audit = master_file._runner_exposure_audit(store)
+        self.assertTrue(audit.safe_to_enable_live)
+        self.assertEqual(audit.reasons, ())
+        self.assertIn("carried_legs=1", audit.evidence)
+
+        # An ordinary, normally registered (not yet filled) leg beside it still
+        # blocks, with the old reasons.
+        store.execution_ledger.register(spec("D"))
+        audit = master_file._runner_exposure_audit(store)
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertEqual(
+            audit.reasons, ("The local execution ledger still tracks live exposure.",)
+        )
+        self.assertIn("tracked_legs=1", audit.evidence)
+        self.assertIn("carried_legs=1", audit.evidence)
+
 
 class TestCPRAIMasterImportBoundary(unittest.TestCase):
     """Exercise lazy CPR imports exactly as the master exposes them at runtime.
@@ -14858,46 +14899,6 @@ class TestPositionGroupMonitorWiring(unittest.TestCase):
             segment="NSE_FNO", security_id=778, underlying_security_id=0, underlying_segment=""
         )
         self.assertEqual(monitor._read_quote(leg, orphan), (0.0, 0.0))
-
-    def test_runner_flat_audit_ignores_only_book_carried_states(self):
-        def spec(role: str) -> master_file.LegSpec:
-            return master_file.LegSpec(
-                strategy="BTST",
-                correlation_id="4F8D2Q7J",
-                role=role,
-                underlying="NIFTY",
-                symbol=f"NIFTY-22500-{role}",
-                option_type="CE",
-                strike=22500.0,
-                expiry=date(2031, 1, 30),
-                opening_side="BUY",
-                target_quantity=65,
-            )
-
-        store = master_file.SharedMarketDataStore()
-        self.assertEqual(store.carried_exposure_ids, set())
-        carried = store.execution_ledger.adopt_carried(spec("C"), 65)
-        # Nothing is declared carried yet: the leg blocks exactly as before.
-        blocked = master_file._runner_exposure_audit(store)
-        self.assertFalse(blocked.safe_to_enable_live)
-        self.assertNotIn("carried_legs=1", blocked.evidence)
-
-        # Declared carried: it alone no longer blocks.
-        store.carried_exposure_ids.add(carried.exposure_id)
-        audit = master_file._runner_exposure_audit(store)
-        self.assertTrue(audit.safe_to_enable_live)
-        self.assertEqual(audit.reasons, ())
-        self.assertIn("carried_legs=1", audit.evidence)
-
-        # An ordinary active leg beside it still blocks, with the old reasons.
-        store.execution_ledger.adopt_carried(spec("D"), 65)
-        audit = master_file._runner_exposure_audit(store)
-        self.assertFalse(audit.safe_to_enable_live)
-        self.assertEqual(
-            audit.reasons, ("The local execution ledger still tracks live exposure.",)
-        )
-        self.assertIn("tracked_legs=1", audit.evidence)
-        self.assertIn("carried_legs=1", audit.evidence)
 
     def test_end_of_day_logout_spares_a_session_the_monitor_still_uses(self):
         shared = MagicMock()

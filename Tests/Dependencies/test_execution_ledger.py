@@ -929,3 +929,14 @@ def test_adopt_carried_rejects_duplicate_and_mismatched_quantity() -> None:
     with pytest.raises(ValueError, match="already"):
         ledger.adopt_carried(_spec(), 50)
     assert len(ledger.active_states()) == 1
+
+
+def test_adopt_carried_rejects_an_unfinished_leg_with_the_same_signature() -> None:
+    ledger = ExecutionLedger()
+    existing = ledger.register(_spec(correlation_id="AAAA1111"))
+
+    with pytest.raises(ValueError, match="signature"):
+        ledger.adopt_carried(_spec(correlation_id="BBBB2222"), 50)
+
+    # Nothing was stored: only the original leg is tracked.
+    assert ledger.active_states() == (existing,)

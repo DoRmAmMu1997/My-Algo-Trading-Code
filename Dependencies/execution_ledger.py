@@ -505,6 +505,9 @@ class ExecutionLedger:
             exposure_id = self._exposure_id(spec)
             if exposure_id in self._legs:
                 raise ValueError("exposure id is already registered in this ledger")
+            # Never hold two active legs sharing one signature (see register).
+            if self._find_unfinished_record(spec) is not None:
+                raise ValueError("an unfinished leg with the same signature already exists")
             leg = _MutableLiveLeg(
                 exposure_id=exposure_id,
                 spec=spec,
