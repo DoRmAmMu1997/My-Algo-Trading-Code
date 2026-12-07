@@ -433,6 +433,98 @@ class TestWorkerMarketDataSafety(unittest.TestCase):
         self.worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
 
 
+class _CarryingTestWorker(master_file.AtmSingleLegStrategyWorker):
+    """Minimal worker that opts in to the carry-on-shutdown hooks.
+
+    The two class attributes let each test choose whether the "persist the
+    legs to the durable book" step succeeds.
+    """
+
+    persist_ok = True
+
+    def _carries_on_shutdown(self, reason: str) -> bool:
+        return True
+
+    def _prepare_carry(self, reason: str) -> bool:
+        self.prepare_carry_calls = [*getattr(self, "prepare_carry_calls", []), reason]
+        return self.persist_ok
+
+
+class TestCarryOnShutdownHook(unittest.TestCase):
+    """Overnight workers persist their legs and stop WITHOUT selling.
+
+    Both hooks default to False, so every existing worker keeps flattening.
+    """
+
+    def _make(self, worker_class):
+        store = master_file.SharedMarketDataStore()
+        worker = worker_class(store, threading.Event(), MagicMock())
+        worker.pos.active = True
+        worker.exit_position = MagicMock()
+        worker._flatten_additional_positions = MagicMock()
+        worker._sweep_orphan_live_legs = MagicMock()
+        return store, worker
+
+    def test_carrying_worker_stops_without_flattening_after_persist(self):
+        _store, worker = self._make(_CarryingTestWorker)
+        worker.request_worker_shutdown("TIME_CUTOFF")
+
+        worker._advance_shutdown_lifecycle()
+
+        self.assertEqual(worker.prepare_carry_calls, ["TIME_CUTOFF"])
+        worker.exit_position.assert_not_called()
+        worker._flatten_additional_positions.assert_not_called()
+        worker._sweep_orphan_live_legs.assert_not_called()
+        self.assertIs(worker.lifecycle.snapshot().state, master_file.LifecycleState.STOPPED)
+
+    def test_carrying_worker_flattens_when_persist_fails(self):
+        _store, worker = self._make(_CarryingTestWorker)
+        worker.persist_ok = False
+        worker.request_worker_shutdown("TIME_CUTOFF")
+
+        worker._advance_shutdown_lifecycle()
+
+        # A leg that could not be recorded must not be held: sell it.
+        worker.exit_position.assert_called_once_with("TIME_CUTOFF")
+        worker._flatten_additional_positions.assert_called_once_with("TIME_CUTOFF")
+        worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
+
+    def test_non_carrying_worker_shutdown_unchanged(self):
+        _store, worker = self._make(master_file.AtmSingleLegStrategyWorker)
+        self.assertFalse(worker._carries_on_shutdown("TIME_CUTOFF"))
+        self.assertFalse(worker._prepare_carry("TIME_CUTOFF"))
+        worker.request_worker_shutdown("TIME_CUTOFF")
+
+        worker._advance_shutdown_lifecycle()
+
+        worker.exit_position.assert_called_once_with("TIME_CUTOFF")
+        worker._flatten_additional_positions.assert_called_once_with("TIME_CUTOFF")
+        worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
+
+    def test_feed_loss_blocks_entries_but_does_not_flatten_carrier(self):
+        store, worker = self._make(_CarryingTestWorker)
+        worker.live_trading = True
+        health = MagicMock(
+            monitoring=True,
+            entry_allowed=False,
+            liquidation_required=True,
+            healthy_streak=0,
+            unhealthy_seconds=31.0,
+            reasons=("LTP IDX_I/13 is stale (41.0s)",),
+        )
+        worker._market_data_entries_allowed = MagicMock(return_value=False)
+
+        with patch.object(store.market_data_health, "snapshot", return_value=health):
+            consumed = worker._handle_market_data_health()
+
+        self.assertTrue(consumed)
+        worker._market_data_entries_allowed.assert_called_once()
+        worker.exit_position.assert_not_called()
+        worker._flatten_additional_positions.assert_not_called()
+        worker._sweep_orphan_live_legs.assert_not_called()
+        self.assertTrue(worker._market_data_liquidation_logged)
+
+
 # =============================================================================
 # TEST SUITE: DATA CLASSES
 # =============================================================================

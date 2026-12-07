@@ -6985,6 +6985,11 @@ class BasePaperStrategyWorker(threading.Thread):
                     "unhealthy_seconds": health.unhealthy_seconds,
                 }
             )
+        if self._carries_on_shutdown(reason):
+            # An overnight worker keeps its legs through a feed outage: entries
+            # are already blocked above, but selling blind on a dead feed is
+            # exactly what it must not do. Consume the poll and do nothing else.
+            return True
         try:
             if self._paper_positions_active():
                 self.exit_position(reason)
@@ -7043,6 +7048,31 @@ class BasePaperStrategyWorker(threading.Thread):
         """Subclass hook for exposure not represented by ``self.pos``."""
 
         return
+
+    def _carries_on_shutdown(self, reason: str) -> bool:
+        """Opt-in hook: should this worker CARRY its legs instead of selling them?
+
+        Every ordinary worker flattens on shutdown (15:15 cutoff, Ctrl+C,
+        supervisor crash, stop event) and on 30s of unhealthy market data, so
+        the default is ``False`` and nothing changes for them. An overnight
+        (buy-today-sell-tomorrow) worker overrides this to return ``True`` for
+        the reasons it wants to survive; it must then also override
+        `_prepare_carry` so the legs are recorded durably first.
+        """
+
+        return False
+
+    def _prepare_carry(self, reason: str) -> bool:
+        """Persist this worker's open legs before they are carried overnight.
+
+        Returns ``True`` ONLY when the legs are safely recorded, so a restart
+        can find them again. Returning ``False`` (the default) makes the
+        shutdown lifecycle fall back to flattening: the safe choice is to sell
+        a leg rather than hold one that nothing remembers. Must be safe to
+        call again on a retry.
+        """
+
+        return False
 
     def _shutdown_exposure_is_flat(self) -> bool:
         """Prove this worker has no local or quantity-bearing live exposure."""
@@ -7114,6 +7144,16 @@ class BasePaperStrategyWorker(threading.Thread):
 
         flattening = self.lifecycle.start_flattening()
         reason = flattening.shutdown_reason
+        if self._carries_on_shutdown(reason) and self._prepare_carry(reason):
+            # Overnight worker whose legs are now durably recorded: walk the
+            # normal state machine (FLATTENING -> RECONCILING -> FLAT) without
+            # sending a single sell order, then stop. If the persist failed we
+            # fall through and flatten instead -- never hold an unrecorded leg.
+            self.log.info("CARRY | reason=%s | legs persisted; not flattening.", reason)
+            self.lifecycle.start_reconciling()
+            self.lifecycle.record_reconciliation(broker_flat=True)
+            self._finish_worker_shutdown()
+            return
         try:
             if self._paper_positions_active():
                 self.exit_position(reason)
