@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 import os
 import sys
 import threading
@@ -87,6 +88,7 @@ class BookLoad:
 
 
 # Field name -> declared type, used to validate and decode each leg.
+# Relies on ``from __future__ import annotations`` making each field type a string.
 _FIELD_TYPES: dict[str, str] = {f.name: str(f.type) for f in fields(CarriedLeg)}
 
 
@@ -105,7 +107,9 @@ def _decode_value(name: str, kind: str, value: Any) -> Any:
             return value
     elif kind == "float":
         if isinstance(value, (int, float)) and not isinstance(value, bool):
-            return float(value)
+            number = float(value)
+            if math.isfinite(number):  # NaN / inf are never valid prices
+                return number
     elif kind == "date" and isinstance(value, str):
         try:
             return date.fromisoformat(value)
@@ -124,6 +128,23 @@ def _decode_leg(raw: Any) -> CarriedLeg:
             raise _BadBook(name)
         values[name] = _decode_value(name, kind, raw[name])
     return CarriedLeg(**values)
+
+
+def _check_values(legs: Sequence[CarriedLeg]) -> None:
+    """Reject a hand-edited book whose values are well-typed but nonsensical."""
+    seen: set[str] = set()
+    for leg in legs:
+        if leg.mode not in ("PAPER", "LIVE"):
+            raise _BadBook("mode")
+        if leg.side not in ("CE", "PE"):
+            raise _BadBook("side")
+        if leg.quantity == 0:
+            raise _BadBook("quantity")
+        if leg.strike <= 0:
+            raise _BadBook("strike")
+        if leg.leg_id in seen:
+            raise _BadBook("leg_id")
+        seen.add(leg.leg_id)
 
 
 def _encode_leg(leg: CarriedLeg) -> dict[str, Any]:
@@ -156,7 +177,8 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
             raise _BadBook("legs")
         # Decode EVERY leg before keeping any, so one bad leg fails the lot.
         legs = [_decode_leg(raw) for raw in raw_legs]
-    except (OSError, ValueError, _BadBook) as exc:
+        _check_values(legs)
+    except (OSError, ValueError, RecursionError, _BadBook) as exc:
         # ValueError covers json.JSONDecodeError and bad unicode.
         log.error("Overnight book at %s is unreadable (%s); leaving it untouched.",
                   path, type(exc).__name__)

@@ -100,6 +100,44 @@ class OvernightBookTests(unittest.TestCase):
         self.path.write_text(json.dumps(bad), encoding="utf-8")
         self.assertFalse(load_overnight_book(self.path, previous_session=TODAY).readable)
 
+    def test_deeply_nested_json_fails_closed(self) -> None:
+        self.path.write_text("[" * 100000, encoding="utf-8")
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertFalse(loaded.readable)
+        self.assertEqual(loaded.notes, ("book=unreadable",))
+
+    def test_unreadable_path_fails_closed(self) -> None:
+        self.path.mkdir()  # a directory where the file should be -> OSError
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertFalse(loaded.readable)
+        self.assertEqual(loaded.legs, ())
+        self.assertEqual(loaded.notes, ("book=unreadable",))
+
+    def test_nonsensical_values_make_whole_book_unreadable(self) -> None:
+        cases = {
+            "bad mode": ("mode", "live"),
+            "bad side": ("side", "XX"),
+            "zero quantity": ("quantity", 0),
+            "nan fill": ("entry_fill", float("nan")),
+            "inf stop": ("stop", float("inf")),
+            "zero strike": ("strike", 0),
+            "negative strike": ("strike", -5),
+        }
+        for label, (field, value) in cases.items():
+            with self.subTest(label):
+                OvernightBook(self.path, broker="ZERODHA").save([_leg(), _leg(leg_id="L2")])
+                doc = json.loads(self.path.read_text("utf-8"))
+                doc["legs"][1][field] = value
+                self.path.write_text(json.dumps(doc), encoding="utf-8")
+                loaded = load_overnight_book(self.path, previous_session=TODAY)
+                self.assertFalse(loaded.readable)
+                self.assertEqual(loaded.legs, ())
+
+    def test_duplicate_leg_ids_make_book_unreadable(self) -> None:
+        OvernightBook(self.path, broker="ZERODHA").save([_leg(), _leg()])
+        loaded = load_overnight_book(self.path, previous_session=date(2026, 12, 4))
+        self.assertFalse(loaded.readable)
+
     def test_int_entry_fill_is_accepted_as_float(self) -> None:
         OvernightBook(self.path, broker="KOTAK").save([_leg()])
         doc = json.loads(self.path.read_text("utf-8"))
