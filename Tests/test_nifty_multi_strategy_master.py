@@ -436,7 +436,7 @@ class TestWorkerMarketDataSafety(unittest.TestCase):
 class _CarryingTestWorker(master_file.AtmSingleLegStrategyWorker):
     """Minimal worker that opts in to the carry-on-shutdown hooks.
 
-    The two class attributes let each test choose whether the "persist the
+    The class attribute lets each test choose whether the "persist the
     legs to the durable book" step succeeds.
     """
 
@@ -463,6 +463,7 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         worker.exit_position = MagicMock()
         worker._flatten_additional_positions = MagicMock()
         worker._sweep_orphan_live_legs = MagicMock()
+        worker.publish_trade_event = MagicMock()
         return store, worker
 
     def test_carrying_worker_stops_without_flattening_after_persist(self):
@@ -488,6 +489,17 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         worker.exit_position.assert_called_once_with("TIME_CUTOFF")
         worker._flatten_additional_positions.assert_called_once_with("TIME_CUTOFF")
         worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
+
+    def test_carrying_worker_flattens_when_prepare_carry_raises(self):
+        _store, worker = self._make(_CarryingTestWorker)
+        worker._prepare_carry = MagicMock(side_effect=RuntimeError("disk full"))
+        worker.request_worker_shutdown("TIME_CUTOFF")
+
+        worker._advance_shutdown_lifecycle()
+
+        worker.exit_position.assert_called_once_with("TIME_CUTOFF")
+        worker._flatten_additional_positions.assert_called_once_with("TIME_CUTOFF")
+        self.assertIsNot(worker.lifecycle.snapshot().state, master_file.LifecycleState.FLATTENING)
 
     def test_non_carrying_worker_shutdown_unchanged(self):
         _store, worker = self._make(master_file.AtmSingleLegStrategyWorker)
@@ -523,6 +535,22 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         worker._flatten_additional_positions.assert_not_called()
         worker._sweep_orphan_live_legs.assert_not_called()
         self.assertTrue(worker._market_data_liquidation_logged)
+        actions = [c.args[0]["action"] for c in worker.publish_trade_event.call_args_list]
+        self.assertIn("MARKET_DATA_HOLD_CARRIED", actions)
+        self.assertNotIn("MARKET_DATA_AUTO_SQUARE_OFF", actions)
+
+    def test_feed_loss_non_carrier_still_publishes_auto_square_off(self):
+        store, worker = self._make(master_file.AtmSingleLegStrategyWorker)
+        worker.live_trading = True
+        health = MagicMock(
+            monitoring=True, entry_allowed=False, liquidation_required=True,
+            healthy_streak=0, unhealthy_seconds=31.0, reasons=("stale",),
+        )
+        with patch.object(store.market_data_health, "snapshot", return_value=health):
+            worker._handle_market_data_health()
+        actions = [c.args[0]["action"] for c in worker.publish_trade_event.call_args_list]
+        self.assertIn("MARKET_DATA_AUTO_SQUARE_OFF", actions)
+        worker.exit_position.assert_called_once_with("MARKET_DATA_UNHEALTHY")
 
 
 # =============================================================================

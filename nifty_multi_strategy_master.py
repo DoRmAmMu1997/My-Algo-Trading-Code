@@ -6970,25 +6970,39 @@ class BasePaperStrategyWorker(threading.Thread):
             return False
 
         reason = "MARKET_DATA_UNHEALTHY"
+        try:
+            carries = bool(self._carries_on_shutdown(reason))
+        except Exception as exc:  # noqa: BLE001 - a broken hook means "not a carrier"
+            self.log.exception("carry hook failed during feed loss; treating as non-carrier: %s", exc)
+            carries = False
         if not self._market_data_liquidation_logged:
             self._market_data_liquidation_logged = True
-            self.log.error(
-                "Market data remained unhealthy for %.1fs; flattening every tracked leg | %s",
-                health.unhealthy_seconds,
-                "; ".join(health.reasons),
-            )
+            if carries:
+                self.log.error(
+                    "Market data unhealthy for %.1fs; entries blocked, carried legs HELD "
+                    "(no square-off) | %s",
+                    health.unhealthy_seconds,
+                    "; ".join(health.reasons),
+                )
+            else:
+                self.log.error(
+                    "Market data remained unhealthy for %.1fs; flattening every tracked leg | %s",
+                    health.unhealthy_seconds,
+                    "; ".join(health.reasons),
+                )
             self.publish_trade_event(
                 {
-                    "action": "MARKET_DATA_AUTO_SQUARE_OFF",
+                    "action": (
+                        "MARKET_DATA_HOLD_CARRIED" if carries else "MARKET_DATA_AUTO_SQUARE_OFF"
+                    ),
                     "mode": "LIVE" if self.live_trading else "PAPER",
                     "reason": "; ".join(health.reasons),
                     "unhealthy_seconds": health.unhealthy_seconds,
                 }
             )
-        if self._carries_on_shutdown(reason):
-            # An overnight worker keeps its legs through a feed outage: entries
-            # are already blocked above, but selling blind on a dead feed is
-            # exactly what it must not do. Consume the poll and do nothing else.
+        if carries:
+            # Selling blind on a dead feed is what an overnight worker must not
+            # do. Entries are already blocked above; consume the poll only.
             return True
         try:
             if self._paper_positions_active():
@@ -7106,8 +7120,12 @@ class BasePaperStrategyWorker(threading.Thread):
                 snapshot.shutdown_reason,
             )
 
-    def _finish_worker_shutdown(self) -> None:
-        """Move FLAT to STOPPED and emit the summary exactly once."""
+    def _finish_worker_shutdown(self, carried: bool = False) -> None:
+        """Move FLAT to STOPPED and emit the summary exactly once.
+
+        ``carried`` is True on the carry-on-shutdown path, where legs are held
+        overnight rather than broker-confirmed flat, so the closing line says so.
+        """
 
         snapshot = self.lifecycle.snapshot()
         if snapshot.state is LifecycleState.FLAT:
@@ -7121,9 +7139,12 @@ class BasePaperStrategyWorker(threading.Thread):
                 self.session_execution_mode(),
                 self.summary_text(),
             )
-            self.log.info(
-                "Strategy stopped only after broker-confirmed flat lifecycle completion."
-            )
+            if carried:
+                self.log.info("Strategy stopped carrying its legs (not flattened).")
+            else:
+                self.log.info(
+                    "Strategy stopped only after broker-confirmed flat lifecycle completion."
+                )
 
     def _advance_shutdown_lifecycle(self) -> None:
         """Take one due close/reconciliation step without ever giving up."""
@@ -7144,7 +7165,12 @@ class BasePaperStrategyWorker(threading.Thread):
 
         flattening = self.lifecycle.start_flattening()
         reason = flattening.shutdown_reason
-        if self._carries_on_shutdown(reason) and self._prepare_carry(reason):
+        try:
+            carry = bool(self._carries_on_shutdown(reason) and self._prepare_carry(reason))
+        except Exception as exc:  # noqa: BLE001 - failed persist must fall back to flattening
+            self.log.exception("Carry preparation raised; flattening instead: %s", exc)
+            carry = False
+        if carry:
             # Overnight worker whose legs are now durably recorded: walk the
             # normal state machine (FLATTENING -> RECONCILING -> FLAT) without
             # sending a single sell order, then stop. If the persist failed we
@@ -7152,7 +7178,7 @@ class BasePaperStrategyWorker(threading.Thread):
             self.log.info("CARRY | reason=%s | legs persisted; not flattening.", reason)
             self.lifecycle.start_reconciling()
             self.lifecycle.record_reconciliation(broker_flat=True)
-            self._finish_worker_shutdown()
+            self._finish_worker_shutdown(carried=True)
             return
         try:
             if self._paper_positions_active():
