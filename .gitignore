@@ -36,6 +36,8 @@ Dependencies/position_groups.json*
 Dependencies/position_groups.state.json*
 # BTST overnight book (plus its .tmp / .recovery copies).
 Dependencies/btst_overnight_book.json*
+# ...and its timestamped .recovery archives.
+Dependencies/btst_overnight_book*.json
 
 # IDE / OS
 .vscode/

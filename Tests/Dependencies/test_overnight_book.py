@@ -13,6 +13,7 @@ from typing import Any
 from overnight_book import (
     SCHEMA_VERSION,
     CarriedLeg,
+    DayRecord,
     OvernightBook,
     load_overnight_book,
 )
@@ -197,6 +198,52 @@ class OvernightBookTests(unittest.TestCase):
     def test_carried_leg_is_frozen(self) -> None:
         with self.assertRaises(dataclasses.FrozenInstanceError):
             _leg().stop = 1.0  # type: ignore[misc]
+
+    # ----- the optional day record --------------------------------------------
+    def test_day_record_roundtrips(self) -> None:
+        day = DayRecord(
+            session=TODAY, sides_done=("CE", "PE"),
+            today_realized_pnl=-1250.5, carried_realized_pnl=3000,
+        )
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()], day=day)
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertTrue(loaded.readable)
+        self.assertEqual(loaded.day, day)
+        assert loaded.day is not None
+        self.assertIsInstance(loaded.day.carried_realized_pnl, float)
+
+    def test_book_without_day_record_still_loads(self) -> None:
+        # A book written before the field existed (or saved without one).
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertTrue(loaded.readable)
+        self.assertIsNone(loaded.day)
+        self.assertNotIn("day", json.loads(self.path.read_text("utf-8")))
+
+    def test_malformed_day_record_makes_book_unreadable(self) -> None:
+        good = {
+            "session": TODAY.isoformat(), "sides_done": ["CE"],
+            "today_realized_pnl": 0.0, "carried_realized_pnl": 0.0,
+        }
+        bad_days: list[Any] = [
+            "x",
+            {**good, "session": "07/12/2026"},
+            {**good, "sides_done": "CE"},
+            {**good, "sides_done": ["XE"]},
+            {**good, "sides_done": ["CE", "CE"]},
+            {**good, "today_realized_pnl": float("nan")},
+            {**good, "carried_realized_pnl": True},
+            {key: value for key, value in good.items() if key != "sides_done"},
+            {key: value for key, value in good.items() if key != "session"},
+        ]
+        for bad in bad_days:
+            OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+            doc = json.loads(self.path.read_text("utf-8"))
+            doc["day"] = bad
+            self.path.write_text(json.dumps(doc), encoding="utf-8")
+            loaded = load_overnight_book(self.path, previous_session=TODAY)
+            self.assertFalse(loaded.readable, bad)
+            self.assertEqual(loaded.legs, ())
 
 
 if __name__ == "__main__":

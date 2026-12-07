@@ -23,7 +23,7 @@ import math
 import os
 import sys
 import threading
-from collections.abc import Mapping, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, fields
 from datetime import date, datetime
 from pathlib import Path
@@ -79,17 +79,47 @@ class CarriedLeg:
 
 
 @dataclass(frozen=True)
+class DayRecord:
+    """Small per-session facts that must survive a restart, saved beside the legs.
+
+    The legs alone cannot answer two questions a restarted worker needs:
+
+    * ``sides_done`` -- which sides ("CE"/"PE") already ENTERED in ``session``.
+      Each side trades at most once a day; without this, a restart after a
+      side was stopped out could arm and buy it a second time.
+    * ``today_realized_pnl`` / ``carried_realized_pnl`` -- realised P&L in
+      ``session`` from legs opened that day versus legs carried in from an
+      earlier day. Only the first counts against the daily max loss.
+
+    The record is optional in the file: a book written without one still loads
+    (``BookLoad.day`` is then ``None``).  If it IS present it must be valid,
+    or the whole book is unreadable, exactly like a bad leg.
+    """
+
+    session: date
+    sides_done: tuple[str, ...]
+    today_realized_pnl: float
+    carried_realized_pnl: float
+
+
+@dataclass(frozen=True)
 class BookLoad:
-    """Result of reading the book: the legs, fixed-vocabulary notes, and trust."""
+    """Result of reading the book: the legs, fixed-vocabulary notes, and trust.
+
+    ``day`` is the optional :class:`DayRecord` (``None`` when the file has none).
+    """
 
     legs: tuple[CarriedLeg, ...]
     notes: tuple[str, ...]
     readable: bool
+    day: DayRecord | None = None
 
 
 # Field name -> declared type, used to validate and decode each leg.
 # Relies on ``from __future__ import annotations`` making each field type a string.
 _FIELD_TYPES: dict[str, str] = {f.name: str(f.type) for f in fields(CarriedLeg)}
+_DAY_FIELD_TYPES: dict[str, str] = {"session": "date", "today_realized_pnl": "float",
+                                    "carried_realized_pnl": "float"}
 
 
 class _BadBook(Exception):
@@ -147,6 +177,36 @@ def _check_values(legs: Sequence[CarriedLeg]) -> None:
         seen.add(leg.leg_id)
 
 
+def _decode_day(raw: Any) -> DayRecord:
+    """Build the optional DayRecord from its JSON dict, or raise _BadBook."""
+    if not isinstance(raw, dict):
+        raise _BadBook("day")
+    values = {}
+    for name, kind in _DAY_FIELD_TYPES.items():
+        if name not in raw:
+            raise _BadBook(name)
+        values[name] = _decode_value(name, kind, raw[name])
+    sides = raw.get("sides_done")
+    # A list of distinct "CE"/"PE" strings, nothing else.
+    if (
+        not isinstance(sides, list)
+        or any(side not in ("CE", "PE") for side in sides)
+        or len(set(sides)) != len(sides)
+    ):
+        raise _BadBook("sides_done")
+    return DayRecord(sides_done=tuple(sides), **values)
+
+
+def _encode_day(day: DayRecord) -> dict[str, Any]:
+    """JSON form of the day record."""
+    return {
+        "session": day.session.isoformat(),
+        "sides_done": list(day.sides_done),
+        "today_realized_pnl": float(day.today_realized_pnl),
+        "carried_realized_pnl": float(day.carried_realized_pnl),
+    }
+
+
 def _encode_leg(leg: CarriedLeg) -> dict[str, Any]:
     """JSON form of one leg: dates become ISO strings, the rest is plain."""
     out: dict[str, Any] = {}
@@ -165,6 +225,8 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
     * PAPER legs entered before ``previous_session`` are stale and dropped
       (note ``book=stale_paper_dropped:<n>``).  LIVE legs are never dropped
       for age: a real broker position stays real until it is closed.
+    * The optional top-level ``day`` record is returned as ``BookLoad.day``
+      (``None`` when absent); a malformed one makes the book unreadable.
     """
     if not path.exists():
         return BookLoad(legs=(), notes=(), readable=True)
@@ -178,6 +240,7 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
         # Decode EVERY leg before keeping any, so one bad leg fails the lot.
         legs = [_decode_leg(raw) for raw in raw_legs]
         _check_values(legs)
+        day = _decode_day(document["day"]) if "day" in document else None
     except (OSError, ValueError, RecursionError, OverflowError, _BadBook) as exc:
         # ValueError covers json.JSONDecodeError and bad unicode.
         log.error("Overnight book at %s is unreadable (%s); leaving it untouched.",
@@ -192,7 +255,7 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
     notes: tuple[str, ...] = ()
     if dropped:
         notes = (f"{NOTE_STALE_PAPER_PREFIX}{dropped}",)
-    return BookLoad(legs=tuple(kept), notes=notes, readable=True)
+    return BookLoad(legs=tuple(kept), notes=notes, readable=True, day=day)
 
 
 class OvernightBook:
@@ -219,14 +282,20 @@ class OvernightBook:
         os.replace(self.path, archive)
         log.warning("Archived the previous overnight book before saving: %s", archive)
 
-    def save(self, legs: Sequence[CarriedLeg]) -> None:
-        """Durably write the full set of carried legs (an empty set is written, not deleted)."""
-        document: Mapping[str, Any] = {
+    def save(self, legs: Sequence[CarriedLeg], *, day: DayRecord | None = None) -> None:
+        """Durably write the full set of carried legs (an empty set is written, not deleted).
+
+        ``day`` (optional) is written as the top-level ``day`` record; without
+        it the file has no ``day`` key, exactly as before the field existed.
+        """
+        document: dict[str, Any] = {
             "schema_version": SCHEMA_VERSION,
             "broker": self.broker,
             "saved_at": datetime.now(_IST).isoformat(),
             "legs": [_encode_leg(leg) for leg in legs],
         }
+        if day is not None:
+            document["day"] = _encode_day(day)
         with self._lock:
             if not self._archived:
                 self._archive_previous_file()

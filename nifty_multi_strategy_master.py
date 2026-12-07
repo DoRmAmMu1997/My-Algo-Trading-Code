@@ -322,6 +322,13 @@ from Dependencies.market_data_health import (
     validate_ohlc_frame,
 )
 from Dependencies.next_open_entry import PendingNextOpenEntry
+from Dependencies.overnight_book import (
+    BookLoad,
+    CarriedLeg,
+    DayRecord,
+    OvernightBook,
+    load_overnight_book,
+)
 from Dependencies.risk_sizing import SizingDecision
 from Dependencies.secret_redaction import (
     environment_secrets,
@@ -1789,7 +1796,7 @@ BTST_LOTS = _scaled_int("BTST", "BTST_LOTS", 1)
 # stop and the 09:25 exit, so an overnight gap cannot cancel this morning's scan.
 BTST_MAX_LOSS = _scaled_float("BTST", "BTST_MAX_LOSS", 6000.0)
 # Where the overnight book (the file that remembers carried legs) is written.
-# Read here so check-env sees the knob; the book itself arrives with the carry.
+# A relative path is taken from the repository root (see `_btst_book_path`).
 BTST_BOOK_FILE = _env_str("BTST_BOOK_FILE", "Dependencies/btst_overnight_book.json")
 # How long after the scan time a FAILED option-chain read may be retried. After
 # this the day is skipped rather than arming a buy-stop off a late reference.
@@ -1797,6 +1804,29 @@ BTST_SCAN_RETRY_WINDOW_MINUTES = 5
 # Minimum gap between two FAILED chain reads inside that window. The chain is
 # a rate-limited call shared with other workers; a few retries are plenty.
 BTST_SCAN_RETRY_SECONDS = 15.0
+# Exit reason for a carried leg whose expiry is today or already past (a missed
+# day): it is sold at the first poll from 09:15 rather than waiting for 09:25.
+BTST_EXIT_EXPIRY_DAY = "EXPIRY_DAY"
+# Shutdown reasons on which BTST CARRIES its legs instead of selling them. The
+# strings are the runner's real shutdown reasons. MAX_LOSS_BREACH is
+# deliberately absent, and any reason not listed (a new one added later) also
+# flattens: when in doubt, BTST sells rather than holds.
+BTST_CARRY_REASONS = frozenset(
+    {
+        "TIME_CUTOFF",
+        "STOP_EVENT",
+        "KEYBOARD_INTERRUPT",
+        "SUPERVISOR_EXCEPTION",
+        "MARKET_DATA_UNHEALTHY",
+    }
+)
+
+
+def _btst_book_path() -> Path:
+    """The overnight book's file path; a relative `BTST_BOOK_FILE` is repo-rooted."""
+
+    path = Path(BTST_BOOK_FILE)
+    return path if path.is_absolute() else ROOT_DIR / path
 
 
 def _btst_minute(key: str, default: str, errors: list[str]) -> int:
@@ -7061,11 +7091,28 @@ class BasePaperStrategyWorker(threading.Thread):
             carries = False
         if not self._market_data_liquidation_logged:
             self._market_data_liquidation_logged = True
+            event: dict[str, Any] = {
+                "action": (
+                    "MARKET_DATA_HOLD_CARRIED" if carries else "MARKET_DATA_AUTO_SQUARE_OFF"
+                ),
+                "mode": "LIVE" if self.live_trading else "PAPER",
+                "reason": "; ".join(health.reasons),
+                "unhealthy_seconds": health.unhealthy_seconds,
+            }
             if carries:
+                # A held leg has NO working stop while the feed is down (a stop
+                # needs a fresh price), so the alert names every one of them.
+                held = [
+                    {"symbol": str(getattr(position, "symbol", "")), "side": "HELD",
+                     "quantity": _to_int_safe(getattr(position, "quantity", 0), 0)}
+                    for _slot, position in self._owned_open_positions()
+                ]
+                event["legs"] = held
                 self.log.error(
                     "Market data unhealthy for %.1fs; entries blocked, carried legs HELD "
-                    "(no square-off) | %s",
+                    "(no square-off, NO STOP until the feed recovers) | legs=%s | %s",
                     health.unhealthy_seconds,
+                    ", ".join(f"{leg['symbol']} x{leg['quantity']}" for leg in held) or "none",
                     "; ".join(health.reasons),
                 )
             else:
@@ -7074,16 +7121,7 @@ class BasePaperStrategyWorker(threading.Thread):
                     health.unhealthy_seconds,
                     "; ".join(health.reasons),
                 )
-            self.publish_trade_event(
-                {
-                    "action": (
-                        "MARKET_DATA_HOLD_CARRIED" if carries else "MARKET_DATA_AUTO_SQUARE_OFF"
-                    ),
-                    "mode": "LIVE" if self.live_trading else "PAPER",
-                    "reason": "; ".join(health.reasons),
-                    "unhealthy_seconds": health.unhealthy_seconds,
-                }
-            )
+            self.publish_trade_event(event)
         if carries:
             # Selling blind on a dead feed is what an overnight worker must not
             # do. Entries are already blocked above; consume the poll only.
@@ -12071,9 +12109,26 @@ class BTSTWorker(BasePaperStrategyWorker):
     4. Once bought, the stop is 50% of the ACTUAL fill (90 -> 45). If the
        premium falls to it, SELL at market. There is no target, and a stopped
        side never re-enters the same day.
-    5. Selling the survivors at 09:25 the NEXT trading day, and carrying them
-       through the close, arrive with the overnight book in a later change.
-       Until then the roster's 15:15 cutoff flattens whatever is open.
+    5. At the 15:15 cutoff (and on Ctrl+C, a supervisor crash, the stop event
+       or a feed outage) open sides are CARRIED, not sold: they are already in
+       the overnight book, which is saved again, and the worker stops.
+    6. NEXT MORNING (after `restore_carried_legs` reloads the book): from
+       09:15 a carried leg is sold when its premium is at or below its stop;
+       at 09:25 (`BTST_EXIT_TIME`) every carried leg still open is sold; and
+       a carried leg whose expiry is today or earlier is sold at the very
+       first poll from 09:15.
+
+    THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `Dependencies/overnight_book.py`)
+    ----------------------------------------------------------------------
+    A durable JSON file holding every OPEN leg. It is rewritten after every
+    entry fill, every confirmed exit, at restore and at the carry, so a crash
+    at any moment leaves the last confirmed state on disk. Its optional "day"
+    record also remembers which sides already traded today and today's two
+    P&L buckets, so a restart can neither re-buy a side nor reset the budget.
+    A LIVE leg's ledger exposure id joins `store.carried_exposure_ids` (which
+    the end-of-day runner-flat check ignores) only after a save that holds it
+    succeeded. A failed save is loud (ERROR log plus alert); at the carry it
+    makes the shutdown sell the legs instead -- never hold an unrecorded leg.
 
     WHY THE SCAN USES THE OPTION CHAIN
     ----------------------------------
@@ -12099,11 +12154,13 @@ class BTSTWorker(BasePaperStrategyWorker):
     today's open sides, cancels today's buy-stops and stops new entries, but
     does NOT stop the thread: a leg carried in from yesterday still needs its
     own stop and its 09:25 exit. `realized_pnl` is the whole day's realised
-    P&L (what the end-of-day summary and the Sheet read, on the EXIT day);
-    `_carried_realized_pnl` is the part that came from carried legs, and
-    today's budget is the DIFFERENCE (`_today_realized_pnl`). Deriving it that
-    way means P&L restored after a mid-session restart -- which only ever
-    sets `realized_pnl` -- is charged to today's budget, the cautious choice.
+    P&L (what the end-of-day summary and the Sheet read, on the EXIT day).
+    Two buckets split it: `_today_legs_realized_pnl` (legs opened today) and
+    `_carried_realized_pnl` (legs carried in). Both are saved in the book's
+    day record. Today's budget (`_today_realized_pnl`) is the LOWER of the
+    bucket and `realized_pnl - _carried_realized_pnl`, so whichever restart
+    path ran (session-state P&L, the book's buckets, both or neither) the
+    budget is never more generous than the truth.
 
     ORDERS
     ------
@@ -12160,9 +12217,29 @@ class BTSTWorker(BasePaperStrategyWorker):
         # The max-loss breach is handled ONCE and then latched, so the base
         # loop keeps reaching its cutoff and per-poll checks afterwards.
         self._max_loss_latched = False
-        # Realised P&L from legs carried in from a previous session. Only the
-        # overnight carry ever adds to it; today's bucket is derived (below).
+        # Realised P&L from legs carried in from a previous session, and from
+        # legs opened today. Both are saved in the book's day record so a
+        # restart keeps them apart (see `_today_realized_pnl`).
         self._carried_realized_pnl = 0.0
+        self._today_legs_realized_pnl = 0.0
+        # Sides ("CE"/"PE") that already ENTERED today. Each side enters at
+        # most once a day, and this set survives a restart through the book.
+        # Always replaced, never mutated.
+        self._sides_done_today: frozenset[str] = frozenset()
+        # The crash-durable overnight book this worker writes.
+        self._book = OvernightBook(_btst_book_path(), broker=str(LIVE_BROKER))
+        # Book legs this session must NOT manage but must not forget either
+        # (a LIVE leg the broker did not confirm, or another broker's leg).
+        # They are written back on every save, untouched.
+        self._preserved_legs: tuple[CarriedLeg, ...] = ()
+        # The exposure ids this worker put into `store.carried_exposure_ids`.
+        self._my_carried_ids: frozenset[str] = frozenset()
+        # True once `restore_carried_legs` has run (or `_save_book` has taken
+        # the safety net below), so the existing book is never silently lost.
+        self._book_restore_ran = False
+        # BTST notices waiting for the notifier queue / dashboard sink (a
+        # restore runs at startup, before either is attached).
+        self._pending_notices: list[dict] = []
         # Telemetry for the end-of-day summary line.
         self.entry_submit_count = 0
         self.exit_count = 0
@@ -12171,11 +12248,21 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _today_realized_pnl(self) -> float:
         """Realised P&L charged to today's budget: everything but carried legs.
 
-        A property rather than a second accumulator so that a restart, which
-        restores only `realized_pnl`, can never hand BTST a fresh budget.
+        Two independent views of the same number, and the LOWER one wins:
+
+        * ``realized_pnl - _carried_realized_pnl`` -- right when both are known.
+          A restart that restores only `realized_pnl` (session state) still
+          charges everything, the cautious direction.
+        * ``_today_legs_realized_pnl`` -- the bucket itself, saved in the book.
+          It covers the other restart shape: carried bucket restored from the
+          book but `realized_pnl` not restored, where the difference above
+          would wrongly read as a gain.
+
+        Without a restart the two are equal, so nothing changes.
         """
 
-        return float(self.realized_pnl) - float(self._carried_realized_pnl)
+        derived = float(self.realized_pnl) - float(self._carried_realized_pnl)
+        return min(derived, float(self._today_legs_realized_pnl))
 
     # ------------------------------------------------------------------
     # Small helpers
@@ -12198,6 +12285,11 @@ class BTSTWorker(BasePaperStrategyWorker):
 
         sides = self._sides  # one reference: the dict is swapped, never mutated
         return [*self._carried_sides, *sides.values()]
+
+    def _is_carried(self, side: _BTSTSide, today: date) -> bool:
+        """True for a leg opened on an EARLIER session (it is carried in)."""
+
+        return side.opened_session is not None and side.opened_session < today
 
     def _todays_open_sides(self) -> list[_BTSTSide]:
         """Today's sides that hold a position (the only ones max loss may sell)."""
@@ -12359,10 +12451,11 @@ class BTSTWorker(BasePaperStrategyWorker):
             self._exit_side(side, reason)
 
     def exit_position(self, reason: str) -> None:
-        """Close EVERY open side; the base shutdown and feed-loss paths call this.
+        """Close EVERY open side, today's and carried.
 
-        Carrying instead of selling at shutdown is a later change that opts in
-        through `_carries_on_shutdown`; until then a shutdown flattens all.
+        The base shutdown path calls this only when the legs are NOT being
+        carried: a reason outside `BTST_CARRY_REASONS`, or a carry whose
+        `_prepare_carry` failed (the book could not be saved).
         """
 
         for side in self._all_sides():
@@ -12408,11 +12501,26 @@ class BTSTWorker(BasePaperStrategyWorker):
         the next one.
         """
 
+        self._flush_btst_notices()
         # At most ONE exit attempt per side per poll: a side the stop already
-        # tried to sell is not sold again by the max-loss retry below.
+        # tried to sell is not sold again by the rules below.
         attempted: set[int] = set()
+        today = self._session_date()
+        minute = self._now_minute()
         for side in self._all_sides():
-            if side.state == BTST_OPEN and self._check_stop(side):
+            if side.state != BTST_OPEN:
+                continue
+            if self._check_stop(side):
+                attempted.add(id(side))
+                continue
+            # A carried leg's timed exits (the stop above runs from 09:15 too).
+            reason = self._carried_exit_reason(side, today, minute)
+            if reason:
+                self.log.info(
+                    "BTST %s carried leg exit | %s | reason=%s | LegId=%s",
+                    side.side, side.position.symbol, reason, side.leg_id,
+                )
+                self._exit_side(side, reason)
                 attempted.add(id(side))
         if self._max_loss_latched:
             for side in self._todays_open_sides():
@@ -12421,6 +12529,27 @@ class BTSTWorker(BasePaperStrategyWorker):
         self._run_scan_if_due()
         self._check_triggers()
         return True
+
+    def _carried_exit_reason(self, side: _BTSTSide, today: date, minute: int) -> str:
+        """Why a CARRIED leg must be sold on this poll, or "" to keep it.
+
+        * Its expiry is today or already past (a missed day): sell at once.
+          Expiry-day premiums can collapse to zero by the close, and an
+          already-expired contract needs to leave the books.
+        * It is 09:25 (`BTST_EXIT_TIME`) or later: the rule's next-day exit.
+        Today's own legs are never sold here; they are carried tonight.
+        """
+
+        if not self._is_carried(side, today):
+            return ""
+        expiry = side.position.option_expiry
+        if isinstance(expiry, datetime):
+            expiry = expiry.date()
+        if isinstance(expiry, date) and expiry <= today:
+            return BTST_EXIT_EXPIRY_DAY
+        if minute >= self.config.exit_minute:
+            return str(BTST_LOGIC.EXIT_NEXT_DAY)
+        return ""
 
     # ------------------------------------------------------------------
     # 09:20 scan
@@ -12496,6 +12625,11 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _arm_side(self, side_name: str, parsed: dict, expiry: date, today: date) -> None:
         """Pick one side's contract from the parsed chain and arm its buy-stop."""
 
+        if side_name in self._sides_done_today or side_name in self._sides:
+            # Already traded today (possibly before a restart), or a restored
+            # leg of today's sits in this slot: one entry per side per day.
+            self.log.info("BTST scan %s: this side already traded today; not re-armed.", side_name)
+            return
         key = side_name.lower()
         chain = {
             strike: legs[key]["ltp"] for strike, legs in parsed.items() if key in legs
@@ -12643,6 +12777,9 @@ class BTSTWorker(BasePaperStrategyWorker):
             if live_leg is not None and live_leg.exposure_possible:
                 self._track_orphan_live_leg(entry_leg)
                 side.state = BTST_DONE
+                # The side has used its one entry for today, even after a restart.
+                self._sides_done_today = self._sides_done_today | {side.side}
+                self._save_book("ENTRY_INDETERMINATE")
                 # The feed leg is deliberately KEPT: possible exposure still has
                 # to be marked while the orphan sweep closes it.
                 self.log.error(
@@ -12691,6 +12828,9 @@ class BTSTWorker(BasePaperStrategyWorker):
         side.correlation_id = correlation_id
         side.leg_id = f"BTST-{today:%Y%m%d}-{side.side}-{correlation_id}"
         self.entry_submit_count += 1
+        self._sides_done_today = self._sides_done_today | {side.side}
+        # Durable BEFORE anything else: a crash from here on still finds the leg.
+        self._save_book("ENTRY")
 
         expiry_txt = expiry.isoformat() if isinstance(expiry, date) else "NA"
         self.log.info(
@@ -12802,10 +12942,13 @@ class BTSTWorker(BasePaperStrategyWorker):
         self.completed_trades += 1
         self.exit_count += 1
         self.realized_pnl += pnl
-        # Today's budget only ever sees legs opened today: a carried leg's P&L
-        # is also recorded in the carried bucket, which today's figure excludes.
+        # Today's budget only ever sees legs opened today. A carried leg's P&L
+        # is still booked into `realized_pnl` (the Sheet books a trade on its
+        # EXIT day) but goes to the carried bucket, which the budget excludes.
         if side.opened_session != self._session_date():
             self._carried_realized_pnl += pnl
+        else:
+            self._today_legs_realized_pnl += pnl
 
         expiry_txt = closed.option_expiry.isoformat() if closed.option_expiry is not None else "NA"
         self.log.info(
@@ -12831,6 +12974,452 @@ class BTSTWorker(BasePaperStrategyWorker):
         self._release_side_feed(side)
         side.state = BTST_DONE
         side.position = PaperPosition()
+        # The leg is gone: rewrite the book (and drop its carried exposure id).
+        self._save_book("EXIT")
+
+    # ------------------------------------------------------------------
+    # Overnight carry: the shutdown hooks
+    # ------------------------------------------------------------------
+    def _carries_on_shutdown(self, reason: str) -> bool:
+        """Carry (do not sell) on the reasons in `BTST_CARRY_REASONS` only.
+
+        MAX_LOSS_BREACH and any reason not listed return False, so the base
+        shutdown flattens: an unknown reason fails toward selling.
+        """
+
+        return str(reason) in BTST_CARRY_REASONS
+
+    def _prepare_carry(self, reason: str) -> bool:
+        """Make every open side safe to hold overnight; True only if it is.
+
+        Called by the base shutdown lifecycle before it skips the sell orders.
+        Returning False makes that lifecycle flatten instead, so each check
+        below fails toward selling:
+
+        1. today's still-armed buy-stops are cancelled (nobody watches them);
+        2. an unresolved indeterminate entry (orphan) is swept first, and if
+           one remains the legs are NOT carried -- it is not in the book;
+        3. a LIVE side must be cleanly, fully open in the ledger (no exit
+           half-done), or the book's quantity would not match the broker's;
+        4. the book save must succeed.
+
+        Then one `BTST_CARRYING` notice lists the legs and their last marks.
+        """
+
+        for side in list(self._sides.values()):
+            self._retire_side(side, reason)
+        if self._orphan_live_legs:
+            self._sweep_orphan_live_legs(force=True)
+        if self._orphan_live_legs:
+            self.log.error(
+                "BTST cannot carry: an indeterminate live entry is still unresolved; "
+                "flattening instead | reason=%s", reason,
+            )
+            return False
+        open_sides = [side for side in self._all_sides() if side.state == BTST_OPEN]
+        for side in open_sides:
+            live_leg = side.position.live_leg
+            if live_leg is None:
+                continue
+            state = self.store.execution_ledger.get(live_leg.exposure_id)
+            if not state.entry_complete:
+                self.log.error(
+                    "BTST cannot carry %s (%s): its live leg is not cleanly open "
+                    "(an exit may be part-filled); flattening instead | reason=%s",
+                    side.side, side.position.symbol, reason,
+                )
+                return False
+        if not self._save_book(f"CARRY:{reason}"):
+            return False
+
+        legs = []
+        for side in open_sides:
+            position = side.position
+            # A pure cached read for the alert: no broker call at shutdown.
+            mark = self.store.get_ltp_by_secid(
+                str(position.option_exchange_segment),
+                int(position.option_security_id),
+                fallback=0.0,
+            )
+            legs.append({
+                "symbol": position.symbol, "side": "BUY", "right": side.side,
+                "quantity": position.quantity, "entry_price": side.entry_fill,
+                "stop": side.stop, "mark": mark, "leg_id": side.leg_id,
+                "mode": "LIVE" if position.live_leg is not None else "PAPER",
+            })
+        if not legs:
+            self.log.info("BTST stopped with nothing open to carry | reason=%s", reason)
+            return True
+        self.log.warning(
+            "BTST CARRYING %d leg(s) overnight | reason=%s | %s",
+            len(legs), reason,
+            "; ".join(
+                f"{leg['symbol']} x{leg['quantity']} fill={leg['entry_price']:.2f} "
+                f"stop={leg['stop']:.2f} mark={leg['mark']:.2f}"
+                for leg in legs
+            ),
+        )
+        self._publish_btst_notice({
+            "action": "BTST_CARRYING",
+            "reason": reason,
+            "leg_count": len(legs),
+            "direction": f"Carrying {len(legs)} leg(s) overnight ({reason})",
+            "legs": legs,
+        })
+        return True
+
+    # ------------------------------------------------------------------
+    # Overnight book writes
+    # ------------------------------------------------------------------
+    def _carried_leg_record(self, side: _BTSTSide) -> CarriedLeg:
+        """The overnight-book record of one OPEN side.
+
+        A LIVE leg is written under the broker's own symbol (what the account
+        audit and the reconciliation compare); a paper leg under the
+        instrument master's trading symbol. Raises if a field is unusable,
+        which the caller treats as a failed save.
+        """
+
+        position = side.position
+        live_leg = position.live_leg
+        expiry = position.option_expiry
+        if isinstance(expiry, datetime):
+            expiry = expiry.date()
+        if not isinstance(expiry, date) or side.opened_session is None:
+            raise ValueError(f"BTST {side.side} leg has no usable expiry/entry date")
+        entry_time = position.entry_timestamp.isoformat() if position.entry_timestamp else ""
+        return CarriedLeg(
+            leg_id=side.leg_id,
+            side=side.side,
+            mode="LIVE" if live_leg is not None else "PAPER",
+            broker=str(LIVE_BROKER),
+            broker_symbol=str(live_leg.spec.symbol if live_leg is not None else position.symbol),
+            security_id=int(position.option_security_id),
+            exchange_segment=str(position.option_exchange_segment),
+            expiry=expiry,
+            strike=round(float(position.option_strike)),
+            quantity=int(position.quantity),
+            product="NRML",
+            entry_fill=float(side.entry_fill),
+            entry_session=side.opened_session,
+            entry_time=entry_time,
+            stop=float(side.stop),
+            correlation_id=str(side.correlation_id),
+            role="C" if side.side == "CE" else "P",
+            owner_id=str(self._execution_owner_id),
+        )
+
+    def _save_book(self, reason: str) -> bool:
+        """Durably rewrite the whole book; True when the save succeeded.
+
+        Writes every OPEN side (today's and carried), the preserved legs this
+        session does not manage, and the day record. Then it updates this
+        worker's share of `store.carried_exposure_ids`:
+
+        * on success: exactly the LIVE legs now in the book;
+        * on failure: only ids that were ALREADY covered by an earlier
+          successful save and are still open -- a new leg never joins the set
+          until a save that holds it succeeds, and an exited leg always leaves.
+
+        The set is replaced with a new object, never mutated, because other
+        threads read it. A failure is loud: an ERROR log and an alert.
+        """
+
+        if not self._book_restore_ran:
+            # Safety net: a save BEFORE any restore (startup never called
+            # `restore_carried_legs`) must not drop yesterday's legs from the
+            # active book. Keep every leg the file holds, untouched and
+            # unmanaged; an unreadable file is archived by the save itself.
+            self._book_restore_ran = True
+            existing = load_overnight_book(self._book.path, previous_session=date.min)
+            if existing.legs:
+                self._preserved_legs = (*self._preserved_legs, *existing.legs)
+                self.log.error(
+                    "BTST overnight book was never restored this session; keeping its %d "
+                    "leg(s) in the book UNMANAGED. Check them by hand.",
+                    len(existing.legs),
+                )
+        open_sides = [side for side in self._all_sides() if side.state == BTST_OPEN]
+        day = DayRecord(
+            session=self._session_date(),
+            sides_done=tuple(sorted(self._sides_done_today)),
+            today_realized_pnl=float(self._today_legs_realized_pnl),
+            carried_realized_pnl=float(self._carried_realized_pnl),
+        )
+        try:
+            legs = [self._carried_leg_record(side) for side in open_sides]
+            self._book.save([*legs, *self._preserved_legs], day=day)
+            saved = True
+        except Exception as exc:  # noqa: BLE001 - a failed save is reported, never fatal
+            saved = False
+            self.log.error(
+                "BTST OVERNIGHT BOOK SAVE FAILED (%s) at %s: %s. Open legs are NOT "
+                "safely recorded; a carry will sell them instead.",
+                reason, self._book.path, exc,
+            )
+            self._publish_btst_notice({
+                "action": "BTST_BOOK_SAVE_FAILED",
+                "reason": reason,
+                "direction": f"Overnight book save failed ({reason}); open legs not recorded.",
+            })
+        live_ids = frozenset(
+            side.position.live_leg.exposure_id
+            for side in open_sides
+            if side.position.live_leg is not None
+        )
+        mine = live_ids if saved else (self._my_carried_ids & live_ids)
+        others = set(self.store.carried_exposure_ids) - set(self._my_carried_ids)
+        self.store.carried_exposure_ids = others | set(mine)
+        self._my_carried_ids = frozenset(mine)
+        return saved
+
+    # ------------------------------------------------------------------
+    # Next-morning restore (called once at startup, before the thread runs)
+    # ------------------------------------------------------------------
+    def restore_carried_legs(
+        self,
+        load: BookLoad,
+        *,
+        live_confirmed: Mapping[str, int] | None,
+    ) -> int:
+        """Rebuild the book's legs as OPEN sides; returns how many were restored.
+
+        PAPER legs are trusted from the file. A LIVE leg is restored only when
+        ``live_confirmed`` -- the broker's own {broker symbol: signed quantity}
+        for NRML positions -- holds its symbol at EXACTLY its quantity and it
+        was written for this `LIVE_BROKER`; it is then adopted into the
+        execution ledger so the normal exit path can close it. Otherwise:
+
+        * ``live_confirmed is None`` (BTST is not live this session), another
+          broker's leg, a quantity mismatch, or a failed adoption: the leg is
+          NOT managed but is kept in the book untouched, with an ERROR log --
+          it needs a human, and forgetting it would hide a real position;
+        * the broker no longer holds the symbol at all: it was closed outside
+          the runner; it is dropped from the book with an alert (its P&L is
+          unknown here).
+
+        A leg opened TODAY (a restart mid-session) goes back into today's
+        slot, so the max loss still counts it; older legs are carried legs.
+        The day record (if it is today's) restores the sides already traded
+        and both P&L buckets. The book is then re-saved, which is also what
+        lets an adopted LIVE leg join `store.carried_exposure_ids`. One
+        `BTST_RESTORED` notice reports the outcome (none for an empty book).
+
+        Startup must call this on EVERY run in which BTST runs -- with
+        ``live_confirmed=None`` when BTST is paper -- before the thread starts.
+        """
+
+        today = self._session_date()
+        self._book_restore_ran = True
+        if not load.readable:
+            self.log.error(
+                "BTST overnight book is UNREADABLE; nothing restored. Any carried leg "
+                "must be checked and closed by hand."
+            )
+            self._publish_btst_notice({
+                "action": "BTST_RESTORED", "leg_count": 0,
+                "direction": "Overnight book unreadable: nothing restored; check carried legs by hand.",
+            })
+            return 0
+        day = load.day
+        if day is not None and day.session == today:
+            self._sides_done_today = frozenset(day.sides_done)
+            self._today_legs_realized_pnl = float(day.today_realized_pnl)
+            self._carried_realized_pnl = float(day.carried_realized_pnl)
+
+        todays = dict(self._sides)
+        carried = list(self._carried_sides)
+        preserved: list[CarriedLeg] = []
+        closed_outside: list[CarriedLeg] = []
+        restored: list[_BTSTSide] = []
+        for leg in load.legs:
+            live_state: LiveLegState | None = None
+            if leg.mode == "LIVE":
+                problem = ""
+                if leg.broker != str(LIVE_BROKER):
+                    problem = f"written for broker {leg.broker}, not {LIVE_BROKER}"
+                elif live_confirmed is None:
+                    problem = "BTST is not live this session, so the broker was not asked"
+                elif leg.broker_symbol not in live_confirmed:
+                    closed_outside.append(leg)
+                    self.log.error(
+                        "BTST carried LIVE leg %s (%s) is no longer held at the broker: "
+                        "closed outside the runner; removed from the book (P&L unknown).",
+                        leg.leg_id, leg.broker_symbol,
+                    )
+                    continue
+                elif int(live_confirmed[leg.broker_symbol]) != leg.quantity:
+                    problem = (
+                        f"broker holds {live_confirmed[leg.broker_symbol]}, the book "
+                        f"says {leg.quantity}"
+                    )
+                else:
+                    try:
+                        live_state = self.store.execution_ledger.adopt_carried(
+                            LegSpec(
+                                strategy=self.strategy_name,
+                                correlation_id=leg.correlation_id,
+                                role=leg.role,
+                                underlying=UNDERLYING,
+                                symbol=leg.broker_symbol,
+                                option_type=leg.side,
+                                strike=float(leg.strike),
+                                expiry=leg.expiry,
+                                opening_side="BUY",
+                                target_quantity=leg.quantity,
+                                owner_id=self._execution_owner_id,
+                            ),
+                            leg.quantity,
+                        )
+                    except ValueError as exc:
+                        problem = f"ledger adoption refused: {exc}"
+                if problem:
+                    preserved.append(leg)
+                    self.log.error(
+                        "BTST carried LIVE leg %s (%s x%s) NOT restored (%s); kept in the "
+                        "book for a manual check.",
+                        leg.leg_id, leg.broker_symbol, leg.quantity, problem,
+                    )
+                    continue
+            side = self._side_from_carried_leg(leg, live_state)
+            if leg.entry_session >= today and leg.side not in todays:
+                todays[leg.side] = side
+                self._sides_done_today = self._sides_done_today | {leg.side}
+            else:
+                carried.append(side)
+            self.store.register_option_subscription(
+                OptionSubscription(
+                    security_id=int(leg.security_id),
+                    exchange_segment=str(leg.exchange_segment),
+                    trading_symbol=str(leg.broker_symbol),
+                    right=leg.side,
+                    strike=float(leg.strike),
+                    expiry=leg.expiry,
+                ),
+                owner_id=self._execution_owner_id,
+            )
+            restored.append(side)
+            self.log.warning(
+                "BTST RESTORED %s leg %s | %s x%s | fill=%.2f stop=%.2f | entered %s",
+                leg.mode, leg.leg_id, leg.broker_symbol, leg.quantity,
+                leg.entry_fill, leg.stop, leg.entry_session,
+            )
+        # Whole new objects: reporting threads may already be reading these.
+        self._sides = todays
+        self._carried_sides = carried
+        self._preserved_legs = tuple(preserved)
+        self._save_book("RESTORE")
+
+        if not (restored or closed_outside or preserved):
+            return 0  # an empty book: nothing to tell the operator
+        detail = f"Restored {len(restored)} carried leg(s)"
+        if closed_outside:
+            detail += "; closed outside the runner (removed): " + ", ".join(
+                f"{leg.leg_id} {leg.broker_symbol}" for leg in closed_outside
+            )
+        if preserved:
+            detail += "; NOT restored, check by hand: " + ", ".join(
+                f"{leg.leg_id} {leg.broker_symbol}" for leg in preserved
+            )
+        self._publish_btst_notice({
+            "action": "BTST_RESTORED",
+            "leg_count": len(restored),
+            "direction": detail,
+            "legs": [
+                {"symbol": side.position.symbol, "side": "BUY", "right": side.side,
+                 "quantity": side.position.quantity, "entry_price": side.entry_fill,
+                 "stop": side.stop, "leg_id": side.leg_id}
+                for side in restored
+            ],
+        })
+        return len(restored)
+
+    def _side_from_carried_leg(
+        self, leg: CarriedLeg, live_state: LiveLegState | None
+    ) -> _BTSTSide:
+        """An OPEN side rebuilt from one book record.
+
+        The entry price is the BOOK's `entry_fill`: an adopted ledger leg knows
+        no entry price (it was filled in an earlier process), so P&L must come
+        from the book.
+        """
+
+        contract = {
+            "security_id": int(leg.security_id),
+            "exchange_segment": str(leg.exchange_segment),
+            "trading_symbol": str(leg.broker_symbol),
+            "strike": float(leg.strike),
+            "expiry_date": leg.expiry,
+            "lot_size": 0,  # not in the book; the quantity below is authoritative
+        }
+        position = PaperPosition(
+            active=True,
+            direction=leg.side,
+            live_leg=live_state,
+            symbol=str(leg.broker_symbol),
+            quantity=abs(int(leg.quantity)),
+            entry_order_id=leg.leg_id,
+            entry_trade_price=float(leg.entry_fill),
+            entry_price_quality="OVERNIGHT_BOOK",
+            entry_timestamp=_parse_naive_timestamp(leg.entry_time),
+            option_security_id=int(leg.security_id),
+            option_exchange_segment=str(leg.exchange_segment),
+            option_right=leg.side,
+            option_strike=float(leg.strike),
+            option_expiry=leg.expiry,
+            option_lot_size=0,
+            option_opening_side="BUY",
+        )
+        return _BTSTSide(
+            side=leg.side,
+            contract=contract,
+            trigger=0.0,
+            ref_price=0.0,
+            state=BTST_OPEN,
+            entry_fill=float(leg.entry_fill),
+            stop=float(leg.stop),
+            opened_session=leg.entry_session,
+            position=position,
+            leg_id=leg.leg_id,
+            correlation_id=leg.correlation_id,
+        )
+
+    # ------------------------------------------------------------------
+    # BTST notices (off the trade books)
+    # ------------------------------------------------------------------
+    def _publish_btst_notice(self, event: dict) -> None:
+        """Alert the operator WITHOUT touching the trade books.
+
+        Like the ADR-0021 live-toggle alerts, a notice skips
+        `publish_trade_event`: it must not enter the session-state trade list
+        or this worker's PAPER/LIVE/MIXED provenance. It does reach the
+        Telegram queue and the dashboard sink (where it is a NOTICE_ACTION).
+        A notice raised before either is attached (a restore at startup) waits
+        and is sent at the first poll.
+        """
+
+        event.setdefault("strategy", self.strategy_name)
+        event.setdefault("mode", "LIVE" if self.live_trading else "PAPER")
+        event.setdefault("ts", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+        self._pending_notices.append(event)
+        self._flush_btst_notices()
+
+    def _flush_btst_notices(self) -> None:
+        """Hand any waiting notices to the notifier queue and dashboard sink."""
+
+        if not self._pending_notices:
+            return
+        event_queue = getattr(self, "trade_event_queue", None)
+        sink = getattr(self, "dashboard_event_sink", None)
+        if event_queue is None and sink is None:
+            return
+        pending, self._pending_notices = self._pending_notices, []
+        for event in pending:
+            if sink is not None:
+                with contextlib.suppress(Exception):
+                    sink.record(event)
+            if event_queue is not None:
+                _put_runner_alert(event_queue, event, f"the {event.get('action')} notice")
 
 
 # =============================================================================
@@ -21260,6 +21849,14 @@ def _resume_open_positions(
     restored = 0
     workers_by_name = {worker.strategy_name: worker for worker in workers}
     for strategy, record in candidates.items():
+        if strategy == "BTST":
+            # BTST's overnight book is its ONLY restore path, so the two can
+            # never both restore (and double) the same carried leg.
+            logger.info(
+                "NOT resuming BTST from session state: its overnight book is its only "
+                "restore path."
+            )
+            continue
         worker = workers_by_name.get(strategy)
         if worker is None:
             logger.warning(

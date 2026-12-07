@@ -59,6 +59,10 @@ NOTICE_ACTIONS = frozenset(
         "UNHEDGED_LEG_CLOSED",
         "MARKET_DATA_AUTO_SQUARE_OFF",
         "MARKET_DATA_HOLD_CARRIED",
+        # BTST overnight-carry notices: operator alerts, never trades or P&L.
+        "BTST_CARRYING",
+        "BTST_RESTORED",
+        "BTST_BOOK_SAVE_FAILED",
         "SHUTDOWN_DEGRADED",
     }
 )
