@@ -134,6 +134,9 @@ worker flattens exactly as before.
   does not sell its legs. A live leg is held with no 50% stop until the feed
   returns, and the worker publishes a `MARKET_DATA_HOLD_CARRIED` alert. A
   carried leg's 09:25 exit and expiry exit still run during the hold (R7).
+  The "expiry exit" sells only a contract that has ALREADY expired (a missed
+  day), at the first poll from 09:15. A leg that expires TODAY still trades
+  until 15:30, so it takes the normal 09:25 exit, exactly as in the backtest.
 * **Never a second night.** At a carry, a leg opened before today (its 09:25 or
   expiry exit was missed) is sold, not carried again (R7). If that sale is not
   confirmed, the carry is refused and the normal flatten-and-reconcile lifecycle

@@ -1806,8 +1806,10 @@ BTST_SCAN_RETRY_WINDOW_MINUTES = 5
 # Minimum gap between two FAILED chain reads inside that window. The chain is
 # a rate-limited call shared with other workers; a few retries are plenty.
 BTST_SCAN_RETRY_SECONDS = 15.0
-# Exit reason for a carried leg whose expiry is today or already past (a missed
+# Exit reason for a carried leg whose contract has ALREADY expired (a missed
 # day): it is sold at the first poll from 09:15 rather than waiting for 09:25.
+# A leg expiring TODAY still trades until 15:30, so it takes the normal 09:25
+# exit like the backtest.
 BTST_EXIT_EXPIRY_DAY = "EXPIRY_DAY"
 # A carried leg on an expired/expiring contract whose sell did not confirm is
 # retried at most this often (and so raises at most one EXIT_FAILED alert per
@@ -2715,6 +2717,12 @@ class SharedMarketDataStore:
         # refused, so the runner's exposure and the operator's never share a
         # contract. Empty unless LIVE_TOLERATE_DECLARED_CARRIED_LEGS is on.
         self.declared_carried_symbols: frozenset[str] = frozenset()
+        # Guards every write of `declared_carried_symbols` together with
+        # `overnight_declared_legs`. The account audit (supervisor / dashboard
+        # threads) and the BTST worker both rebuild the symbol set; without one
+        # lock a read-then-write on one thread could silently drop a symbol the
+        # other had just added. Readers need no lock (whole-object replace).
+        self.declared_symbols_lock = threading.Lock()
         # Legs the BTST worker carried overnight, as {(broker symbol, "NRML"):
         # signed quantity} (long = positive). Empty unless this session armed
         # BTST live and its own book named them. The account audit excuses
@@ -12227,9 +12235,10 @@ class BTSTWorker(BasePaperStrategyWorker):
        the overnight book, which is saved again, and the worker stops.
     6. NEXT MORNING (after `restore_carried_legs` reloads the book): from
        09:15 a carried leg is sold when its premium is at or below its stop;
-       at 09:25 (`BTST_EXIT_TIME`) every carried leg still open is sold; and
-       a carried leg whose expiry is today or earlier is sold at the very
-       first poll from 09:15.
+       at 09:25 (`BTST_EXIT_TIME`) every carried leg still open is sold
+       (one expiring today included -- it trades until 15:30); and a carried
+       leg whose contract has already expired is sold at the very first poll
+       from 09:15.
 
     THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `Dependencies/overnight_book.py`)
     ----------------------------------------------------------------------
@@ -12703,10 +12712,11 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _carried_exit_reason(self, side: _BTSTSide, today: date, minute: int) -> str:
         """Why a CARRIED leg must be sold on this poll, or "" to keep it.
 
-        * Its expiry is today or already past (a missed day): sell at once.
-          Expiry-day premiums can collapse to zero by the close, and an
-          already-expired contract needs to leave the books.
+        * Its contract has already expired (a missed day): sell at once, as
+          it needs to leave the books.
         * It is 09:25 (`BTST_EXIT_TIME`) or later: the rule's next-day exit.
+          A leg expiring TODAY waits for this too -- the contract trades until
+          15:30, and the backtest exits it at 09:25, not at the open.
         Today's own legs are never sold here; they are carried tonight.
         """
 
@@ -12715,7 +12725,7 @@ class BTSTWorker(BasePaperStrategyWorker):
         expiry = side.position.option_expiry
         if isinstance(expiry, datetime):
             expiry = expiry.date()
-        if isinstance(expiry, date) and expiry <= today:
+        if isinstance(expiry, date) and expiry < today:
             return BTST_EXIT_EXPIRY_DAY
         if minute >= self.config.exit_minute:
             return str(BTST_LOGIC.EXIT_NEXT_DAY)
@@ -13440,10 +13450,14 @@ class BTSTWorker(BasePaperStrategyWorker):
             declared = {
                 key: quantity for key, quantity in previous.items() if held.get(key) == quantity
             }
-        self.store.overnight_declared_legs = declared
-        self.store.declared_carried_symbols = frozenset(
-            {*self.store.declared_carried_symbols, *(symbol for symbol, _product in declared)}
-        )
+        # Under the store's lock: the account audit rebuilds the symbol set on
+        # another thread, and an unlocked read-then-write here could overwrite
+        # (and so lose) a groups-file symbol that audit had just added.
+        with self.store.declared_symbols_lock:
+            self.store.overnight_declared_legs = declared
+            self.store.declared_carried_symbols = frozenset(
+                {*self.store.declared_carried_symbols, *(symbol for symbol, _product in declared)}
+            )
 
     # ------------------------------------------------------------------
     # Next-morning restore (called once at startup, before the thread runs)
@@ -13782,6 +13796,18 @@ class BTSTWorker(BasePaperStrategyWorker):
         event.setdefault("ts", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
         self._pending_notices.append(event)
         self._flush_btst_notices()
+
+    def wait_for_next_poll(self) -> None:
+        """Send any buffered notices, then wait for the next poll as usual.
+
+        Every pass of the base loop -- including the pre-open wait before
+        09:15 -- goes through here, so an alert raised by the startup restore
+        (e.g. "legs NOT restored, check by hand") reaches the operator as soon
+        as the notifier is attached, not only once trading starts at 09:15.
+        """
+
+        self._flush_btst_notices()
+        super().wait_for_next_poll()
 
     def _flush_btst_notices(self) -> None:
         """Hand any waiting notices to the notifier queue and dashboard sink."""
@@ -20747,7 +20773,14 @@ def _audit_live_account(
     if note:
         audit = replace(audit, evidence=(*audit.evidence, note))
     if store is not None:
-        store.declared_carried_symbols = frozenset(symbol for symbol, _product in declared or {})
+        with store.declared_symbols_lock:
+            symbols = {symbol for symbol, _product in declared or {}}
+            if declared and not note:
+                # BTST may have refreshed its legs since `declared` was read
+                # above; include its CURRENT ones so this write cannot drop
+                # a symbol the BTST worker just added to the collision guard.
+                symbols.update(symbol for symbol, _product in store.overnight_declared_legs)
+            store.declared_carried_symbols = frozenset(symbols)
     return audit
 
 

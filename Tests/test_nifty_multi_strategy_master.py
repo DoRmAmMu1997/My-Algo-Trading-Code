@@ -15513,6 +15513,27 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertTrue(audit.safe_to_enable_live)
         self.assertIn("declared_carried_positions=1", audit.evidence)
 
+    def test_audit_symbol_write_keeps_btst_legs_added_after_its_read(self):
+        # The audit reads the excusal, then (on another thread) BTST adds a
+        # leg before the audit writes the collision-guard symbols. The write
+        # happens under the store's lock and folds in BTST's CURRENT legs, so
+        # neither the groups-file symbol nor BTST's new one is lost.
+        store = self._store({(self.SYMBOL, "NRML"): 75})
+        client = TestDeclaredCarriedLegs._Books([self._position()])
+        real = master_file._declared_carried_legs
+
+        def read_then_btst_adds(passed_store):
+            result = real(passed_store)
+            passed_store.overnight_declared_legs = {
+                **passed_store.overnight_declared_legs, ("NEWBTSTLEG", "NRML"): 65,
+            }
+            return result
+
+        with self._live(), patch.object(master_file, "_declared_carried_legs", read_then_btst_adds):
+            master_file._audit_live_account(client, store)
+        self.assertEqual(store.declared_carried_symbols, frozenset({self.SYMBOL, "NEWBTSTLEG"}))
+        self.assertIsInstance(store.declared_symbols_lock, type(threading.Lock()))
+
     def test_book_leg_quantity_mismatch_is_not_excused(self):
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position(quantity=150)])
@@ -16710,13 +16731,24 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._restore(), 2)
         self._carried_ltp(80.0)  # the expiring CE has a price; the expired PE has none
         self._poll("09:15")
+        # Only the already-EXPIRED PE leaves at the open; the CE expiring today
+        # still trades until 15:30, so it waits for the rule's 09:25 exit.
+        self.assertEqual(
+            [side.state for side in self.worker._carried_sides],
+            [master_file.BTST_OPEN, master_file.BTST_DONE],
+        )
+        exits = [event for event in events if event["action"] == "EXIT"]
+        self.assertEqual([(e["direction"], e["reason"]) for e in exits], [("PE", "EXPIRY_DAY")])
+        self._poll("09:25")
         self.assertEqual(
             [side.state for side in self.worker._carried_sides],
             [master_file.BTST_DONE, master_file.BTST_DONE],
         )
         exits = [event for event in events if event["action"] == "EXIT"]
-        self.assertEqual(sorted(event["direction"] for event in exits), ["CE", "PE"])
-        self.assertEqual({event["reason"] for event in exits}, {"EXPIRY_DAY"})
+        self.assertEqual(
+            [(e["direction"], e["reason"]) for e in exits],
+            [("PE", "EXPIRY_DAY"), ("CE", str(master_file.BTST_LOGIC.EXIT_NEXT_DAY))],
+        )
         self.assertEqual(self._load_book().legs, ())
 
     def test_carried_pnl_excluded_from_todays_max_loss(self):
@@ -17453,6 +17485,20 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(len(restored), 1)
         self.assertIn("1 stale PAPER leg(s) dropped", restored[0]["direction"])
 
+    def test_startup_notice_is_sent_on_a_pre_open_poll_not_at_0915(self):
+        # A notice raised before the queue is attached (the startup restore)
+        # is buffered; the very next poll wait -- even the pre-open one at
+        # 09:00 -- must hand it over, not the first trading poll at 09:15.
+        self.worker.trade_event_queue = None
+        self.worker._publish_btst_notice({"action": "BTST_RESTORED", "leg_count": 0})
+        self.assertEqual(len(self.worker._pending_notices), 1)
+        drain = self._notices()
+        self.worker.stop_event.set()  # so the wait returns at once
+        with self._clock("09:00"):
+            self.worker.wait_for_next_poll()
+        self.assertEqual([n["action"] for n in drain()], ["BTST_RESTORED"])
+        self.assertEqual(self.worker._pending_notices, [])
+
     def test_btst_candidate_left_unarmed_by_an_early_return_names_its_legs(self):
         class LoginFails(self._StartupBroker):
             def ensure_logged_in(self):
@@ -17683,7 +17729,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([call[1] for call in client.calls], ["SELL"])
         self.assertEqual(self._load_book().legs, ())
 
-    def test_feed_hold_still_runs_the_carried_expiry_exit(self):
+    def test_feed_hold_keeps_a_leg_expiring_today_until_0925(self):
         self._write_book([self._live_leg(expiry=self.TODAY)])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[3.0])
@@ -17693,6 +17739,15 @@ class BTSTWorkerTests(unittest.TestCase):
         with (
             b, p, t, patch.object(master_file, "execution_client", client),
             self._unhealthy(), self._clock("09:15"),
+        ):
+            # Expiring today is NOT a reason to sell at the open, hold or not.
+            self.assertTrue(self.worker._handle_market_data_health())
+        self.assertEqual(carried.state, master_file.BTST_OPEN)
+        self.assertEqual(client.calls, [])
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", client),
+            self._unhealthy(), self._clock("09:25"),
         ):
             self.assertTrue(self.worker._handle_market_data_health())
         self.assertEqual(carried.state, master_file.BTST_DONE)
