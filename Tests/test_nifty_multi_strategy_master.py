@@ -17213,7 +17213,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(
             {leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "L-Z", "P-1"}
         )
-        self.assertIn("BTST_RESTORED", [n["action"] for n in drain()])
+        notices = drain()
+        self.assertIn("BTST_RESTORED", [n["action"] for n in notices])
+        # The clean path freezes nothing (the ZERODHA leg is another broker's).
+        self.assertFalse(self.store.execution_safety.entry_freeze_snapshot()[0])
+        self.assertNotIn("BTST_LEGS_UNMANAGED", [n["action"] for n in notices])
 
     def test_book_live_legs_without_btst_live_disarm_everyone_and_alert(self):
         live = self._live_leg()
@@ -17356,9 +17360,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self._write_book([self._paper_pe_leg()])
         self._restart()
         self.assertEqual(self._restore(), 1)
+        drain = self._notices()
         with self.assertLogs(self.worker.log, level="ERROR"):
             self.assertEqual(self._restore(), 0)
         self.assertEqual([s.leg_id for s in self.worker._carried_sides], ["P-1"])
+        self.assertTrue(any("second time" in str(n) for n in drain()), "never silent")
 
     def test_btst_restore_preserves_a_leg_whose_rebuild_or_subscription_fails(self):
         good = self._paper_pe_leg()
@@ -17396,3 +17402,85 @@ class BTSTWorkerTests(unittest.TestCase):
         text = str(drain())
         self.assertIn("B-SIDE", text)
         self.assertIn("B-SUB", text)
+
+    def test_confirmed_live_leg_whose_adoption_raises_freezes_entries_and_alerts(self):
+        live = self._live_leg()
+        self._write_book([live])
+        self._restart()
+        drain = self._notices()
+        renko = TestStartupLiveExposureWiring._Worker("Renko")
+        client = self._StartupBroker([self._broker_row()])
+        with patch.object(
+            self.store.execution_ledger, "adopt_carried", side_effect=RuntimeError("boom")
+        ):
+            count, audit, restored = self._start(
+                client, live=("BTST", "RENKO"), others=(renko,)
+            )
+        self.assertEqual((count, restored), (2, 0))
+        self.assertTrue(audit.safe_to_enable_live)
+        frozen, reason = self.store.execution_safety.entry_freeze_snapshot()
+        self.assertTrue(frozen)
+        self.assertIn(self.LIVE_SYMBOL, reason)
+        unmanaged = [n for n in drain() if n["action"] == "BTST_LEGS_UNMANAGED"]
+        self.assertEqual(len(unmanaged), 1)
+        self.assertIn(live.leg_id, unmanaged[0]["direction"])
+        self.assertIn("FROZEN", unmanaged[0]["direction"])
+
+    def test_confirmed_live_todays_leg_on_a_taken_slot_freezes_entries(self):
+        first = self._live_leg(leg_id="T-1", entry_session=self.TODAY)
+        second = self._live_leg(
+            leg_id="T-2", entry_session=self.TODAY, broker_symbol="NIFTY26D1022700CE",
+            security_id=122700, strike=22700, correlation_id="TTTT2222",
+        )
+        self._write_book([first, second])
+        self._restart()
+        client = self._StartupBroker(
+            [self._broker_row(), self._broker_row("NIFTY26D1022700CE")]
+        )
+        count, _audit, restored = self._start(client, at="10:00")
+        self.assertEqual((count, restored), (1, 1))
+        frozen, reason = self.store.execution_safety.entry_freeze_snapshot()
+        self.assertTrue(frozen)
+        self.assertIn("T-2", reason)
+
+    def test_stale_paper_legs_dropped_are_counted_in_the_restore_notice(self):
+        stale = self._book_leg(entry_session=date(2026, 12, 1))
+        self._write_book([stale])
+        self._restart()
+        drain = self._notices()
+        self._start(None, live=(), master_live=False)
+        restored = [n for n in drain() if n["action"] == "BTST_RESTORED"]
+        self.assertEqual(len(restored), 1)
+        self.assertIn("1 stale PAPER leg(s) dropped", restored[0]["direction"])
+
+    def test_btst_candidate_left_unarmed_by_an_early_return_names_its_legs(self):
+        class LoginFails(self._StartupBroker):
+            def ensure_logged_in(self):
+                return False
+
+        self._write_book([self._live_leg()])
+        self._restart()
+        drain = self._notices()
+        count, audit, _restored = self._start(LoginFails([self._broker_row()]))
+        self.assertEqual(count, 0)
+        self.assertFalse(audit.safe_to_enable_live)
+        unmanaged = [n for n in drain() if n["action"] == "BTST_LEGS_UNMANAGED"]
+        self.assertEqual(len(unmanaged), 1)
+        self.assertIn("broker login failed", unmanaged[0]["direction"])
+        self.assertIn(self.LIVE_SYMBOL, unmanaged[0]["direction"])
+
+    def test_btst_promotion_refusal_names_its_unmanaged_live_legs(self):
+        live = self._live_leg()
+        self._write_book([live])
+        self._restart()
+        self._start(None, live=(), master_live=False)
+        with (
+            patch.object(master_file, "LIVE_BROKER", "KOTAK"),
+            patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"),
+        ):
+            reason = master_file._live_promotion_refusal(
+                self.worker, self.store, self._StartupBroker([]),
+                master_live=True, stop_event=threading.Event(), any_worker_live=True,
+            )
+        self.assertIn("BTST overnight book holds LIVE legs", reason)
+        self.assertIn(live.leg_id, reason)

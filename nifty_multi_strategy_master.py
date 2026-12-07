@@ -324,6 +324,7 @@ from Dependencies.market_data_health import (
 )
 from Dependencies.next_open_entry import PendingNextOpenEntry
 from Dependencies.overnight_book import (
+    NOTE_STALE_PAPER_PREFIX,
     BookLoad,
     CarriedLeg,
     DayRecord,
@@ -13321,6 +13322,15 @@ class BTSTWorker(BasePaperStrategyWorker):
                 "BTST restore_carried_legs called again; ignored. The overnight book "
                 "is restored once per process."
             )
+            # Never silent: a premature first call (or the save safety net)
+            # may have left book legs unmanaged, and this call changes nothing.
+            self._publish_btst_notice({
+                "action": "BTST_RESTORED", "leg_count": 0,
+                "direction": (
+                    "Overnight book restore requested a second time and ignored; "
+                    "check the carried legs by hand."
+                ),
+            })
             return 0
         today = self._session_date()
         self._book_restore_ran = True
@@ -13412,9 +13422,19 @@ class BTSTWorker(BasePaperStrategyWorker):
         self._preserved_legs = tuple(preserved)
         self._save_book("RESTORE")
 
-        if not (restored or closed_outside or preserved):
+        # PAPER legs the loader dropped as stale (older than the previous
+        # weekday -- there is no holiday calendar, so this can be one day early).
+        stale_dropped = sum(
+            int(note[len(NOTE_STALE_PAPER_PREFIX):])
+            for note in load.notes
+            if note.startswith(NOTE_STALE_PAPER_PREFIX)
+            and note[len(NOTE_STALE_PAPER_PREFIX):].isdigit()
+        )
+        if not (restored or closed_outside or preserved or stale_dropped):
             return 0  # an empty book: nothing to tell the operator
         detail = f"Restored {len(restored)} carried leg(s)"
+        if stale_dropped:
+            detail += f"; {stale_dropped} stale PAPER leg(s) dropped"
         if closed_outside:
             detail += "; closed outside the runner (removed): " + ", ".join(
                 f"{leg.leg_id} {leg.broker_symbol}" for leg in closed_outside
@@ -13435,6 +13455,17 @@ class BTSTWorker(BasePaperStrategyWorker):
             ],
         })
         return len(restored)
+
+    def unmanaged_live_legs(self) -> tuple[CarriedLeg, ...]:
+        """Book LIVE legs for this `LIVE_BROKER` that this session does NOT manage.
+
+        They are real broker positions with no stop and no 09:25 exit here.
+        """
+
+        return tuple(
+            leg for leg in self._preserved_legs
+            if leg.mode == "LIVE" and leg.broker == str(LIVE_BROKER)
+        )
 
     def load_startup_book(self) -> BookLoad:
         """Read this worker's overnight book for today's startup.
@@ -20643,6 +20674,8 @@ def _btst_broker_confirmed_legs(
         for row in result.items:
             symbol = str(row.symbol).strip()
             quantity = row.quantity
+            # A malformed quantity on ANY row (even another contract) makes the
+            # whole answer indeterminate on purpose: fail closed.
             if isinstance(quantity, bool) or not isinstance(quantity, int):
                 return None
             if symbol in symbols and str(row.product_type).strip().upper() == "NRML":
@@ -20652,12 +20685,15 @@ def _btst_broker_confirmed_legs(
     return {symbol: quantity for symbol, quantity in confirmed.items() if quantity}
 
 
-def _alert_btst_live_legs_not_excused(worker: BTSTWorker, load: BookLoad | None) -> None:
+def _alert_btst_live_legs_not_excused(
+    worker: BTSTWorker, load: BookLoad | None, why: str = "not a live candidate"
+) -> None:
     """ERROR + alert: BTST is not armed live, yet its book holds real legs.
 
     Those legs are NOT excused, so the account audit (if any strategy asked
     for live) fails on them and keeps everyone on paper. Nobody manages them
-    this session either, so the operator must exit them by hand.
+    this session either, so the operator must exit them by hand. ``why`` is a
+    fixed-vocabulary reason BTST is not armed (safe for logs and Telegram).
     """
 
     legs = _btst_live_book_legs(load)
@@ -20665,17 +20701,17 @@ def _alert_btst_live_legs_not_excused(worker: BTSTWorker, load: BookLoad | None)
         return
     names = ", ".join(f"{leg.leg_id} {leg.broker_symbol} x{leg.quantity}" for leg in legs)
     logger.error(
-        "BTST is NOT armed live this session but its overnight book holds %d LIVE leg(s) "
-        "at %s: %s. They are not excused, so live trading stays off while they are open "
-        "and nobody manages them. Exit them by hand.",
-        len(legs), LIVE_BROKER, names,
+        "BTST is NOT armed live this session (%s) but its overnight book holds %d LIVE "
+        "leg(s) at %s: %s. They are not excused, so live trading stays off while they "
+        "are open and nobody manages them. Exit them by hand.",
+        why, len(legs), LIVE_BROKER, names,
     )
     worker._publish_btst_notice({
         "action": "BTST_LEGS_UNMANAGED",
         "leg_count": len(legs),
         "direction": (
-            "BTST is not live this session; exit these carried LIVE legs by hand "
-            "(live stays off while they are open): " + names
+            f"BTST is not live this session ({why}); exit these carried LIVE legs by "
+            "hand (live stays off while they are open): " + names
         ),
         "legs": [
             {"symbol": leg.broker_symbol, "side": "BUY", "right": leg.side,
@@ -20706,6 +20742,33 @@ def _restore_btst_carried_legs_at_startup(
             load = worker.load_startup_book()
         live_confirmed = worker._startup_live_confirmed if worker.live_trading else None
         restored += worker.restore_carried_legs(load, live_confirmed=live_confirmed)
+        if live_confirmed is None:
+            continue
+        # The audit EXCUSED these legs (the broker confirmed them), yet the
+        # restore could not manage them: a real position with no stop and no
+        # 09:25 exit, and the excusal removed the audit's backstop. Freeze new
+        # live entries for every strategy (exits stay open) and say so.
+        stranded = [
+            leg for leg in worker.unmanaged_live_legs() if leg.broker_symbol in live_confirmed
+        ]
+        if stranded:
+            names = ", ".join(f"{leg.leg_id} {leg.broker_symbol} x{leg.quantity}" for leg in stranded)
+            reason = "BTST carried LIVE legs confirmed at the broker are unmanaged: " + names
+            worker.store.execution_safety.freeze_entries(reason)
+            logger.error(
+                "LIVE ENTRIES FROZEN: %s. Exit them by hand; new live entries stay frozen.",
+                reason,
+            )
+            worker._publish_btst_notice({
+                "action": "BTST_LEGS_UNMANAGED",
+                "leg_count": len(stranded),
+                "direction": reason + ". New live entries are FROZEN; exit them by hand.",
+                "legs": [
+                    {"symbol": leg.broker_symbol, "side": "BUY", "right": leg.side,
+                     "quantity": leg.quantity, "leg_id": leg.leg_id, "mode": leg.mode}
+                    for leg in stranded
+                ],
+            })
     return restored
 
 
@@ -20771,6 +20834,12 @@ def _configure_startup_live_trading(
         else:
             _alert_btst_live_legs_not_excused(worker, worker._startup_book_load)
 
+    def _btst_candidates_not_armed(why: str) -> None:
+        # Startup is about to leave every strategy on paper: a BTST candidate's
+        # LIVE book legs are then neither excused nor managed.
+        for btst in btst_candidates:
+            _alert_btst_live_legs_not_excused(btst, btst._startup_book_load, why)
+
     if invalid_live_evidence:
         # One malformed live-money limit invalidates the process-wide live
         # configuration.  Enabling the remaining candidates would make an
@@ -20784,6 +20853,7 @@ def _configure_startup_live_trading(
         store.execution_safety.freeze_entries(
             "Requested live strategy configuration was invalid."
         )
+        _btst_candidates_not_armed("live configuration invalid")
         return 0, audit
 
     if not candidate_live_workers:
@@ -20805,6 +20875,7 @@ def _configure_startup_live_trading(
         store.execution_safety.freeze_entries(
             "Startup exposure audit could not query the broker account."
         )
+        _btst_candidates_not_armed("execution client unavailable")
         return 0, audit
 
     if not _live_broker_login_ok(client, purpose="startup"):
@@ -20817,6 +20888,7 @@ def _configure_startup_live_trading(
         store.execution_safety.freeze_entries(
             "Startup exposure audit could not query the broker account."
         )
+        _btst_candidates_not_armed("broker login failed")
         return 0, audit
 
     # BTST is a clean live candidate: its own LIVE legs for this LIVE_BROKER
@@ -20834,6 +20906,7 @@ def _configure_startup_live_trading(
         store.execution_safety.freeze_entries(
             "Startup exposure audit did not prove the broker account flat."
         )
+        _btst_candidates_not_armed("account audit failed")
         safe_reasons = " ".join(audit.reasons) or "Account state was not proven flat."
         safe_evidence = " ".join(audit.evidence) or "startup_audit=indeterminate"
         logger.error(
@@ -20866,6 +20939,7 @@ def _configure_startup_live_trading(
                 "%s positions; every strategy stays PAPER.",
                 LIVE_BROKER,
             )
+            _btst_candidates_not_armed("broker positions unreadable")
             return 0, audit
         btst._startup_live_confirmed = confirmed
         confirmed_symbols.update(confirmed)
@@ -20876,6 +20950,8 @@ def _configure_startup_live_trading(
             for key, quantity in store.overnight_declared_legs.items()
             if confirmed_symbols.get(key[0]) == quantity
         }
+        # store.declared_carried_symbols (set by the audit) deliberately still
+        # holds the dropped contracts: the collision guard stays conservative.
 
     for worker in candidate_live_workers:
         worker.live_trading = True
@@ -20992,6 +21068,14 @@ def _live_promotion_refusal(
     config_errors = _live_config_errors(worker, prefix)
     if config_errors:
         return "Live config invalid: " + "; ".join(config_errors)
+    if isinstance(worker, BTSTWorker) and worker.unmanaged_live_legs():
+        # Its own carried LIVE legs were never excused or managed this session
+        # (BTST was not live at startup), so they would block the audit anyway.
+        return (
+            "BTST overnight book holds LIVE legs this session does not manage: "
+            + ", ".join(f"{leg.leg_id} {leg.broker_symbol}" for leg in worker.unmanaged_live_legs())
+            + ". Exit them by hand, then restart to trade BTST live."
+        )
     store_frozen, _ = store.execution_safety.entry_freeze_snapshot()
     if store_frozen or worker._live_execution_frozen:
         return "Live entries are frozen pending reconciliation."
