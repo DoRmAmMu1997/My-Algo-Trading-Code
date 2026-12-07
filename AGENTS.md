@@ -89,6 +89,17 @@ One process, cooperating threads:
   the existing sections (distilled from Intraday Hunter videos; provenance in `sl_hunting_doc.md`).
   With both optional agents enabled, the configured roster can reach approximately 30 workers, but
   enable and virtual-trading gates keep the running roster configuration-dependent.
+  A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
+  in `Signal Generators/BTST Option Buying/`): it buys the weekly option nearest Rs 62.5 per side
+  after a 1.5x buy-stop at 09:20, stops at 50% of the fill and sells at 09:25 the next trading day,
+  so it is the **only worker that holds positions overnight**. It carries instead of flattening
+  (15:15 square-off, Ctrl+C, supervisor crash; a feed loss blocks entries and holds legs with a
+  `MARKET_DATA_HOLD_CARRIED` alert) and sends live orders with the carry product (`NRML`). Its open
+  legs live in the crash-durable **overnight book** (`Dependencies/overnight_book.py`, file
+  `BTST_BOOK_FILE`, never deleted by the end-of-day cleanup). Stops are emulated by LTP polling plus
+  market orders, so a spike fills past the trigger. Live is limited to KOTAK / ZERODHA / MSTOCK; a
+  failed restore of a confirmed live leg freezes new entries (`BTST_LEGS_UNMANAGED`, close it by
+  hand). Its Sheet row is `BTST`. See `docs/adr/0024`.
 - An **optional, opt-in read-only monitoring dashboard** (`DASHBOARD_ENABLED`, default
   false) serves a browser page on `127.0.0.1` answering "where do I stand right now":
   open trades with live marks and running P&L, today's closed trades grouped by strategy,
@@ -244,6 +255,8 @@ Dependencies/
                                                    #   vendored Apache-2.0 lightweight-charts)
   dhan_token_setup.py                              # one-time DhanHQ OAuth token setup
   check_env_config.py                              # `algo.py check-env` config-drift audit (read-only)
+  overnight_book.py / atomic_json.py               # BTST's crash-durable overnight book (pure, no broker) and
+                                                   #   the atomic temp+fsync+rename writer it shares with session_state
   Kotak API/     -> kotak_execution.py, diagnose_kotak_symbol.py
   Shoonya API/   -> NorenApi.py (vendored client), shoonya_execution.py, diagnose_shoonya_symbol.py
   Flattrade API/ -> flattrade_execution.py, diagnose_flattrade_symbol.py
@@ -327,7 +340,13 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   Then a broker row is excused ONLY when it exactly matches (symbol, `NRML`, signed quantity) a
   leg INSIDE A GROUP of the groups file for `LIVE_BROKER` (`unassigned` legs never count), and
   only while the strategies trade INTRADAY; an unreadable file tolerates nothing and any open
-  order still blocks. `_audit_live_account` is the ONLY caller of `audit_startup_exposure`
+  order still blocks.
+  The overnight book is a SECOND excusal source (`docs/adr/0024`): when BTST is armed live, its LIVE
+  book legs for `LIVE_BROKER` are excused on the same exact (symbol, `NRML`, signed quantity) match,
+  then narrowed to what the broker still holds. When BTST is not armed live nothing in the book is
+  excused and live stays disarmed with a `BTST_LEGS_UNMANAGED` alert. After every book save the
+  excusal is replaced with exactly the LIVE legs BTST manages (today's included).
+  `_audit_live_account` is the ONLY caller of `audit_startup_exposure`
   (startup, dashboard promotion, resume after a freeze, shutdown warning -- a test enforces it),
   and a live entry on a declared contract is refused and falls back to paper.
 - **Credential-safe logging:** `setup_logging()` installs `install_redaction_filter` on the root
@@ -373,11 +392,11 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment,
   Ruff, mypy, compileall,
-  Bandit, and pre-commit. Coverage floors are 76% overall, 90% for new
+  Bandit, and pre-commit. Coverage floors are 77% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the
   optional extras CI does not install (the broker SDKs, scikit-learn) runs 9
-  tests CI's verify job skips and reads ~0.5 points high (CI measures 76.5%).
+  tests CI's verify job skips and reads ~0.5 points high (CI measures 77.4%).
   The floor only ever moves UP, and only after a CI run shows headroom -- never
   lower it to make a red build pass.
 - **Dependencies:** `pip install -r requirements.txt` installs the runtime AND

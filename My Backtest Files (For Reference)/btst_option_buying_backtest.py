@@ -60,12 +60,14 @@ from btst_option_buying_signal_generator import (
     BTSTEngine,
     BTSTLeg,
     OptionBar,
+    minute_of_day,
 )
 
 OUTPUT_DIR = ROOT_DIR / "Backtest Outputs"
 DEFAULT_OPTIONS_DIR = OUTPUT_DIR / "expired_options" / "nifty"
 DEFAULT_NEXT_WEEK_DIR = OUTPUT_DIR / "expired_options" / "nifty_next"
 STRIKE_STEP = 50
+DEFAULT_LAST_ENTRY = "15:29"  # the engine's own default; the published numbers use it
 EXIT_DATA_GAP = "DATA_GAP"
 
 # Statutory charges as fractions of premium turnover.
@@ -378,8 +380,8 @@ def summarize(table: pd.DataFrame, notes: dict, *, lot_size: int, mc_runs: int, 
     return "\n".join(lines)
 
 
-def main(argv: list[str] | None = None) -> int:
-    """CLI entrypoint (also reachable as `python algo.py backtest --strategy btst-option-buying`)."""
+def build_parser() -> argparse.ArgumentParser:
+    """Build the command-line parser (kept separate from main() so tests can use it)."""
 
     parser = argparse.ArgumentParser(description="BTST momentum option-buying backtest (NIFTY weekly)")
     parser.add_argument("--options-dir", default=str(DEFAULT_OPTIONS_DIR), help="Near-week expired options folder")
@@ -392,18 +394,46 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--monte-carlo", type=int, default=10_000, help="Shuffle runs; 0 = off")
     parser.add_argument("--start", default="", help="First session to trade, YYYY-MM-DD")
     parser.add_argument("--end", default="", help="Last session to trade, YYYY-MM-DD")
+    parser.add_argument("--last-entry", default=DEFAULT_LAST_ENTRY, metavar="HH:MM",
+                        help="Last minute a buy-stop may fill (default 15:29; the live worker uses 15:15)")
+    return parser
+
+
+def build_config(args: argparse.Namespace) -> BTSTConfig:
+    """Turn the parsed arguments into the engine config (only the entry cutoff is tunable here)."""
+
+    return BTSTConfig(last_entry_minute=minute_of_day(args.last_entry))
+
+
+def output_prefix(last_entry: str) -> Path:
+    """Output file prefix; a non-default cutoff gets its own name so the default files survive."""
+
+    name = "nifty_btst_option_buying"
+    if last_entry != DEFAULT_LAST_ENTRY:
+        name += f"_last{last_entry.replace(':', '')}"
+    return OUTPUT_DIR / name
+
+
+def main(argv: list[str] | None = None) -> int:
+    """CLI entrypoint (also reachable as `python algo.py backtest --strategy btst-option-buying`)."""
+
+    parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        minute_of_day(args.last_entry)
+    except ValueError:
+        parser.error("--last-entry must look like HH:MM")
     if args.lot_size <= 0 or args.slippage_pct < 0 or args.brokerage < 0 or args.monte_carlo < 0:
         parser.error("lot size must be positive; slippage, brokerage and runs non-negative")
 
-    prefix = OUTPUT_DIR / "nifty_btst_option_buying"
+    prefix = output_prefix(args.last_entry)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     logging.basicConfig(
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s",
         handlers=[logging.FileHandler(f"{prefix}_backtest.log"), logging.StreamHandler()],
     )
-    config = BTSTConfig()
+    config = build_config(args)
     logging.info("BTST backtest | args=%s | config=%s", vars(args), config)
 
     logging.info("Loading near-week premiums from %s (a minute or two)", args.options_dir)

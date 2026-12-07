@@ -805,7 +805,10 @@ def test_coverage_config_is_branch_enabled_and_preserves_overall_baseline():
     # 75.0 -> 76.0 (2026-11-17, PR #244), at the operator's direction. CI measured
     # 76.5% on main (5d95f1c), identically on 3.12, 3.13 and 3.14, after the
     # position-group monitor and its tests landed. Margin ~0.5pp.
-    assert config["tool"]["coverage"]["report"]["fail_under"] == 76.0
+    # 76.0 -> 77.0 (2026-12-07, PR #266), at the operator's direction. CI measured
+    # 77.4% on the BTST worker branch (30f59fb), identically on 3.12, 3.13 and 3.14.
+    # Margin ~0.4pp.
+    assert config["tool"]["coverage"]["report"]["fail_under"] == 77.0
 
 
 def test_mypy_covers_the_complete_identifier_named_cpr_ai_runtime():
