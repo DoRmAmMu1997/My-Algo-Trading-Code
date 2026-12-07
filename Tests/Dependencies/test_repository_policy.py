@@ -157,7 +157,11 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # verified before the merge like the bumps above: on a clean install of this
     # PR's pins both CI invocations pass (82 source files, then the master alone)
     # with no issues.
-    assert "pandas-stubs==3.1.0.261029" in core
+    # 3.1.0.261029 -> 3.1.2.261202 (2026-12-07, PR #265), moving with pandas
+    # 3.1.1 -> 3.1.2 in the same PR so the stubs keep typing the pandas actually
+    # pinned. Both mypy invocations (91 source files, then the master alone)
+    # pass with no issues on a clean install of this PR's pins.
+    assert "pandas-stubs==3.1.2.261202" in core
     # Same reasoning for the agent transport: SL_HUNTING_ENABLED=true, so this
     # is an active path, but paper-only until the next session confirms it.
     #
@@ -506,7 +510,14 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # switches off as 0.170.0 did. The lockstep CLI, openai-codex-cli-bin
     # 0.172.0, ships a win_amd64 wheel (installed and run here). Standing check
     # unchanged.
-    assert "openai-codex==0.172.0" in ai
+    # 0.172.0 -> 0.173.0 (2026-12-07, PR #265). Only generated/v2_all.py moved;
+    # every hand-written module is byte-identical. Same isolated introspection,
+    # all surfaces identical, the four evidence-gate item types unchanged, and
+    # `codex features list` on the 0.173.0 CLI lists the same flags
+    # build_isolated_thread_config switches off as 0.172.0 did. The lockstep
+    # CLI ships a win_amd64 wheel (installed and run here). Standing check
+    # unchanged.
+    assert "openai-codex==0.173.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
@@ -700,7 +711,15 @@ def test_core_requirements_carry_both_the_runtime_and_the_dev_toolchain():
     # PyArrow ffill/bfill copy-on-write and PyArrow regex whitespace. Nothing in
     # the indicator pipeline moves; MAT-106's snapshot passes unchanged on 3.1.1.
     # pandas-stubs stays 3.1.0.261029: same 3.1 line.
-    for runtime_pin in ("dhanhq==2.3.0", "pandas==3.1.1", "TA-Lib==0.6.8", "numpy==2.5.5"):
+    # pandas 3.1.1 -> 3.1.2 (2026-12-07, PR #265). Patch, regression fixes only.
+    # The one that changes numbers is ewm(adjust=False, ignore_na=False) with NaN
+    # at com=1; the repo never calls ewm (every EMA comes from TA-Lib). The rest
+    # are read_csv edge cases (tuple names on files over 5 MB, the pyarrow
+    # engine), sort_values keeping object dtype, CategoricalIndex membership,
+    # plotting and SparseArray -- none on a trading path. MAT-106's 8-decimal
+    # indicator snapshot passed UNCHANGED in this PR's own CI on 3.12, 3.13 and
+    # 3.14. pandas-stubs moves to 3.1.2.261202 with it (see above).
+    for runtime_pin in ("dhanhq==2.3.0", "pandas==3.1.2", "TA-Lib==0.6.8", "numpy==2.5.5"):
         assert runtime_pin in core
     # mypy 1.20.2 -> 2.3.1 (2026-09-02, PR #151): a MAJOR, and the first one
     # admitted by retiring that ignore. It is exactly the case the retirement

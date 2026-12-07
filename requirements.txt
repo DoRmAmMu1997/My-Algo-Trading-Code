@@ -24,7 +24,7 @@
 
 # ---- LIVE RUNTIME (DEPS-001: the verified live-runner set) -------------------
 dhanhq==2.3.0
-pandas==3.1.1
+pandas==3.1.2
 numpy==2.5.5
 backtesting==0.6.6
 python-dotenv==1.2.4
@@ -60,7 +60,7 @@ ruff==0.17.6
 mypy==2.4.1
 bandit==1.9.4
 pre-commit==4.7.0
-coverage==7.17.5
+coverage==7.18.0
 pytest-cov==7.1.0
 pip-audit==2.10.1
 # Type stubs for typed third-party usage in the mypy scope. pandas-stubs is
@@ -73,7 +73,7 @@ pip-audit==2.10.1
 # they describe. pandas-stubs tracks the pandas release it types, so keep this
 # on the same major as the pandas pin above.
 types-requests==2.33.0.20261030
-pandas-stubs==3.1.0.261029
+pandas-stubs==3.1.2.261202
 
 # ---- Exact optional dependency sets -----------------------------------------
 # Live broker compatibility manifest:
