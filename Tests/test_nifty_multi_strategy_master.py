@@ -17484,3 +17484,286 @@ class BTSTWorkerTests(unittest.TestCase):
             )
         self.assertIn("BTST overnight book holds LIVE legs", reason)
         self.assertIn(live.leg_id, reason)
+
+    # ----- final-review fix wave -----------------------------------------------
+    def _kotak(self):
+        """The live-broker settings every BTST live test in this block runs under."""
+        return (
+            patch.object(master_file, "LIVE_BROKER", "KOTAK"),
+            patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"),
+            patch.object(master_file, "LIVE_TOLERATE_DECLARED_CARRIED_LEGS", False),
+        )
+
+    def test_btst_todays_carried_live_leg_raises_no_shutdown_warning(self):
+        # F1: a leg BTST opened TODAY and carries is BTST's own, not "unknown
+        # exposure" -- the nightly advisory must stay quiet about it.
+        self._scan()
+        self.worker.live_trading = True
+        client = self._StartupBroker(fill_prices=[98.0])
+        client.is_logged_in = True
+        before = self.store.overnight_declared_legs
+        b, p, t = self._kotak()
+        with b, p, t, patch.object(master_file, "execution_client", client):
+            self._set_ltp("CE", 97.0)
+            with self._clock("10:00"):
+                self.worker.poll_safety_checks()
+            ce = self.worker._sides["CE"]
+            symbol = ce.position.live_leg.spec.symbol
+            self.assertEqual(self.store.overnight_declared_legs, {(symbol, "NRML"): 75})
+            self.assertIsNot(self.store.overnight_declared_legs, before, "a NEW dict")
+            self.assertIn(symbol, self.store.declared_carried_symbols)
+            with self._clock("15:15"):
+                self.assertTrue(self.worker._prepare_carry("TIME_CUTOFF"))
+            client.positions = (self._broker_row(symbol),)
+            self.assertFalse(master_file._warn_if_account_not_flat(self.store, client, None))
+            # Any OTHER broker row is still unknown exposure.
+            client.positions = (self._broker_row(symbol), self._broker_row("NIFTY26D1022700CE"))
+            self.assertTrue(master_file._warn_if_account_not_flat(self.store, client, None))
+
+    def test_btst_paper_worker_never_writes_the_excusal(self):
+        self._open_ce()
+        self.assertEqual(self.store.overnight_declared_legs, {})
+
+    def test_btst_sold_carried_leg_stops_being_excused(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[120.0])
+        client.is_logged_in = True
+        self._start(client)
+        self.assertEqual(self.store.overnight_declared_legs, {(self.LIVE_SYMBOL, "NRML"): 75})
+        b, p, t = self._kotak()
+        with b, p, t, patch.object(master_file, "execution_client", client):
+            self._carried_ltp(120.0)
+            self._poll("09:25")
+            self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
+            self.assertEqual(self.store.overnight_declared_legs, {})
+            # Were the broker still to list it, it is no longer excused.
+            self.assertTrue(master_file._warn_if_account_not_flat(self.store, client, None))
+
+    def test_btst_failed_save_keeps_only_still_open_excused_legs(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[120.0])
+        self._start(client)
+        with patch.object(self.worker._book, "save", side_effect=OSError("disk full")):
+            self.assertFalse(self.worker._save_book("TEST"))
+        self.assertEqual(self.store.overnight_declared_legs, {(self.LIVE_SYMBOL, "NRML"): 75})
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", client),
+            patch.object(self.worker._book, "save", side_effect=OSError("disk full")),
+        ):
+            self._carried_ltp(120.0)
+            self._poll("09:25")
+        self.assertEqual(self.store.overnight_declared_legs, {}, "a sold leg always leaves")
+
+    def test_freeze_lifts_while_btst_holds_a_carried_live_leg(self):
+        # F2: another strategy's ambiguous order froze entries and then
+        # resolved flat; BTST's cleanly open carried leg must not pin the
+        # freeze for the rest of the session.
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()])
+        client.is_logged_in = True
+        count, _audit, restored = self._start(client)
+        self.assertEqual((count, restored), (1, 1))
+        self.store.execution_safety.freeze_entries("another strategy's order was UNKNOWN")
+        b, p, t = self._kotak()
+        with b, p, t, patch.object(master_file, "execution_client", client):
+            self.assertTrue(self.worker._try_unfreeze_after_flat_reconciliation())
+        self.assertFalse(self.store.execution_safety.entry_freeze_snapshot()[0])
+
+    def test_freeze_stays_when_the_active_leg_is_not_carried(self):
+        # Unchanged behaviour: an active leg that is NOT a carried id blocks.
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()])
+        client.is_logged_in = True
+        self._start(client)
+        self.store.carried_exposure_ids = set()
+        self.store.execution_safety.freeze_entries("another strategy's order was UNKNOWN")
+        b, p, t = self._kotak()
+        with b, p, t, patch.object(master_file, "execution_client", client):
+            self.assertFalse(self.worker._try_unfreeze_after_flat_reconciliation())
+        self.assertTrue(self.store.execution_safety.entry_freeze_snapshot()[0])
+
+    def test_freeze_stays_while_a_carried_leg_is_not_cleanly_open(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()])
+        client.is_logged_in = True
+        self._start(client)
+        [state] = self.store.execution_ledger.active_states()
+        not_clean = master_file.replace(state, closing_started=True)
+        self.store.execution_safety.freeze_entries("another strategy's order was UNKNOWN")
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", client),
+            patch.object(
+                self.store.execution_ledger, "active_states", return_value=(not_clean,)
+            ),
+        ):
+            self.assertFalse(self.worker._try_unfreeze_after_flat_reconciliation())
+
+    # ----- F3: BTST not built, its book still holds live legs ------------------
+    def _no_btst_alert(self, workers=()):
+        event_queue = master_file.queue.Queue()
+        with (
+            self._clock("09:12"),
+            patch.object(master_file, "LIVE_BROKER", "KOTAK"),
+        ):
+            raised = master_file._alert_btst_book_without_worker(list(workers), event_queue)
+        events = []
+        while not event_queue.empty():
+            events.append(event_queue.get_nowait())
+        return raised, events
+
+    def _book_files(self):
+        return sorted(path.name for path in self.book_path.parent.iterdir())
+
+    def test_btst_off_with_live_book_legs_alerts_without_touching_the_book(self):
+        self._write_book([self._live_leg(), self._paper_pe_leg()])
+        before = self.book_path.read_bytes()
+        files = self._book_files()
+        with self.assertLogs(master_file.logger, level="ERROR") as logs:
+            raised, events = self._no_btst_alert([TestStartupLiveExposureWiring._Worker("Renko")])
+        self.assertTrue(raised)
+        [event] = events
+        self.assertEqual(event["action"], "BTST_LEGS_UNMANAGED")
+        self.assertIn(self.LIVE_SYMBOL, event["direction"])
+        self.assertNotIn("NIFTY-22300-PE", event["direction"], "paper legs are not real money")
+        self.assertTrue(any(self.LIVE_SYMBOL in line for line in logs.output))
+        self.assertEqual(self.book_path.read_bytes(), before, "never written")
+        self.assertEqual(self._book_files(), files, "never archived")
+
+    def test_btst_off_with_unreadable_book_alerts(self):
+        self.book_path.write_text("{not json", encoding="utf-8")
+        raised, events = self._no_btst_alert()
+        self.assertTrue(raised)
+        self.assertEqual([event["action"] for event in events], ["BTST_LEGS_UNMANAGED"])
+        self.assertIn("unreadable", events[0]["direction"])
+        self.assertEqual(self.book_path.read_text(encoding="utf-8"), "{not json")
+
+    def test_btst_off_quiet_without_live_legs_or_when_btst_runs(self):
+        self.assertEqual(self._no_btst_alert(), (False, []), "no book at all")
+        self._write_book([self._paper_pe_leg()])
+        self.assertEqual(self._no_btst_alert(), (False, []), "paper legs only")
+        self._write_book([self._live_leg(broker="ZERODHA")])
+        self.assertEqual(self._no_btst_alert(), (False, []), "another broker's leg")
+        self._write_book([self._live_leg()])
+        self.assertEqual(self._no_btst_alert([self.worker]), (False, []), "BTST manages it")
+
+    def test_main_checks_the_book_when_btst_is_not_built(self):
+        calls = TestDeclaredCarriedLegs._calls_by_function("_alert_btst_book_without_worker")
+        self.assertEqual(list(calls), ["main"])
+
+    # ----- F4 / R7: feed outage never strands a carried leg -------------------
+    def _unhealthy(self):
+        health = SimpleNamespace(
+            monitoring=True, entry_allowed=False, liquidation_required=True,
+            reasons=("feed stale",), unhealthy_seconds=31.0, healthy_streak=0,
+        )
+        return patch.object(self.store.market_data_health, "snapshot", return_value=health)
+
+    def test_feed_hold_still_runs_the_carried_0925_exit(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[110.0])
+        self._start(client)
+        [carried] = self.worker._carried_sides
+        b, p, t = self._kotak()
+        with b, p, t, patch.object(master_file, "execution_client", client), self._unhealthy():
+            with self._clock("09:20"):
+                self.assertTrue(self.worker._handle_market_data_health())
+            self.assertEqual(carried.state, master_file.BTST_OPEN, "held before 09:25")
+            self.assertEqual(client.calls, [])
+            with self._clock("09:25"):
+                self.assertTrue(self.worker._handle_market_data_health())
+        self.assertEqual(carried.state, master_file.BTST_DONE)
+        self.assertEqual([call[1] for call in client.calls], ["SELL"])
+        self.assertEqual(self._load_book().legs, ())
+
+    def test_feed_hold_still_runs_the_carried_expiry_exit(self):
+        self._write_book([self._live_leg(expiry=self.TODAY)])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[3.0])
+        self._start(client)
+        [carried] = self.worker._carried_sides
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", client),
+            self._unhealthy(), self._clock("09:15"),
+        ):
+            self.assertTrue(self.worker._handle_market_data_health())
+        self.assertEqual(carried.state, master_file.BTST_DONE)
+        self.assertEqual([call[1] for call in client.calls], ["SELL"])
+
+    def test_feed_hold_never_fires_the_price_stop(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[40.0])
+        self._start(client)
+        [carried] = self.worker._carried_sides
+        self._carried_ltp(40.0)  # under the 48 stop, but the feed is on hold
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", client),
+            self._unhealthy(), self._clock("09:16"),
+        ):
+            self.assertTrue(self.worker._handle_market_data_health())
+        self.assertEqual(carried.state, master_file.BTST_OPEN)
+        self.assertEqual(client.calls, [])
+
+    def test_prepare_carry_sells_a_leg_opened_before_today(self):
+        self._write_book([self._book_leg()])  # a PAPER leg from yesterday
+        self._restart()
+        events = self._events()
+        self._restore()
+        [carried] = self.worker._carried_sides
+        with self._clock("15:15"):
+            self.assertTrue(self.worker._prepare_carry("MARKET_DATA_UNHEALTHY"))
+        self.assertEqual(carried.state, master_file.BTST_DONE)
+        self.assertEqual([e["action"] for e in events if e["action"] == "EXIT"], ["EXIT"])
+        self.assertEqual(self._load_book().legs, (), "never carried a second night")
+
+    def test_prepare_carry_refuses_when_an_old_leg_sale_is_not_confirmed(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        self._start(self._StartupBroker([self._broker_row()]))
+        [carried] = self.worker._carried_sides
+
+        def outcome(side, quantity):
+            return 0, OrderStatus.REJECTED, "REJECTED"
+
+        b, p, t = self._kotak()
+        with (
+            b, p, t, patch.object(master_file, "execution_client", self._ScriptedBroker(outcome)),
+            self._clock("15:15"),
+        ):
+            self.assertFalse(self.worker._prepare_carry("TIME_CUTOFF"))
+        self.assertEqual(carried.state, master_file.BTST_OPEN)
+        self.assertEqual(
+            [leg.leg_id for leg in self._load_book().legs], [carried.leg_id],
+            "the book still records it; the base lifecycle flattens instead of carrying",
+        )
+
+    # ----- minor 5: BTSTConfig range checks block live ------------------------
+    def test_btst_config_range_errors_block_live(self):
+        base = master_file.BTST_CONFIG
+        cases = {
+            "min_premium": master_file.replace(base, min_premium=80.0),
+            "target_premium": master_file.replace(base, target_premium=90.0),
+            "trigger_pct": master_file.replace(base, trigger_pct=0.0),
+            "stop_pct": master_file.replace(base, stop_pct=1.0),
+            "stop_pct ": master_file.replace(base, stop_pct=0.0),
+            "scan time": master_file.replace(base, scan_minute=base.last_entry_minute),
+        }
+        b, p, t = self._kotak()
+        with b, p, t:
+            self.assertEqual(
+                [e for e in self._btst_errors() if "BTST config out of range" in e], []
+            )
+            for name, config in cases.items():
+                with self.subTest(name), patch.object(self.worker, "config", config):
+                    errors = [e for e in self._btst_errors() if "BTST config out of range" in e]
+                    self.assertEqual(len(errors), 1, errors)

@@ -344,7 +344,9 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   The overnight book is a SECOND excusal source (`docs/adr/0024`): when BTST is armed live, its LIVE
   book legs for `LIVE_BROKER` are excused on the same exact (symbol, `NRML`, signed quantity) match,
   then narrowed to what the broker still holds. When BTST is not armed live nothing in the book is
-  excused and live stays disarmed with a `BTST_LEGS_UNMANAGED` alert. `_audit_live_account` is the ONLY caller of `audit_startup_exposure`
+  excused and live stays disarmed with a `BTST_LEGS_UNMANAGED` alert. After every book save the
+  excusal is replaced with exactly the LIVE legs BTST manages (today's included).
+  `_audit_live_account` is the ONLY caller of `audit_startup_exposure`
   (startup, dashboard promotion, resume after a freeze, shutdown warning -- a test enforces it),
   and a live entry on a declared contract is refused and falls back to paper.
 - **Credential-safe logging:** `setup_logging()` installs `install_redaction_filter` on the root

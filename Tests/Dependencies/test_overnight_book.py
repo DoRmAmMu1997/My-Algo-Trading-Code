@@ -181,6 +181,25 @@ class OvernightBookTests(unittest.TestCase):
         book.save([_leg(), _leg(leg_id="L2")])
         self.assertEqual(len(list(self.path.parent.glob("*.recovery.json"))), 1)
 
+    def test_first_save_skips_archiving_an_empty_previous_book(self) -> None:
+        # Nothing worth keeping (no legs, no day record): overwrite, no archive.
+        OvernightBook(self.path, broker="ZERODHA").save([])
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+        self.assertEqual(list(self.path.parent.glob("*.recovery.json")), [])
+        self.assertEqual(len(load_overnight_book(self.path, previous_session=TODAY).legs), 1)
+
+    def test_first_save_archives_a_previous_book_with_legs_or_a_day_record(self) -> None:
+        day = DayRecord(
+            session=TODAY, sides_done=(), today_realized_pnl=0.0, carried_realized_pnl=0.0
+        )
+        for name, (legs, record) in {"legs": ([_leg()], None), "day": ([], day)}.items():
+            with self.subTest(name):
+                for old in self.path.parent.glob("*.recovery.json"):
+                    old.unlink()
+                OvernightBook(self.path, broker="ZERODHA").save(legs, day=record)
+                OvernightBook(self.path, broker="ZERODHA").save([])
+                self.assertEqual(len(list(self.path.parent.glob("*.recovery.json"))), 1)
+
     def test_first_save_with_no_existing_file_makes_no_archive(self) -> None:
         OvernightBook(self.path, broker="ZERODHA").save([_leg()])
         self.assertEqual(list(self.path.parent.glob("*.recovery.json")), [])

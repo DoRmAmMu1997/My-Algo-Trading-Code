@@ -67,8 +67,11 @@ realised P&L, the part of it that came from carried legs).
   `.recovery` copy on the first write of a session.
 * It fails closed. An unreadable file, a schema mismatch or an invalid value
   (a zero quantity, a duplicate leg id, a non-finite price) yields no legs and an
-  `unreadable` note. The runner turns that into an ERROR and an alert, and the
-  file is left as it was.
+  `unreadable` note. The runner turns that into an ERROR and an alert. The file
+  is not repaired or deleted: the first later save moves it aside as a
+  `.recovery` archive, so its content is preserved for a human. (A previous file
+  that is readable but holds no legs and no day record is simply overwritten,
+  so quiet days do not pile up archives.)
 * **Paper legs go stale; live legs never do.** A paper leg older than the
   previous session is dropped (it is fictional). A live leg is real exposure and
   is never dropped for age.
@@ -105,6 +108,18 @@ behind `LIVE_TOLERATE_DECLARED_CARRIED_LEGS`) and the book.
 * **Runner-flat check.** `_finalize_flat_session` accepts a ledger leg that the
   book carries (matched by the ledger's `exposure_id`), but only after the book
   write for that leg succeeded. Any other active state still blocks, as today.
+* **The excusal follows the book all day.** After every successful book save
+  while BTST is live, `store.overnight_declared_legs` is REPLACED with exactly
+  the LIVE legs BTST manages and has just written (today's included), mirroring
+  `carried_exposure_ids`. A failed save keeps only already-excused legs still
+  held at the same size. So a leg bought today and carried tonight is excused,
+  and a carried leg sold at 09:25 stops being excused at once. A book leg BTST
+  could not put under management is not excused after that first save.
+* **A freeze can still lift.** `_try_unfreeze_after_flat_reconciliation` ignores
+  an active ledger leg whose `exposure_id` is a carried id AND whose entry is
+  cleanly complete (fully open, no exit started); the account audit that follows
+  must still excuse it at its exact size. Without this, one carried BTST leg
+  would pin any other strategy's freeze until 09:25 the next day.
 
 ### 4. Carrying instead of flattening
 
@@ -116,8 +131,13 @@ worker flattens exactly as before.
   start restores them and exits by the rules. A `BTST_CARRYING` notice lists the
   legs and their last marks.
 * **Feed loss.** The 30-second unhealthy-feed rule blocks BTST's new entries but
-  does not sell its legs. A live carried leg is held with no stop until the feed
-  returns, and the worker publishes a `MARKET_DATA_HOLD_CARRIED` alert.
+  does not sell its legs. A live leg is held with no 50% stop until the feed
+  returns, and the worker publishes a `MARKET_DATA_HOLD_CARRIED` alert. A
+  carried leg's 09:25 exit and expiry exit still run during the hold (R7).
+* **Never a second night.** At a carry, a leg opened before today (its 09:25 or
+  expiry exit was missed) is sold, not carried again (R7). If that sale is not
+  confirmed, the carry is refused and the normal flatten-and-reconcile lifecycle
+  takes over.
 
 ## Options rejected
 
@@ -152,8 +172,8 @@ worker flattens exactly as before.
   P&L). A carried leg follows its own stop and the 09:25 exit, so an overnight
   gap cannot cancel that morning's 09:20 scan.
 * **The Sheet row label is `BTST`** (column A). Add `BTST [LIVE]` and
-  `BTST [MIXED]` rows before going live.
-  P&L is booked on the exit day.
+  `BTST [MIXED]` rows before going live. A carried leg's P&L lands on the row of
+  the day it is sold, not the day it was bought.
 
 ## Controller rulings made while building it
 
@@ -175,6 +195,13 @@ worker flattens exactly as before.
   `BTST_MAX_LOSS` is the lower of the figure computed without the restored day
   record and the figure computed with it, so a hand-edited record cannot widen
   the budget.
+* **R7.** A feed outage must never carry a leg a second night or past expiry.
+  While the feed is on hold, a carried leg's 09:25 and expiry exits still run
+  (live: a market sell, which needs no price; paper: booked at the last known
+  price, or the entry price with a warning). Only the price-based 50% stop waits
+  for the feed. And `_prepare_carry` never carries a leg opened before today: it
+  sells it, and an unconfirmed sale refuses the carry. A bought option sold
+  blind is judged better than an unmanaged second night.
 
 ## Consequences and known limits
 
@@ -212,5 +239,24 @@ worker flattens exactly as before.
   paper, through ADR-0023's collision guard, because the book's symbols are added
   to the declared set. BTST itself has no exemption (R4).
 * **The same audit path serves four decisions** (startup, a dashboard promotion,
-  resume after a freeze, the shutdown warning), so the shutdown advisory does not
-  warn about BTST's own carried legs.
+  resume after a freeze, the shutdown warning). Because the excusal is refreshed
+  on every book save, the shutdown advisory does not warn about the LIVE legs BTST
+  manages and carries tonight, whether they were carried in or bought today. It
+  still warns about a book leg BTST could not manage.
+* **BTST switched off with live legs in the book.** With `BTST_ENABLED=false` or
+  `BTST_VIRTUAL_TRADING=false`, no worker reads the book. `main()` then does a
+  read-only load; if it holds LIVE legs for `LIVE_BROKER` (or cannot be read) it
+  logs an ERROR and sends `BTST_LEGS_UNMANAGED` naming them. The book is never
+  written or archived on that path.
+* **Restarts around the scan fail safe.** A restart between 09:20 and 09:25 may
+  re-arm a side that had not triggered yet, off a later reference premium (a
+  side that already traded stays done through the day record). A restart after
+  the scan window loses that day's still-armed buy-stops: BTST simply does not
+  enter that day.
+* **BTST alert actions.** `BTST_CARRYING` (legs carried tonight, with marks),
+  `BTST_RESTORED` (morning restore outcome), `BTST_LEGS_UNMANAGED` (live legs no
+  one manages: exit them by hand), `BTST_BOOK_SAVE_FAILED` (the book could not be
+  written; a carry will sell instead) and `MARKET_DATA_HOLD_CARRIED` (feed lost;
+  legs held without a stop). The first four bypass the trade books;
+  `MARKET_DATA_HOLD_CARRIED` is published like the other feed-safety alerts and
+  carries no P&L.

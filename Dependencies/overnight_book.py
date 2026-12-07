@@ -274,8 +274,16 @@ class OvernightBook:
 
         Uses ``os.replace`` (not copy-then-delete) so a crash leaves the whole
         old file in exactly one place.  Same pattern as the session state.
+
+        A previous book that is readable but holds no legs and no day record
+        has nothing worth keeping, so it is simply overwritten (otherwise every
+        quiet day would leave one more ``.recovery`` file behind).  A book with
+        legs, a day record, or one that cannot be read is always archived.
         """
         if not self.path.is_file():
+            return
+        existing = load_overnight_book(self.path, previous_session=date.min)
+        if existing.readable and not existing.legs and existing.day is None:
             return
         timestamp = datetime.now(_IST).strftime("%Y%m%dT%H%M%S%f")
         suffix = self.path.suffix
