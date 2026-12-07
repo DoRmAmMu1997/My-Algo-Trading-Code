@@ -178,7 +178,7 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
         # Decode EVERY leg before keeping any, so one bad leg fails the lot.
         legs = [_decode_leg(raw) for raw in raw_legs]
         _check_values(legs)
-    except (OSError, ValueError, RecursionError, _BadBook) as exc:
+    except (OSError, ValueError, RecursionError, OverflowError, _BadBook) as exc:
         # ValueError covers json.JSONDecodeError and bad unicode.
         log.error("Overnight book at %s is unreadable (%s); leaving it untouched.",
                   path, type(exc).__name__)

@@ -106,6 +106,14 @@ class OvernightBookTests(unittest.TestCase):
         self.assertFalse(loaded.readable)
         self.assertEqual(loaded.notes, ("book=unreadable",))
 
+    def test_huge_integer_in_float_field_fails_closed(self) -> None:
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+        text = self.path.read_text("utf-8").replace('"entry_fill": 62.5', '"entry_fill": ' + "9" * 400)
+        self.path.write_text(text, encoding="utf-8")
+        loaded = load_overnight_book(self.path, previous_session=TODAY)
+        self.assertFalse(loaded.readable)
+        self.assertEqual(loaded.notes, ("book=unreadable",))
+
     def test_unreadable_path_fails_closed(self) -> None:
         self.path.mkdir()  # a directory where the file should be -> OSError
         loaded = load_overnight_book(self.path, previous_session=TODAY)
