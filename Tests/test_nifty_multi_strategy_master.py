@@ -16174,15 +16174,15 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertFalse(self.worker._paper_positions_active())
 
     def test_no_entry_after_last_entry_time(self):
-        # 15:15 itself is still inside the window (inclusive, like the backtest).
+        # Entries are accepted strictly BEFORE the last entry time (R5).
         self._scan()
         self._set_ltp("CE", 97.0)
-        with self._clock("15:15"):
+        with self._clock("15:14"):
             self.worker.poll_safety_checks()
         self.assertEqual(self.worker._sides["CE"].state, master_file.BTST_OPEN)
-        # The square-off runs after the last entry minute, never inside it.
+        # BTST keeps the roster's 15:15 cutoff, not one derived from the entry time.
         self.assertEqual(
-            (self.worker.square_off_hour, self.worker.square_off_minute), (15, 16)
+            (self.worker.square_off_hour, self.worker.square_off_minute), (15, 15)
         )
 
         late = master_file.BTSTWorker(
@@ -16193,10 +16193,53 @@ class BTSTWorkerTests(unittest.TestCase):
         self.worker, self.store = late, late.store
         self._scan()
         self._set_ltp("CE", 97.0)
-        with self._clock("15:16"):
+        with self._clock("15:15"):
             self.worker.poll_safety_checks()
         self.assertEqual(self.worker._sides["CE"].state, master_file.BTST_DONE)
         self.assertEqual(self.worker.entry_submit_count, 0)
+
+    def test_btst_last_entry_later_than_square_off_blocks_live(self):
+        def btst_errors():
+            return [
+                error for error in master_file._live_config_errors(self.worker, "BTST")
+                if "BTST" in error
+            ]
+
+        self.assertEqual(btst_errors(), [])
+        late = master_file.BTST_CONFIG.__class__(last_entry_minute=15 * 60 + 20)
+        with patch.object(master_file, "BTST_CONFIG", late):
+            self.assertTrue(any("BTST_LAST_ENTRY_TIME" in error for error in btst_errors()))
+        with patch.object(master_file, "BTST_CONFIG_ERROR", "BTST_SCAN_TIME='x' is bad"):
+            self.assertTrue(any("BTST configuration was rejected" in e for e in btst_errors()))
+
+    def test_btst_stop_never_fires_on_a_stale_price(self):
+        side = self._open_ce(fill=97.0)
+        self._set_ltp("CE", 40.0)
+        snapshot = self.store._ltp_snapshots[(self.SEG, int(side.contract["security_id"]))]
+        snapshot.fetched_at -= timedelta(seconds=master_file.MARKET_DATA_MAX_LTP_AGE_SECONDS + 30)
+        with self._clock("11:00"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_OPEN, "a stale print decides nothing")
+        self._set_ltp("CE", 40.0)  # a fresh tick at the same price does
+        with self._clock("11:01"):
+            self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+
+    def test_btst_restart_restores_pnl_into_todays_budget(self):
+        """A restart that restores realised P&L must not hand BTST a fresh budget."""
+        self.worker.max_loss = 1000.0
+        state = {
+            "schema_version": master_file.SESSION_STATE_SCHEMA_VERSION,
+            "session_date": datetime.now(master_file.IST_TIMEZONE).date().isoformat(),
+            "strategies": {"BTST": {"recorded_pnl": -1200.0, "recorded_trades": 1}},
+        }
+        self.assertEqual(master_file._restore_session_bookkeeping([self.worker], state), 1)
+        self.assertAlmostEqual(self.worker.realized_pnl, -1200.0)
+        self.assertAlmostEqual(self.worker._today_realized_pnl, -1200.0)
+        with self._clock("10:00"):
+            breached, total, _open = self.worker.is_max_loss_breached()
+        self.assertTrue(breached)
+        self.assertAlmostEqual(total, -1200.0)
 
     # ----- max loss ------------------------------------------------------------
     def test_max_loss_sells_todays_legs_only(self):
@@ -16279,3 +16322,177 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([call[1] for call in fake.calls], ["BUY", "SELL"])
         self.assertEqual(set(fake.products), {"NORMAL"})
         self.assertEqual(self.store.execution_ledger.active_states(), ())
+
+    # ----- failure outcomes of the live order path ----------------------------
+    class _ScriptedBroker(_FakeShoonya):
+        """A fake broker whose per-order outcome is scripted by a callable."""
+
+        def __init__(self, outcome):
+            super().__init__()
+            self._outcome = outcome
+            self.status_queries = []
+            self.status_result = None
+
+        def place_market_order(self, symbol, side, quantity, **kwargs):
+            self.calls.append((symbol, side, quantity))
+            self.order_tags.append(kwargs.get("order_tag", ""))
+            filled, status, broker_state = self._outcome(side, quantity)
+            return OrderResult(
+                order_id=f"BTST-{len(self.calls)}",
+                requested_quantity=quantity,
+                filled_quantity=filled,
+                remaining_quantity=quantity - filled,
+                status=status,
+                broker_state=broker_state,
+                reason="scripted BTST outcome",
+            )
+
+        def get_order_status(self, order_id, *, requested_quantity):
+            self.status_queries.append(order_id)
+            if self.status_result is not None:
+                return self.status_result(order_id, requested_quantity)
+            return OrderResult(
+                order_id=order_id,
+                requested_quantity=requested_quantity,
+                filled_quantity=0,
+                remaining_quantity=requested_quantity,
+                status=OrderStatus.UNKNOWN,
+                broker_state="PENDING",
+                reason="still unknown",
+            )
+
+    def _events(self):
+        events: list[dict] = []
+        self.worker.publish_trade_event = lambda event: events.append(event)
+        return events
+
+    def test_btst_indeterminate_entry_goes_to_the_orphan_sweep(self):
+        def outcome(side, quantity):
+            return 20, OrderStatus.PARTIAL, "OPEN"  # non-terminal partial
+
+        self._scan()
+        self.worker.live_trading = True
+        self._set_ltp("CE", 97.0)
+        fake = self._ScriptedBroker(outcome)
+        with (
+            patch.object(master_file, "execution_client", fake),
+            patch.object(self.worker, "_start_execution_reconciliation"),
+            self._clock("10:00"),
+        ):
+            self.worker.poll_safety_checks()
+            side = self.worker._sides["CE"]
+            self.assertEqual(side.state, master_file.BTST_DONE)
+            self.assertFalse(side.position.active, "never booked as a fill")
+            self.assertEqual(self.worker.entry_submit_count, 0)
+            self.assertEqual(len(self.worker._orphan_live_legs), 1)
+            # The feed leg stays subscribed so the orphan can still be marked.
+            subscribed = {sub.security_id for sub in self.store.snapshot_option_subscriptions()}
+            self.assertIn(side.contract["security_id"], subscribed)
+            # A later breakout never buys the side a second time.
+            self._set_ltp("CE", 130.0)
+            self.worker.poll_safety_checks()
+        self.assertEqual([call[1] for call in fake.calls], ["BUY"])
+
+    def test_btst_unconfirmed_exit_stays_open_and_retries_only_the_remainder(self):
+        def outcome(side, quantity):
+            if side == "BUY":
+                return quantity, OrderStatus.FILLED, "COMPLETE"
+            if len(fake.calls) == 2:  # first SELL: 20 filled, rest cancelled
+                return 20, OrderStatus.PARTIAL, "CANCELLED"
+            return quantity, OrderStatus.FILLED, "COMPLETE"
+
+        self._scan()
+        self.worker.live_trading = True
+        events = self._events()
+        self._set_ltp("CE", 97.0)
+        fake = self._ScriptedBroker(outcome)
+        with (
+            patch.object(master_file, "execution_client", fake),
+            patch.object(self.worker, "_start_execution_reconciliation"),
+        ):
+            with self._clock("10:00"):
+                self.worker.poll_safety_checks()
+            side = self.worker._sides["CE"]
+            quantity = side.position.quantity
+            self._set_ltp("CE", 40.0)
+            with self._clock("10:30"):
+                self.worker.poll_safety_checks()
+            self.assertEqual(side.state, master_file.BTST_OPEN)
+            self.assertTrue(side.position.active)
+            self.assertIn("EXIT_FAILED", [event["action"] for event in events])
+            self._set_ltp("CE", 40.0)
+            with self._clock("10:31"):
+                self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertEqual(
+            [(call[1], call[2]) for call in fake.calls],
+            [("BUY", quantity), ("SELL", quantity), ("SELL", quantity - 20)],
+        )
+        self.assertEqual(self.store.execution_ledger.active_states(), ())
+
+    def test_btst_max_loss_with_unconfirmed_exit_never_resends_full_quantity(self):
+        def outcome(side, quantity):
+            if side == "BUY":
+                return quantity, OrderStatus.FILLED, "COMPLETE"
+            return 0, OrderStatus.UNKNOWN, "PENDING"  # the SELL's fate is unknown
+
+        self.worker.max_loss = 1000.0
+        self._scan()
+        self.worker.live_trading = True
+        self._set_ltp("CE", 97.0)
+        fake = self._ScriptedBroker(outcome)
+        with (
+            patch.object(master_file, "execution_client", fake),
+            patch.object(self.worker, "_start_execution_reconciliation"),
+        ):
+            with self._clock("10:00"):
+                self.worker.poll_safety_checks()
+            side = self.worker._sides["CE"]
+            quantity = side.position.quantity
+            self._set_ltp("CE", 70.0)  # (70-97)*75 breaches, but above the 48.5 stop
+            with self._clock("10:30"):
+                breached, total, open_pnl = self.worker.is_max_loss_breached()
+                self.assertTrue(breached)
+                self.worker.handle_max_loss_and_stop(total, open_pnl)
+            self.assertEqual(side.state, master_file.BTST_OPEN)
+            for minute in ("10:31", "10:32", "10:33"):
+                self._set_ltp("CE", 70.0)
+                with self._clock(minute):
+                    self.worker.poll_safety_checks()
+            self.assertEqual([call[1] for call in fake.calls], ["BUY", "SELL"])
+            self.assertTrue(fake.status_queries, "the open SELL is polled, not resent")
+            self.assertEqual(side.state, master_file.BTST_OPEN)
+
+            # The broker finally confirms the original SELL: booked, no new order.
+            fake.status_result = lambda order_id, requested: OrderResult(
+                order_id=order_id, requested_quantity=requested,
+                filled_quantity=requested, remaining_quantity=0,
+                status=OrderStatus.FILLED, broker_state="COMPLETE", reason="done",
+            )
+            self._set_ltp("CE", 70.0)
+            with self._clock("10:34"):
+                self.worker.poll_safety_checks()
+        self.assertEqual(side.state, master_file.BTST_DONE)
+        self.assertEqual([(c[1], c[2]) for c in fake.calls], [("BUY", quantity), ("SELL", quantity)])
+
+    def test_btst_stop_and_max_loss_retry_send_one_sell_per_poll(self):
+        def outcome(side, quantity):
+            if side == "BUY":
+                return quantity, OrderStatus.FILLED, "COMPLETE"
+            return 0, OrderStatus.REJECTED, "REJECTED"
+
+        self._scan()
+        self.worker.live_trading = True
+        self._set_ltp("CE", 97.0)
+        fake = self._ScriptedBroker(outcome)
+        with (
+            patch.object(master_file, "execution_client", fake),
+            patch.object(self.worker, "_start_execution_reconciliation"),
+        ):
+            with self._clock("10:00"):
+                self.worker.poll_safety_checks()
+            self.worker._max_loss_latched = True
+            self._set_ltp("CE", 40.0)  # also below the stop
+            with self._clock("10:30"):
+                self.worker.poll_safety_checks()
+        self.assertEqual([call[1] for call in fake.calls], ["BUY", "SELL"])

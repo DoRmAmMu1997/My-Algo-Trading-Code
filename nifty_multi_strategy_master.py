@@ -1794,6 +1794,9 @@ BTST_BOOK_FILE = _env_str("BTST_BOOK_FILE", "Dependencies/btst_overnight_book.js
 # How long after the scan time a FAILED option-chain read may be retried. After
 # this the day is skipped rather than arming a buy-stop off a late reference.
 BTST_SCAN_RETRY_WINDOW_MINUTES = 5
+# Minimum gap between two FAILED chain reads inside that window. The chain is
+# a rate-limited call shared with other workers; a few retries are plenty.
+BTST_SCAN_RETRY_SECONDS = 15.0
 
 
 def _btst_minute(key: str, default: str, errors: list[str]) -> int:
@@ -12062,14 +12065,15 @@ class BTSTWorker(BasePaperStrategyWorker):
        and, per side, pick the strike whose premium is nearest Rs 62.5. It is
        accepted only inside Rs 50-75; otherwise that side sits the day out.
     2. Arm a buy-stop at 1.5x that 09:20 premium (60 -> 90).
-    3. Every poll until the last entry time (`BTST_LAST_ENTRY_TIME`, 15:15
-       inclusive): if the premium reaches the trigger, BUY at market.
+    3. Every poll strictly BEFORE the last entry time (`BTST_LAST_ENTRY_TIME`,
+       15:15; a poll at 15:15 refuses): if the premium reaches the trigger,
+       BUY at market.
     4. Once bought, the stop is 50% of the ACTUAL fill (90 -> 45). If the
        premium falls to it, SELL at market. There is no target, and a stopped
        side never re-enters the same day.
     5. Selling the survivors at 09:25 the NEXT trading day, and carrying them
        through the close, arrive with the overnight book in a later change.
-       Until then the shared 15:16 cutoff flattens whatever is open.
+       Until then the roster's 15:15 cutoff flattens whatever is open.
 
     WHY THE SCAN USES THE OPTION CHAIN
     ----------------------------------
@@ -12077,7 +12081,7 @@ class BTSTWorker(BasePaperStrategyWorker):
     `/optionchain` returns exactly that in one rate-limited call, behind the
     shared `_fetch_option_chain_cached`; it is parsed by the Delta-0.2 worker's
     own parser so the two can never read the payload differently. A failed read
-    is retried, never faster than that cache window, until 5 minutes after the
+    is retried at most every `BTST_SCAN_RETRY_SECONDS`, until 5 minutes after the
     scan time; after that the day is skipped rather than arming a buy-stop off
     a late reference price.
 
@@ -12094,10 +12098,12 @@ class BTSTWorker(BasePaperStrategyWorker):
     Counts only legs OPENED TODAY (their realised plus open P&L). A breach sells
     today's open sides, cancels today's buy-stops and stops new entries, but
     does NOT stop the thread: a leg carried in from yesterday still needs its
-    own stop and its 09:25 exit. Realised P&L is kept in two buckets
-    (`_today_realized_pnl`, `_carried_realized_pnl`) so a carried exit can be
-    booked without touching today's budget. `realized_pnl` is their sum and is
-    what the end-of-day summary and the Sheet read, on the EXIT day.
+    own stop and its 09:25 exit. `realized_pnl` is the whole day's realised
+    P&L (what the end-of-day summary and the Sheet read, on the EXIT day);
+    `_carried_realized_pnl` is the part that came from carried legs, and
+    today's budget is the DIFFERENCE (`_today_realized_pnl`). Deriving it that
+    way means P&L restored after a mid-session restart -- which only ever
+    sets `realized_pnl` -- is charged to today's budget, the cautious choice.
 
     ORDERS
     ------
@@ -12120,13 +12126,12 @@ class BTSTWorker(BasePaperStrategyWorker):
     # scan itself waits for its own time inside `_run_scan_if_due`.
     trading_start_hour = 9
     trading_start_minute = 15
-    # The square-off runs in the minute AFTER the last entry minute. The last
-    # entry is inclusive (a poll at 15:15:40 may still fill, as the backtest's
-    # `minute <= last_entry_minute`), and the base cutoff fires at HH:MM:00, so
-    # a 15:15 cutoff would silently move the last entry to 15:14.
-    square_off_hour, square_off_minute = divmod(
-        min(int(BTST_CONFIG.last_entry_minute) + 1, 23 * 60 + 59), 60
-    )
+    # The roster's 15:15 cutoff, deliberately NOT derived from
+    # BTST_LAST_ENTRY_TIME. Entries are accepted strictly BEFORE the last entry
+    # time (15:15 itself refuses), so the default last entry never overlaps
+    # this cutoff; `_live_config_errors` refuses a last entry set later than it.
+    square_off_hour = 15
+    square_off_minute = 15
 
     def __init__(
         self,
@@ -12155,12 +12160,22 @@ class BTSTWorker(BasePaperStrategyWorker):
         # The max-loss breach is handled ONCE and then latched, so the base
         # loop keeps reaching its cutoff and per-poll checks afterwards.
         self._max_loss_latched = False
-        # Realised P&L split by where the leg was opened (see class docstring).
-        self._today_realized_pnl = 0.0
+        # Realised P&L from legs carried in from a previous session. Only the
+        # overnight carry ever adds to it; today's bucket is derived (below).
         self._carried_realized_pnl = 0.0
         # Telemetry for the end-of-day summary line.
         self.entry_submit_count = 0
         self.exit_count = 0
+
+    @property
+    def _today_realized_pnl(self) -> float:
+        """Realised P&L charged to today's budget: everything but carried legs.
+
+        A property rather than a second accumulator so that a restart, which
+        restores only `realized_pnl`, can never hand BTST a fresh budget.
+        """
+
+        return float(self.realized_pnl) - float(self._carried_realized_pnl)
 
     # ------------------------------------------------------------------
     # Small helpers
@@ -12181,20 +12196,29 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _all_sides(self) -> list[_BTSTSide]:
         """Carried legs first, then today's sides -- every side this worker owns."""
 
-        return [*self._carried_sides, *self._sides.values()]
+        sides = self._sides  # one reference: the dict is swapped, never mutated
+        return [*self._carried_sides, *sides.values()]
 
     def _todays_open_sides(self) -> list[_BTSTSide]:
         """Today's sides that hold a position (the only ones max loss may sell)."""
 
-        return [side for side in self._sides.values() if side.state == BTST_OPEN]
+        sides = self._sides
+        return [side for side in sides.values() if side.state == BTST_OPEN]
 
     def _side_ltp(self, side: _BTSTSide) -> float:
-        """Latest premium for a side's contract (cache, then one direct fetch)."""
+        """A FRESH cached premium for a side's contract, or 0.0 if there is none.
 
-        return self._get_option_ltp(
+        Both decisions -- the buy-stop trigger and the 50% stop -- read this, so
+        neither ever fires on an old print. Every armed or open side is on the
+        feed, so a fresh tick is the norm; no price simply means "decide on the
+        next poll".
+        """
+
+        return self.store.get_ltp_by_secid(
             str(side.contract["exchange_segment"]),
             int(side.contract["security_id"]),
             fallback=0.0,
+            max_age_seconds=MARKET_DATA_MAX_LTP_AGE_SECONDS,
         )
 
     def _release_side_feed(self, side: _BTSTSide) -> None:
@@ -12254,9 +12278,10 @@ class BTSTWorker(BasePaperStrategyWorker):
         call this, so nothing here may touch the broker or take a lock.
         """
 
+        sides = self._sides  # one reference: the dict is swapped, never mutated
         owned: list[tuple[str, Any]] = [
             (f"{side.side.lower()}_pos", side.position)
-            for side in self._sides.values()
+            for side in sides.values()
             if side.state == BTST_OPEN
         ]
         owned.extend(
@@ -12383,11 +12408,16 @@ class BTSTWorker(BasePaperStrategyWorker):
         the next one.
         """
 
+        # At most ONE exit attempt per side per poll: a side the stop already
+        # tried to sell is not sold again by the max-loss retry below.
+        attempted: set[int] = set()
         for side in self._all_sides():
-            if side.state == BTST_OPEN:
-                self._check_stop(side)
+            if side.state == BTST_OPEN and self._check_stop(side):
+                attempted.add(id(side))
         if self._max_loss_latched:
-            self._sell_todays_open_sides("MAX_LOSS_BREACH")
+            for side in self._todays_open_sides():
+                if id(side) not in attempted:
+                    self._exit_side(side, "MAX_LOSS_BREACH")
         self._run_scan_if_due()
         self._check_triggers()
         return True
@@ -12412,8 +12442,8 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _run_scan_if_due(self) -> None:
         """Run the once-a-day scan at/after the scan time, retrying a failed read.
 
-        A failed or empty chain read is retried, never more often than the
-        shared chain cache window, until `BTST_SCAN_RETRY_WINDOW_MINUTES` after
+        A failed or empty chain read is retried, at most every
+        `BTST_SCAN_RETRY_SECONDS`, until `BTST_SCAN_RETRY_WINDOW_MINUTES` after
         the scan time; then the whole day is skipped. A successful read ends
         the scan for the day, whatever each side found.
         """
@@ -12435,7 +12465,7 @@ class BTSTWorker(BasePaperStrategyWorker):
             )
             return
         now_mono = time.monotonic()
-        min_gap = max(float(OPTION_CHAIN_QUOTE_CACHE_SECONDS), 1.0)
+        min_gap = max(float(BTST_SCAN_RETRY_SECONDS), float(OPTION_CHAIN_QUOTE_CACHE_SECONDS))
         if self._last_scan_attempt is not None and now_mono - self._last_scan_attempt < min_gap:
             return
         self._last_scan_attempt = now_mono
@@ -12517,12 +12547,16 @@ class BTSTWorker(BasePaperStrategyWorker):
             ),
             owner_id=self._execution_owner_id,
         )
-        self._sides[side_name] = _BTSTSide(
+        new_side = _BTSTSide(
             side=side_name,
             contract=dict(contract),
             trigger=trigger,
             ref_price=float(ref_price),
         )
+        # Swap in a whole new dict rather than inserting: reporting threads
+        # iterate `_sides` without a lock, and a dict must never change size
+        # under an iterator. Readers always take one local reference.
+        self._sides = {**self._sides, side_name: new_side}
         self.log.info(
             "BTST scan %s ARMED | %s | strike=%.2f | expiry=%s | ref=%.2f | buy-stop=%.2f",
             side_name, contract["trading_symbol"], float(contract["strike"]),
@@ -12535,14 +12569,16 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _check_triggers(self) -> None:
         """Buy any armed side whose live premium reached its trigger."""
 
-        watching = [side for side in self._sides.values() if side.state == BTST_WATCHING]
+        sides = self._sides
+        watching = [side for side in sides.values() if side.state == BTST_WATCHING]
         if not watching:
             return
         if self._entries_blocked_reason:
             for side in watching:
                 self._retire_side(side, self._entries_blocked_reason)
             return
-        if self._now_minute() > self.config.last_entry_minute:
+        # Strictly BEFORE the last entry time: at 15:15 the buy-stop is dead.
+        if self._now_minute() >= self.config.last_entry_minute:
             for side in watching:
                 self._retire_side(side, "LAST_ENTRY_TIME")
             return
@@ -12551,12 +12587,7 @@ class BTSTWorker(BasePaperStrategyWorker):
         for side in watching:
             # Fresh cached ticks only: the trigger must never fire on an old
             # print. The side is on the feed, so a fresh tick is the norm.
-            ltp = self.store.get_ltp_by_secid(
-                str(side.contract["exchange_segment"]),
-                int(side.contract["security_id"]),
-                fallback=0.0,
-                max_age_seconds=MARKET_DATA_MAX_LTP_AGE_SECONDS,
-            )
+            ltp = self._side_ltp(side)
             if ltp > 0 and ltp >= side.trigger:
                 self.log.info(
                     "BTST %s trigger hit | %s | ltp=%.2f >= buy-stop %.2f",
@@ -12612,6 +12643,8 @@ class BTSTWorker(BasePaperStrategyWorker):
             if live_leg is not None and live_leg.exposure_possible:
                 self._track_orphan_live_leg(entry_leg)
                 side.state = BTST_DONE
+                # The feed leg is deliberately KEPT: possible exposure still has
+                # to be marked while the orphan sweep closes it.
                 self.log.error(
                     "BTST %s entry outcome indeterminate on %s; possible exposure handed "
                     "to the orphan sweep and the side retired for today.",
@@ -12686,18 +12719,20 @@ class BTSTWorker(BasePaperStrategyWorker):
     # ------------------------------------------------------------------
     # Stops and exits
     # ------------------------------------------------------------------
-    def _check_stop(self, side: _BTSTSide) -> None:
-        """Sell an open side whose premium fell to (or through) its stop."""
+    def _check_stop(self, side: _BTSTSide) -> bool:
+        """Sell an open side whose premium fell to its stop; True if it tried."""
 
         ltp = self._side_ltp(side)
         if ltp <= 0:
-            return  # no price this poll; try again next poll
-        if ltp <= side.stop:
-            self.log.info(
-                "BTST %s STOP | %s | ltp=%.2f <= stop %.2f (fill %.2f)",
-                side.side, side.contract["trading_symbol"], ltp, side.stop, side.entry_fill,
-            )
-            self._exit_side(side, BTST_LOGIC.EXIT_STOP)
+            return False  # no fresh price this poll; decide on the next one
+        if ltp > side.stop:
+            return False
+        self.log.info(
+            "BTST %s STOP | %s | ltp=%.2f <= stop %.2f (fill %.2f)",
+            side.side, side.contract["trading_symbol"], ltp, side.stop, side.entry_fill,
+        )
+        self._exit_side(side, BTST_LOGIC.EXIT_STOP)
+        return True
 
     def _exit_side(self, side: _BTSTSide, reason: str) -> None:
         """SELL-to-close one side and book its P&L in the right bucket.
@@ -12767,10 +12802,9 @@ class BTSTWorker(BasePaperStrategyWorker):
         self.completed_trades += 1
         self.exit_count += 1
         self.realized_pnl += pnl
-        # Today's budget only ever sees legs opened today.
-        if side.opened_session == self._session_date():
-            self._today_realized_pnl += pnl
-        else:
+        # Today's budget only ever sees legs opened today: a carried leg's P&L
+        # is also recorded in the carried bucket, which today's figure excludes.
+        if side.opened_session != self._session_date():
             self._carried_realized_pnl += pnl
 
         expiry_txt = closed.option_expiry.isoformat() if closed.option_expiry is not None else "NA"
@@ -19607,6 +19641,19 @@ def _live_config_errors(
         btst_config_error = globals().get("BTST_CONFIG_ERROR")
         if btst_config_error:
             errors.append(f"BTST configuration was rejected: {btst_config_error}")
+        last_entry = getattr(globals().get("BTST_CONFIG"), "last_entry_minute", None)
+        cutoff_h = getattr(worker, "square_off_hour", None)
+        cutoff_m = getattr(worker, "square_off_minute", None)
+        if (
+            isinstance(last_entry, int)
+            and isinstance(cutoff_h, int)
+            and isinstance(cutoff_m, int)
+            and last_entry > cutoff_h * 60 + cutoff_m
+        ):
+            errors.append(
+                "BTST_LAST_ENTRY_TIME must not be later than BTST's "
+                f"{cutoff_h:02d}:{cutoff_m:02d} square-off"
+            )
 
     return tuple(dict.fromkeys(errors))
 
