@@ -880,3 +880,52 @@ def test_apply_result_rejects_changed_request_order_id_and_backwards_fill() -> N
                 broker_state="PARTIAL",
             ),
         )
+
+
+def test_adopt_carried_is_open_and_closable() -> None:
+    """A leg left open overnight is adopted as already filled, then closed normally."""
+    ledger = ExecutionLedger()
+
+    leg = ledger.adopt_carried(_spec(), 50)
+
+    assert leg.requested_quantity == 50
+    assert leg.filled_quantity == 50
+    assert leg.remaining_quantity == 0
+    assert leg.confirmed_live_quantity == 50
+    assert leg.exposure_indeterminate is False
+    assert leg.exposure_possible is True
+    assert leg.entry_complete is True
+    assert leg.safe_close_retry_quantity == 50
+    assert ledger.active_states() == (leg,)
+
+    close_attempt = ledger.start_attempt(leg.exposure_id, OrderIntent.CLOSE, 50)
+    leg = ledger.apply_result(
+        close_attempt,
+        _result(
+            order_id="CLOSE-1",
+            requested=50,
+            filled=50,
+            status=OrderStatus.FILLED,
+            broker_state="COMPLETE",
+        ),
+    )
+    assert leg.confirmed_live_quantity == 0
+    assert leg.broker_confirmed_flat is True
+    assert leg.exposure_possible is False
+    assert ledger.active_states() == ()
+
+
+def test_adopt_carried_rejects_duplicate_and_mismatched_quantity() -> None:
+    ledger = ExecutionLedger()
+
+    with pytest.raises(ValueError, match="confirmed_quantity"):
+        ledger.adopt_carried(_spec(), 25)
+    with pytest.raises(ValueError, match="confirmed_quantity"):
+        ledger.adopt_carried(_spec(), True)  # type: ignore[arg-type]
+    # A rejected adoption must leave nothing behind.
+    assert ledger.active_states() == ()
+
+    ledger.adopt_carried(_spec(), 50)
+    with pytest.raises(ValueError, match="already"):
+        ledger.adopt_carried(_spec(), 50)
+    assert len(ledger.active_states()) == 1

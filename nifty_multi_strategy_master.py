@@ -2526,6 +2526,11 @@ class SharedMarketDataStore:
         # refused, so the runner's exposure and the operator's never share a
         # contract. Empty unless LIVE_TOLERATE_DECLARED_CARRIED_LEGS is on.
         self.declared_carried_symbols: frozenset[str] = frozenset()
+        # Ledger exposure ids of legs a strategy (BTST) deliberately carries
+        # overnight. The end-of-day runner-flat check ignores exactly these.
+        # Only that worker writes it, and only AFTER its book was saved with the
+        # leg, so a carried leg is never excused without a durable record.
+        self.carried_exposure_ids: set[str] = set()
         # Remains true after the first worker is enabled live, even if a broker
         # timeout later poisons/logs out the session. Shutdown then knows that a
         # missing session is indeterminate rather than proof of no exposure.
@@ -20770,7 +20775,15 @@ def _runner_exposure_audit(store: SharedMarketDataStore) -> StartupExposureAudit
     audit below instead of blocking results/logout forever.
     """
 
-    active_states = store.execution_ledger.active_states()
+    # Legs a strategy deliberately carries overnight (identified by ledger
+    # exposure id, never by order tag) are excused; everything else still blocks.
+    all_states = store.execution_ledger.active_states()
+    carried_ids = store.carried_exposure_ids
+    active_states = tuple(state for state in all_states if state.exposure_id not in carried_ids)
+    carried_count = len(all_states) - len(active_states)
+    # Reported only when non-zero so the evidence is unchanged for every run
+    # that carries nothing.
+    carried_evidence = (f"carried_legs={carried_count}",) if carried_count else ()
     if active_states:
         return StartupExposureAudit(
             safe_to_enable_live=False,
@@ -20778,12 +20791,13 @@ def _runner_exposure_audit(store: SharedMarketDataStore) -> StartupExposureAudit
             evidence=(
                 f"tracked_legs={len(active_states)}",
                 f"risk_quantity={sum(state.risk_quantity for state in active_states)}",
+                *carried_evidence,
             ),
         )
     return StartupExposureAudit(
         safe_to_enable_live=True,
         reasons=(),
-        evidence=("tracked_legs=0",),
+        evidence=("tracked_legs=0", *carried_evidence),
     )
 
 

@@ -482,6 +482,41 @@ class ExecutionLedger:
             self._legs[exposure_id] = leg
             return self._snapshot_leg(leg)
 
+    def adopt_carried(self, spec: LegSpec, confirmed_quantity: int) -> LiveLegState:
+        """Register a leg whose entry was filled in an EARLIER process.
+
+        A strategy that deliberately holds a position overnight (BTST) starts
+        the next morning with an empty ledger, yet the broker still holds the
+        position.  This records that position as already-filled, so the normal
+        CLOSE path can reduce it to zero and mark it complete:
+
+        - ``filled_quantity`` = ``confirmed_live_quantity`` = the quantity,
+        - ``remaining_quantity`` = 0 (nothing left to enter),
+        - not indeterminate (the caller has broker-confirmed the quantity).
+
+        ``confirmed_quantity`` must equal ``spec.target_quantity`` exactly: a
+        partly-known carried quantity is not something to guess about, so the
+        caller must reconcile first.  The exposure id must be new.
+        """
+
+        if type(confirmed_quantity) is not int or confirmed_quantity != spec.target_quantity:
+            raise ValueError("confirmed_quantity must equal spec.target_quantity")
+        with self._lock:
+            exposure_id = self._exposure_id(spec)
+            if exposure_id in self._legs:
+                raise ValueError("exposure id is already registered in this ledger")
+            leg = _MutableLiveLeg(
+                exposure_id=exposure_id,
+                spec=spec,
+                requested_quantity=confirmed_quantity,
+                filled_quantity=confirmed_quantity,
+                remaining_quantity=0,
+                confirmed_live_quantity=confirmed_quantity,
+                exposure_indeterminate=False,
+            )
+            self._legs[exposure_id] = leg
+            return self._snapshot_leg(leg)
+
     def get(self, exposure_id: str) -> LiveLegState:
         """Return a coherent immutable snapshot or raise for a programming error."""
 
