@@ -63,6 +63,7 @@ NOTICE_ACTIONS = frozenset(
         "BTST_CARRYING",
         "BTST_RESTORED",
         "BTST_BOOK_SAVE_FAILED",
+        "BTST_LEGS_UNMANAGED",
         "SHUTDOWN_DEGRADED",
     }
 )

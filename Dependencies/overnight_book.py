@@ -118,8 +118,10 @@ class BookLoad:
 # Field name -> declared type, used to validate and decode each leg.
 # Relies on ``from __future__ import annotations`` making each field type a string.
 _FIELD_TYPES: dict[str, str] = {f.name: str(f.type) for f in fields(CarriedLeg)}
-_DAY_FIELD_TYPES: dict[str, str] = {"session": "date", "today_realized_pnl": "float",
-                                    "carried_realized_pnl": "float"}
+# The same for the day record; ``sides_done`` (a tuple) is checked on its own.
+_DAY_FIELD_TYPES: dict[str, str] = {
+    f.name: str(f.type) for f in fields(DayRecord) if f.name != "sides_done"
+}
 
 
 class _BadBook(Exception):

@@ -16710,10 +16710,11 @@ class BTSTWorkerTests(unittest.TestCase):
         with self._clock("09:17"):
             self.assertFalse(self.worker.is_max_loss_breached()[0])
 
-        # A crash after that exit: the book's day record keeps the carried
-        # bucket, so the restart is not charged for it, whether or not session
-        # state also restored the realised P&L.
-        for session_state_restored in (True, False):
+        # A crash after that exit. The day record may only TIGHTEN the budget:
+        # * session state did NOT restore realized_pnl -> nothing to charge;
+        # * session state DID restore it -> the carried loss stays charged
+        #   (the cautious choice: a hand-editable record cannot excuse it).
+        for session_state_restored, expected in ((False, 0.0), (True, -5700.0)):
             with self.subTest(session_state_restored=session_state_restored):
                 self._restart()
                 self.worker.max_loss = 1000.0
@@ -16721,9 +16722,11 @@ class BTSTWorkerTests(unittest.TestCase):
                     self.worker.realized_pnl = -5700.0
                 self.assertEqual(self._restore(at="09:30"), 0)
                 self.assertAlmostEqual(self.worker._carried_realized_pnl, -5700.0)
-                self.assertAlmostEqual(self.worker._today_realized_pnl, 0.0)
+                self.assertAlmostEqual(self.worker._today_realized_pnl, expected)
                 with self._clock("09:31"):
-                    self.assertFalse(self.worker.is_max_loss_breached()[0])
+                    self.assertEqual(
+                        self.worker.is_max_loss_breached()[0], session_state_restored
+                    )
 
     def test_crash_resume_skips_btst(self):
         record = {"position_type": "PaperPosition"}
@@ -16930,9 +16933,119 @@ class BTSTWorkerTests(unittest.TestCase):
         kept = self._book_leg(mode="LIVE", broker_symbol="BRK-22600-CE")
         self._write_book([kept])
         self._restart()  # startup never called restore_carried_legs
+        drain = self._notices()
         side = self._open_ce()
         self.assertEqual(
             {leg.leg_id for leg in self._load_book().legs}, {kept.leg_id, side.leg_id}
         )
         self.assertEqual(self.worker._carried_sides, [], "kept, but not managed")
         self.assertEqual(self.store.carried_exposure_ids, set())
+        unmanaged = [n for n in drain() if n["action"] == "BTST_LEGS_UNMANAGED"]
+        self.assertEqual(len(unmanaged), 1)
+        self.assertIn(kept.leg_id, unmanaged[0]["direction"])
+        self.assertIn("BTST_LEGS_UNMANAGED", master_file.dashboard_snapshot.NOTICE_ACTIONS)
+
+    def test_btst_inflated_day_record_never_loosens_the_budget(self):
+        def budget(day):
+            self._write_book([], day=day)
+            self._restart()
+            self.worker.realized_pnl = -5000.0  # restored by session state
+            self._restore(at="10:00")
+            return self.worker._today_realized_pnl
+
+        baseline = budget(None)
+        self.assertAlmostEqual(baseline, -5000.0)
+        inflated = master_file.DayRecord(
+            session=self.TODAY, sides_done=(),
+            today_realized_pnl=100000.0, carried_realized_pnl=-100000.0,
+        )
+        self.assertLessEqual(budget(inflated), baseline)
+        # A day record that reports a real loss DOES tighten a budget that
+        # session state did not restore, and its sides_done adds sides.
+        self._write_book([], day=master_file.DayRecord(
+            session=self.TODAY, sides_done=("CE",),
+            today_realized_pnl=-2000.0, carried_realized_pnl=0.0,
+        ))
+        self._restart()
+        self._restore(at="10:00")
+        self.assertAlmostEqual(self.worker._today_realized_pnl, -2000.0)
+        self.assertEqual(self.worker._sides_done_today, frozenset({"CE"}))
+
+    def test_btst_restore_preserves_a_leg_whose_adoption_raises(self):
+        live = {"mode": "LIVE", "broker": str(master_file.LIVE_BROKER)}
+        bad = self._book_leg(**live, broker_symbol="BRK-22600-CE")
+        good = self._book_leg(
+            **live, leg_id="L-G", side="PE", broker_symbol="BRK-22300-PE",
+            security_id=222300, strike=22300, correlation_id="GGGG7777", role="P",
+        )
+        self._write_book([bad, good])
+        self._restart()
+        drain = self._notices()
+        real_adopt = self.store.execution_ledger.adopt_carried
+
+        def adopt(spec, quantity):
+            if spec.symbol == "BRK-22600-CE":
+                raise RuntimeError("ledger exploded")
+            return real_adopt(spec, quantity)
+
+        with patch.object(self.store.execution_ledger, "adopt_carried", side_effect=adopt):
+            restored = self._restore(
+                live_confirmed={"BRK-22600-CE": 75, "BRK-22300-PE": 75}
+            )
+        self.assertEqual(restored, 1)
+        self.assertEqual([side.leg_id for side in self.worker._carried_sides], ["L-G"])
+        self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {bad.leg_id, "L-G"})
+        self.assertTrue(any(bad.leg_id in str(n) for n in drain()))
+
+    def test_btst_second_todays_leg_on_a_taken_side_is_preserved_not_carried(self):
+        first = self._book_leg(leg_id="T-1", entry_session=self.TODAY)
+        second = self._book_leg(
+            leg_id="T-2", entry_session=self.TODAY, broker_symbol="NIFTY-22700-CE",
+            security_id=122700, strike=22700, correlation_id="TTTT2222",
+        )
+        self._write_book([first, second])
+        self._restart()
+        drain = self._notices()
+        self.assertEqual(self._restore(at="10:00"), 1)
+        self.assertEqual(self.worker._sides["CE"].leg_id, "T-1")
+        self.assertEqual(self.worker._carried_sides, [])
+        self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {"T-1", "T-2"})
+        self.assertTrue(any("T-2" in str(n) for n in drain()))
+
+    def test_btst_expired_live_leg_resell_is_throttled(self):
+        def outcome(side, quantity):
+            return 0, OrderStatus.REJECTED, "REJECTED"
+
+        self._write_book([self._book_leg(
+            mode="LIVE", broker_symbol="BRK-22600-CE", expiry=self.YESTERDAY,
+        )])
+        self._restart()
+        self.worker.live_trading = True
+        self._restore(live_confirmed={"BRK-22600-CE": 75})
+        events = self._events()
+        fake = self._ScriptedBroker(outcome)
+        start = time.monotonic()
+        with (
+            patch.object(master_file, "execution_client", fake),
+            patch.object(self.worker, "_start_execution_reconciliation"),
+        ):
+            for offset in (0.0, 2.0, 10.0):
+                with patch.object(master_file.time, "monotonic", return_value=start + offset):
+                    self._poll("09:15")
+            self.assertEqual([call[1] for call in fake.calls], ["SELL"])
+            with patch.object(master_file.time, "monotonic", return_value=start + 31.0):
+                self._poll("09:16")
+        self.assertEqual([call[1] for call in fake.calls], ["SELL", "SELL"])
+        self.assertEqual(
+            sum(event["action"] == "EXIT_FAILED" for event in events), 2,
+            "one EXIT_FAILED per throttle window",
+        )
+
+    def test_btst_paper_exit_without_a_price_warns_it_used_the_entry_price(self):
+        self._write_book([self._book_leg(expiry=self.YESTERDAY)])
+        self._restart()
+        self._restore()
+        with self.assertLogs(self.worker.log, level="WARNING") as logs:
+            self._poll("09:15")
+        self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
+        self.assertTrue(any("booked at the ENTRY price" in line for line in logs.output))

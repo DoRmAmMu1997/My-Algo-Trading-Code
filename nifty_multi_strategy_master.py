@@ -1807,6 +1807,10 @@ BTST_SCAN_RETRY_SECONDS = 15.0
 # Exit reason for a carried leg whose expiry is today or already past (a missed
 # day): it is sold at the first poll from 09:15 rather than waiting for 09:25.
 BTST_EXIT_EXPIRY_DAY = "EXPIRY_DAY"
+# A carried leg on an expired/expiring contract whose sell did not confirm is
+# retried at most this often (and so raises at most one EXIT_FAILED alert per
+# window) instead of on every 2-second poll.
+BTST_EXPIRY_EXIT_RETRY_SECONDS = 30.0
 # Shutdown reasons on which BTST CARRIES its legs instead of selling them. The
 # strings are the runner's real shutdown reasons. MAX_LOSS_BREACH is
 # deliberately absent, and any reason not listed (a new one added later) also
@@ -12157,10 +12161,9 @@ class BTSTWorker(BasePaperStrategyWorker):
     P&L (what the end-of-day summary and the Sheet read, on the EXIT day).
     Two buckets split it: `_today_legs_realized_pnl` (legs opened today) and
     `_carried_realized_pnl` (legs carried in). Both are saved in the book's
-    day record. Today's budget (`_today_realized_pnl`) is the LOWER of the
-    bucket and `realized_pnl - _carried_realized_pnl`, so whichever restart
-    path ran (session-state P&L, the book's buckets, both or neither) the
-    budget is never more generous than the truth.
+    day record. Today's budget (`_today_realized_pnl`) is the most cautious of
+    several views of it, and a restored day record (a file a human can edit)
+    can only TIGHTEN it, never widen it.
 
     ORDERS
     ------
@@ -12222,6 +12225,11 @@ class BTSTWorker(BasePaperStrategyWorker):
         # restart keeps them apart (see `_today_realized_pnl`).
         self._carried_realized_pnl = 0.0
         self._today_legs_realized_pnl = 0.0
+        # The parts of the two buckets that came from the book's day record at
+        # restore (a file a human can edit). Kept apart so a restored record
+        # can only ever TIGHTEN today's budget (see `_today_realized_pnl`).
+        self._restored_carried_pnl = 0.0
+        self._restored_today_pnl = 0.0
         # Sides ("CE"/"PE") that already ENTERED today. Each side enters at
         # most once a day, and this set survives a restart through the book.
         # Always replaced, never mutated.
@@ -12240,6 +12248,8 @@ class BTSTWorker(BasePaperStrategyWorker):
         # BTST notices waiting for the notifier queue / dashboard sink (a
         # restore runs at startup, before either is attached).
         self._pending_notices: list[dict] = []
+        # leg_id -> earliest monotonic time the next EXPIRY_DAY sell may go.
+        self._expiry_exit_next_try: dict[str, float] = {}
         # Telemetry for the end-of-day summary line.
         self.entry_submit_count = 0
         self.exit_count = 0
@@ -12248,21 +12258,33 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _today_realized_pnl(self) -> float:
         """Realised P&L charged to today's budget: everything but carried legs.
 
-        Two independent views of the same number, and the LOWER one wins:
+        The MOST cautious (lowest) of four views of the same number:
 
-        * ``realized_pnl - _carried_realized_pnl`` -- right when both are known.
-          A restart that restores only `realized_pnl` (session state) still
-          charges everything, the cautious direction.
-        * ``_today_legs_realized_pnl`` -- the bucket itself, saved in the book.
-          It covers the other restart shape: carried bucket restored from the
-          book but `realized_pnl` not restored, where the difference above
-          would wrongly read as a gain.
+        * ``realized_pnl - carried`` and ``today bucket`` WITHOUT the values
+          restored from the book's day record -- exactly what the budget
+          would be if the book had no day record;
+        * the same two WITH the restored values.
 
-        Without a restart the two are equal, so nothing changes.
+        Because the first pair is always in the minimum, a day record --
+        a file a human can edit -- can only TIGHTEN the budget, never widen
+        it. It tightens it after a restart where session state did not
+        restore `realized_pnl`: the book's today-bucket still charges the
+        losses already taken. After a restart where session state DID restore
+        `realized_pnl`, a carried leg's realised loss stays charged (the
+        cautious choice; the record cannot be trusted to excuse it).
+
+        Without a restart the restored parts are zero and all views agree.
         """
 
-        derived = float(self.realized_pnl) - float(self._carried_realized_pnl)
-        return min(derived, float(self._today_legs_realized_pnl))
+        realized = float(self.realized_pnl)
+        carried = float(self._carried_realized_pnl)
+        bucket = float(self._today_legs_realized_pnl)
+        return min(
+            realized - (carried - self._restored_carried_pnl),
+            bucket - self._restored_today_pnl,
+            realized - carried,
+            bucket,
+        )
 
     # ------------------------------------------------------------------
     # Small helpers
@@ -12515,6 +12537,13 @@ class BTSTWorker(BasePaperStrategyWorker):
                 continue
             # A carried leg's timed exits (the stop above runs from 09:15 too).
             reason = self._carried_exit_reason(side, today, minute)
+            if reason == BTST_EXIT_EXPIRY_DAY:
+                now_mono = time.monotonic()
+                if now_mono < self._expiry_exit_next_try.get(side.leg_id, 0.0):
+                    continue  # a recent sell did not confirm; wait out the window
+                self._expiry_exit_next_try[side.leg_id] = (
+                    now_mono + BTST_EXPIRY_EXIT_RETRY_SECONDS
+                )
             if reason:
                 self.log.info(
                     "BTST %s carried leg exit | %s | reason=%s | LegId=%s",
@@ -12894,6 +12923,12 @@ class BTSTWorker(BasePaperStrategyWorker):
         if exit_price <= 0:
             exit_price = closed.entry_trade_price
             exit_mark_is_fresh = False
+            if closed.live_leg is None:
+                self.log.warning(
+                    "BTST %s exit on %s has NO option price (e.g. an expired contract); "
+                    "the paper exit is booked at the ENTRY price %.2f | reason=%s",
+                    side.side, closed.symbol, closed.entry_trade_price, reason,
+                )
 
         had_live_leg = closed.live_leg is not None
         if had_live_leg:
@@ -13136,9 +13171,24 @@ class BTSTWorker(BasePaperStrategyWorker):
                 self._preserved_legs = (*self._preserved_legs, *existing.legs)
                 self.log.error(
                     "BTST overnight book was never restored this session; keeping its %d "
-                    "leg(s) in the book UNMANAGED. Check them by hand.",
+                    "leg(s) in the book UNMANAGED. Check them by hand: %s",
                     len(existing.legs),
+                    ", ".join(f"{leg.leg_id} {leg.broker_symbol}" for leg in existing.legs),
                 )
+                self._publish_btst_notice({
+                    "action": "BTST_LEGS_UNMANAGED",
+                    "leg_count": len(existing.legs),
+                    "direction": (
+                        "Overnight book was never restored; these legs are kept in the "
+                        "book but NOT managed (no stop, no 09:25 exit): "
+                        + ", ".join(f"{leg.leg_id} {leg.broker_symbol}" for leg in existing.legs)
+                    ),
+                    "legs": [
+                        {"symbol": leg.broker_symbol, "side": "BUY", "right": leg.side,
+                         "quantity": leg.quantity, "leg_id": leg.leg_id, "mode": leg.mode}
+                        for leg in existing.legs
+                    ],
+                })
         open_sides = [side for side in self._all_sides() if side.state == BTST_OPEN]
         day = DayRecord(
             session=self._session_date(),
@@ -13223,9 +13273,15 @@ class BTSTWorker(BasePaperStrategyWorker):
             return 0
         day = load.day
         if day is not None and day.session == today:
-            self._sides_done_today = frozenset(day.sides_done)
-            self._today_legs_realized_pnl = float(day.today_realized_pnl)
-            self._carried_realized_pnl = float(day.carried_realized_pnl)
+            # sides_done can only ADD sides (tighten). Deleting it, or the whole
+            # "day" key, by hand re-arms a side that already traded: an operator
+            # action the code cannot detect.
+            self._sides_done_today = self._sides_done_today | frozenset(day.sides_done)
+            # Recorded separately so they can only tighten the budget.
+            self._restored_today_pnl = float(day.today_realized_pnl)
+            self._restored_carried_pnl = float(day.carried_realized_pnl)
+            self._today_legs_realized_pnl += self._restored_today_pnl
+            self._carried_realized_pnl += self._restored_carried_pnl
 
         todays = dict(self._sides)
         carried = list(self._carried_sides)
@@ -13234,6 +13290,18 @@ class BTSTWorker(BasePaperStrategyWorker):
         restored: list[_BTSTSide] = []
         for leg in load.legs:
             live_state: LiveLegState | None = None
+            is_todays = leg.entry_session >= today
+            if is_todays and leg.side in todays:
+                # Two of today's legs on one side cannot both be managed (one
+                # slot per side). Never turn it into a "carried" leg: it would
+                # get no 09:25 exit and escape today's max loss.
+                preserved.append(leg)
+                self.log.error(
+                    "BTST leg %s (%s) opened today but today's %s slot is already "
+                    "taken; NOT restored, kept in the book for a manual check.",
+                    leg.leg_id, leg.broker_symbol, leg.side,
+                )
+                continue
             if leg.mode == "LIVE":
                 problem = ""
                 if leg.broker != str(LIVE_BROKER):
@@ -13271,7 +13339,7 @@ class BTSTWorker(BasePaperStrategyWorker):
                             ),
                             leg.quantity,
                         )
-                    except ValueError as exc:
+                    except Exception as exc:  # noqa: BLE001 - one bad leg must not stop the rest
                         problem = f"ledger adoption refused: {exc}"
                 if problem:
                     preserved.append(leg)
@@ -13282,7 +13350,7 @@ class BTSTWorker(BasePaperStrategyWorker):
                     )
                     continue
             side = self._side_from_carried_leg(leg, live_state)
-            if leg.entry_session >= today and leg.side not in todays:
+            if is_todays:
                 todays[leg.side] = side
                 self._sides_done_today = self._sides_done_today | {leg.side}
             else:
