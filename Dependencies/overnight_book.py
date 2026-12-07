@@ -239,7 +239,8 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
         raw_legs = document.get("legs")
         if not isinstance(raw_legs, list):
             raise _BadBook("legs")
-        # Decode EVERY leg before keeping any, so one bad leg fails the lot.
+        # Decode EVERY leg before keeping any, so one bad leg fails the lot
+        # (a half-loaded book could hide a real open position).
         legs = [_decode_leg(raw) for raw in raw_legs]
         _check_values(legs)
         day = _decode_day(document["day"]) if "day" in document else None
@@ -249,6 +250,8 @@ def load_overnight_book(path: Path, *, previous_session: date) -> BookLoad:
                   path, type(exc).__name__)
         return BookLoad(legs=(), notes=(NOTE_UNREADABLE,), readable=False)
 
+    # Age filter: only PAPER legs expire. A LIVE leg is a real broker position,
+    # so dropping it silently would leave exposure the runner no longer knows about.
     kept = [
         leg for leg in legs
         if not (leg.mode == "PAPER" and leg.entry_session < previous_session)
@@ -264,6 +267,14 @@ class OvernightBook:
     """Writer for the overnight book. Every save is durable (fsync'd)."""
 
     def __init__(self, path: Path, *, broker: str) -> None:
+        """Remember where the book lives and which broker it belongs to.
+
+        ``path`` is the JSON file (nothing is read or created here).  ``broker``
+        is stamped into every saved document so a book is traceable to the
+        account whose positions it describes.  ``_lock`` serialises saves from
+        different threads, and ``_archived`` makes sure the copy-aside of the
+        previous file happens only before this process's FIRST save.
+        """
         self.path = path
         self.broker = broker
         self._lock = threading.Lock()

@@ -443,9 +443,12 @@ class _CarryingTestWorker(master_file.AtmSingleLegStrategyWorker):
     persist_ok = True
 
     def _carries_on_shutdown(self, reason: str) -> bool:
+        """Always opt in to carrying, whatever the shutdown reason."""
         return True
 
     def _prepare_carry(self, reason: str) -> bool:
+        """Record the reason and return ``persist_ok``, so a test decides whether the durable save 'worked'.
+        """
         self.prepare_carry_calls = [*getattr(self, "prepare_carry_calls", []), reason]
         return self.persist_ok
 
@@ -457,6 +460,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
     """
 
     def _make(self, worker_class):
+        """Build a store and a worker of ``worker_class`` with every order/sweep hook mocked, so a test can
+        assert nothing was sold.
+        """
         store = master_file.SharedMarketDataStore()
         worker = worker_class(store, threading.Event(), MagicMock())
         worker.pos.active = True
@@ -467,6 +473,8 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         return store, worker
 
     def test_carrying_worker_stops_without_flattening_after_persist(self):
+        """When the legs are persisted, shutdown walks to STOPPED without one sell order (the overnight hold).
+        """
         _store, worker = self._make(_CarryingTestWorker)
         worker.request_worker_shutdown("TIME_CUTOFF")
 
@@ -479,6 +487,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         self.assertIs(worker.lifecycle.snapshot().state, master_file.LifecycleState.STOPPED)
 
     def test_carrying_worker_flattens_when_persist_fails(self):
+        """If persisting fails, the worker flattens as usual: a leg nothing remembers must never be held
+        overnight.
+        """
         _store, worker = self._make(_CarryingTestWorker)
         worker.persist_ok = False
         worker.request_worker_shutdown("TIME_CUTOFF")
@@ -491,6 +502,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
 
     def test_carrying_worker_flattens_when_prepare_carry_raises(self):
+        """A crash inside the carry hook is treated like a failed persist, so the worker flattens instead of
+        stalling in FLATTENING.
+        """
         _store, worker = self._make(_CarryingTestWorker)
         worker._prepare_carry = MagicMock(side_effect=RuntimeError("disk full"))
         worker.request_worker_shutdown("TIME_CUTOFF")
@@ -502,6 +516,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         self.assertIsNot(worker.lifecycle.snapshot().state, master_file.LifecycleState.FLATTENING)
 
     def test_non_carrying_worker_shutdown_unchanged(self):
+        """A worker that does not opt in keeps today's behaviour: both hooks default to False and shutdown
+        flattens.
+        """
         _store, worker = self._make(master_file.AtmSingleLegStrategyWorker)
         self.assertFalse(worker._carries_on_shutdown("TIME_CUTOFF"))
         self.assertFalse(worker._prepare_carry("TIME_CUTOFF"))
@@ -514,6 +531,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         worker._sweep_orphan_live_legs.assert_called_once_with(force=True)
 
     def test_feed_loss_blocks_entries_but_does_not_flatten_carrier(self):
+        """On a dead feed a carrier blocks entries and is NOT flattened (selling blind is not a price decision
+        it may make).
+        """
         store, worker = self._make(_CarryingTestWorker)
         worker.live_trading = True
         health = MagicMock(
@@ -540,6 +560,9 @@ class TestCarryOnShutdownHook(unittest.TestCase):
         self.assertNotIn("MARKET_DATA_AUTO_SQUARE_OFF", actions)
 
     def test_feed_loss_non_carrier_still_publishes_auto_square_off(self):
+        """A normal worker on a dead feed still flattens and publishes MARKET_DATA_AUTO_SQUARE_OFF, unchanged by
+        the carry feature.
+        """
         store, worker = self._make(master_file.AtmSingleLegStrategyWorker)
         worker.live_trading = True
         health = MagicMock(
@@ -4447,17 +4470,23 @@ class TestLongStrangleWorker(unittest.TestCase):
         """
 
         class ProductRecordingFake(_FakeShoonya):
+            """Fake broker that records the ``product_type`` each live order was sent with."""
             def __init__(self):
+                """Start with an empty list of recorded products."""
                 super().__init__()
                 self.products = []
 
             def place_market_order(self, symbol, side, quantity, **kwargs):
+                """Record the product, then place the order as the plain Shoonya fake would."""
                 self.products.append(kwargs.get("product_type"))
                 return super().place_market_order(
                     symbol, side, quantity, order_tag=kwargs.get("order_tag", "")
                 )
 
         def run_live_entry(worker, store):
+            """Arm the worker live, give it prices, enter both legs through the fake broker and return the
+            products used.
+            """
             worker.live_trading = True
             store.update_ltp_map({
                 (master_file.NIFTY_INDEX_EXCHANGE_SEGMENT,
@@ -11224,7 +11253,11 @@ class TestCoordinatedShutdownSupervisor(unittest.TestCase):
         self.assertFalse(finalized.results_published)
 
     def test_runner_flat_audit_ignores_only_book_carried_states(self):
+        """The end-of-day runner-flat check ignores ONLY ledger legs the book declared carried; any other open
+        leg still blocks.
+        """
         def spec(role: str) -> master_file.LegSpec:
+            """Build a one-leg NIFTY BTST LegSpec for the given role letter."""
             return master_file.LegSpec(
                 strategy="BTST",
                 correlation_id="4F8D2Q7J",
@@ -15484,18 +15517,23 @@ class TestOvernightBookExcusal(unittest.TestCase):
 
     @staticmethod
     def _position(symbol=SYMBOL, quantity=75, product="NRML"):
+        """A broker position row with the test symbol, quantity and product."""
         from Dependencies.broker_contract import OpenPosition
 
         return OpenPosition(symbol, quantity, product)
 
     @staticmethod
     def _store(legs):
+        """A store whose overnight book already names ``legs`` as the excused positions."""
         store = master_file.SharedMarketDataStore()
         store.overnight_declared_legs = dict(legs)
         return store
 
     @contextmanager
     def _live(self, *, product="INTRADAY", switch=False):
+        """Context manager that patches the live config (broker ZERODHA, chosen product, tolerate-switch) for
+        one audit.
+        """
         with ExitStack() as stack:
             for name, value in (
                 ("LIVE_TOLERATE_DECLARED_CARRIED_LEGS", switch),
@@ -15506,6 +15544,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
             yield
 
     def test_book_leg_exact_match_is_excused(self):
+        """A broker row that matches the book leg's symbol, product and quantity exactly is excused by the
+        audit.
+        """
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position()])
         with self._live():
@@ -15514,6 +15555,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertIn("declared_carried_positions=1", audit.evidence)
 
     def test_audit_symbol_write_keeps_btst_legs_added_after_its_read(self):
+        """A BTST leg added between the audit's read and its symbol write is not lost from the collision guard,
+        and the write is lock-guarded.
+        """
         # The audit reads the excusal, then (on another thread) BTST adds a
         # leg before the audit writes the collision-guard symbols. The write
         # happens under the store's lock and folds in BTST's CURRENT legs, so
@@ -15523,6 +15567,8 @@ class TestOvernightBookExcusal(unittest.TestCase):
         real = master_file._declared_carried_legs
 
         def read_then_btst_adds(passed_store):
+            """Run the real read, then simulate BTST adding another leg before the audit writes its symbols.
+            """
             result = real(passed_store)
             passed_store.overnight_declared_legs = {
                 **passed_store.overnight_declared_legs, ("NEWBTSTLEG", "NRML"): 65,
@@ -15535,6 +15581,8 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertIsInstance(store.declared_symbols_lock, type(threading.Lock()))
 
     def test_book_leg_quantity_mismatch_is_not_excused(self):
+        """A broker quantity different from the book's (75 vs 150) is NOT excused, so the audit fails closed.
+        """
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position(quantity=150)])
         with self._live():
@@ -15542,6 +15590,8 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertFalse(audit.safe_to_enable_live)
 
     def test_no_book_legs_and_switch_off_is_historical_call(self):
+        """With no book legs and the switch off, the audit takes the historical single-argument path unchanged.
+        """
         store = self._store({})
         client = TestDeclaredCarriedLegs._Books([])
         verdict = master_file.StartupExposureAudit(
@@ -15555,6 +15605,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         audit.assert_called_once_with(client)
 
     def test_book_and_groups_conflict_tolerates_nothing(self):
+        """If the book and the groups file disagree on one contract's quantity, nothing is tolerated
+        (declared_legs=conflict).
+        """
         helper = TestDeclaredCarriedLegs
         text = json.dumps({
             "schema_version": 1,
@@ -15578,6 +15631,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertEqual(audit.evidence[-1], "declared_legs=conflict")
 
     def test_book_and_groups_same_quantity_is_one_excusal(self):
+        """If the book and the groups file agree on a contract's quantity it is a single excusal, not a
+        conflict.
+        """
         helper = TestDeclaredCarriedLegs
         text = json.dumps({
             "schema_version": 1,
@@ -15596,6 +15652,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertEqual((declared, note), ({(self.SYMBOL, "NRML"): 75}, ""))
 
     def test_book_legs_need_an_isolated_product(self):
+        """Book legs are excused only when other strategies trade INTRADAY; with LIVE_PRODUCT_TYPE=NORMAL their
+        orders could merge into BTST's legs.
+        """
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position()])
         with self._live(product="NORMAL"):
@@ -15604,6 +15663,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         self.assertEqual(audit.evidence[-1], "declared_legs=product_not_isolated")
 
     def test_book_symbols_feed_collision_guard(self):
+        """Excused book symbols feed the order path's collision guard, so an ordinary entry cannot trade onto a
+        carried contract.
+        """
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position()])
         with self._live():
@@ -15904,15 +15966,16 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
 
 
 # =============================================================================
-# BTST (buy today, sell tomorrow) WORKER -- intraday cycle (Task 7)
+# BTST (buy today, sell tomorrow) WORKER
 # =============================================================================
 class BTSTWorkerTests(unittest.TestCase):
-    """The BTST worker's 09:20 scan, 1.5x buy-stop, 50% stop and max loss.
+    """The BTST worker end to end: scan, buy-stop, stop, max loss, carry, restore.
 
-    Everything runs on a fake store, a fake option chain and a frozen IST clock,
-    so no broker, file or real time is touched. Overnight carry, the book and
-    the 09:25 exit are later tasks; here a "carried" side is only stubbed in to
-    prove today's rules leave it alone.
+    Covers the 09:20 scan, the 1.5x buy-stop, the 50% stop and today-only max
+    loss; the overnight carry and the book; the next-morning restore, 09:15
+    stop and 09:25 exit; and the live startup wiring. Everything runs on a fake
+    store, a fake option chain, fake brokers and a frozen IST clock, so no real
+    broker or real time is touched (book files live in a temp folder).
     """
 
     TODAY = date(2026, 12, 8)  # a Tuesday: not an expiry day in these fakes
@@ -15921,6 +15984,9 @@ class BTSTWorkerTests(unittest.TestCase):
     SEG = None  # filled in setUp (master constant)
 
     def setUp(self):
+        """Build a BTST worker on a fake store/broker with its overnight book redirected into a private temp
+        folder.
+        """
         self.SEG = master_file.OPTION_EXCHANGE_SEGMENT
         # Every worker built by these tests writes its overnight book into a
         # private temp folder, never into the repository's Dependencies/.
@@ -15947,6 +16013,8 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- fakes ---------------------------------------------------------------
     def _contract_for(self, expiry, strike, right):
+        """A fake instrument-master row for one strike (lot size 75), standing in for the contract resolver.
+        """
         security_id = (1 if right == "CE" else 2) * 100000 + int(strike)
         return {
             "security_id": security_id,
@@ -15971,6 +16039,8 @@ class BTSTWorkerTests(unittest.TestCase):
         return {"status": "success", "data": {"last_price": 22450.0, "oc": oc}}
 
     def _clock(self, hhmm: str, day: date | None = None):
+        """Freeze the IST clock at ``hhmm`` (5 seconds in) on ``day`` (default: TODAY) for the ``with`` block.
+        """
         hour, minute = (int(part) for part in hhmm.split(":"))
         day = day or self.TODAY
         moment = datetime(day.year, day.month, day.day, hour, minute, 5,
@@ -15978,7 +16048,11 @@ class BTSTWorkerTests(unittest.TestCase):
         return patch.object(master_file, "_ist_now", return_value=moment)
 
     def _fake_fetch(self, payload=None, error=None):
+        """Patch the cached option-chain read to return ``payload`` (or raise ``error``), recording each expiry
+        asked for.
+        """
         def fetch(broker, under_security_id, under_segment, expiry):
+            """The stand-in chain read: log the requested expiry, then fail or return the canned payload."""
             self.chain_calls.append(expiry)
             if error is not None:
                 raise error
@@ -15986,16 +16060,19 @@ class BTSTWorkerTests(unittest.TestCase):
         return patch.object(master_file, "_fetch_option_chain_cached", side_effect=fetch)
 
     def _set_ltp(self, side: str, price: float):
+        """Push a fresh LTP for one side's armed contract into the store."""
         contract = self.worker._sides[side].contract
         self.store.update_ltp_map({(self.SEG, int(contract["security_id"])): price})
 
     def _scan(self, ce=None, pe=None, at="09:20"):
+        """Run the 09:20 scan once on a canned chain (CE nearest 62.5 is 64, PE is 61) at the given time."""
         ce = {22500: 110.0, 22600: 64.0, 22700: 40.0} if ce is None else ce
         pe = {22300: 61.0, 22200: 48.0, 22400: 90.0} if pe is None else pe
         with self._clock(at), self._fake_fetch(self._chain(ce, pe)):
             self.worker._run_scan_if_due()
 
     def _open_ce(self, fill=97.0, at="10:00"):
+        """Scan, push a premium above the 96 trigger and poll once, returning the now-OPEN CE side."""
         self._scan()
         self._set_ltp("CE", fill)
         with self._clock(at):
@@ -16006,6 +16083,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- config / registration ---------------------------------------------
     def test_btst_config_matches_env_defaults(self):
+        """The built config, the worker defaults and env.example all carry the same documented defaults, so
+        copying the template changes nothing.
+        """
         config, error = master_file._build_btst_config()
         self.assertEqual(error, "")
         self.assertEqual(config.target_premium, 62.5)
@@ -16052,12 +16132,18 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual({key: template.get(key) for key in expected}, expected)
 
     def test_btst_malformed_time_falls_back_and_reports_an_error(self):
+        """A malformed BTST_*_TIME falls back to its default for paper but is reported as a config error (which
+        blocks live).
+        """
         with patch.dict(os.environ, {"BTST_SCAN_TIME": "9h20"}):
             config, error = master_file._build_btst_config()
         self.assertEqual(config.scan_minute, 9 * 60 + 20)
         self.assertIn("BTST_SCAN_TIME", error)
 
     def test_btst_registered_only_when_enabled(self):
+        """BTST exists only when BTST_ENABLED is on, a construction failure disables just this worker, and it is
+        wired into main, the env prefix map and the Sheet labels.
+        """
         stop = threading.Event()
         with patch.object(master_file, "_env_bool", side_effect=lambda key, default=False: default):
             self.assertEqual(master_file._optional_btst_workers(self.store, stop, self.broker), [])
@@ -16084,6 +16170,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- 09:20 scan ----------------------------------------------------------
     def test_scan_picks_nearest_in_band_per_side_and_arms_1_5x(self):
+        """The scan arms each side on the in-band premium nearest 62.5 with a 1.5x buy-stop, subscribes both to
+        the feed, and runs only once per day.
+        """
         with self._clock("09:19"), self._fake_fetch(self._chain({}, {})):
             self.worker._run_scan_if_due()
         self.assertEqual(self.chain_calls, [], "no scan before 09:20")
@@ -16106,6 +16195,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.chain_calls, [self.EXPIRY])
 
     def test_scan_failure_skips_the_side_for_the_day(self):
+        """A failed chain read is retried only after the cache window and only until the scan deadline; a side
+        with nothing in band sits the day out.
+        """
         # (a) The chain read fails: retried, but never faster than the cache
         # window and never past the 09:25 deadline.
         with self._clock("09:20"), self._fake_fetch(error=RuntimeError("rate limited")):
@@ -16145,6 +16237,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(len(self.chain_calls), 1)
 
     def test_expiry_day_scans_next_week(self):
+        """On an expiry day the scan reads NEXT week's chain, so nothing BTST buys expires overnight."""
         self.assertEqual(self.worker._scan_expiry(self.TODAY), self.EXPIRY)
         self.worker.contract_resolver.get_current_week_expiry.return_value = self.TODAY
         self.assertEqual(self.worker._scan_expiry(self.TODAY), self.NEXT_EXPIRY)
@@ -16154,6 +16247,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._sides["CE"].contract["expiry_date"], self.NEXT_EXPIRY)
 
     def test_btst_scan_skips_a_side_whose_contract_is_held_open(self):
+        """A contract already held open by a carried leg is never re-armed, so two legs cannot merge into one
+        broker position.
+        """
         held = self._contract_for(self.EXPIRY, 22600, "CE")
         carried = master_file._BTSTSide(
             side="CE", contract=dict(held), trigger=96.0, ref_price=64.0,
@@ -16171,6 +16267,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- trigger / stop --------------------------------------------------------
     def test_trigger_buys_at_market_and_sets_half_fill_stop(self):
+        """A premium below the trigger buys nothing; at/above it BUYs at market and the stop is 50% of the
+        actual fill.
+        """
         self._scan()
         self._set_ltp("CE", 95.0)
         with self._clock("10:00"):
@@ -16192,6 +16291,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(self.worker._paper_positions_active())
 
     def test_btst_both_sides_get_distinct_leg_and_correlation_ids(self):
+        """Each side's leg id and correlation id are unique, because the book, ledger and broker tag all key off
+        them.
+        """
         self._scan()
         self._set_ltp("CE", 97.0)
         self._set_ltp("PE", 92.0)
@@ -16206,6 +16308,9 @@ class BTSTWorkerTests(unittest.TestCase):
         )
 
     def test_stop_sells_and_side_never_reenters_today(self):
+        """A premium above the stop does nothing; at/below it the side is sold, books its loss, and never re-
+        enters that day.
+        """
         side = self._open_ce(fill=97.0)
         quantity = side.position.quantity
         self._set_ltp("CE", 49.0)
@@ -16229,6 +16334,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertFalse(self.worker._paper_positions_active())
 
     def test_no_entry_after_last_entry_time(self):
+        """Entries are accepted strictly before the last entry time (15:14 buys, 15:15 refuses), and the square-
+        off stays the roster's 15:15.
+        """
         # Entries are accepted strictly BEFORE the last entry time (R5).
         self._scan()
         self._set_ltp("CE", 97.0)
@@ -16254,7 +16362,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker.entry_submit_count, 0)
 
     def test_btst_last_entry_later_than_square_off_blocks_live(self):
+        """Live is refused when BTST_LAST_ENTRY_TIME is later than the square-off or the config was rejected;
+        paper is unaffected.
+        """
         def btst_errors():
+            """The BTST-related live config errors for the worker under test."""
             return [
                 error for error in master_file._live_config_errors(self.worker, "BTST")
                 if "BTST" in error
@@ -16268,6 +16380,7 @@ class BTSTWorkerTests(unittest.TestCase):
             self.assertTrue(any("BTST configuration was rejected" in e for e in btst_errors()))
 
     def test_btst_stop_never_fires_on_a_stale_price(self):
+        """A stale cached price never triggers the stop; only a fresh tick at the same price does."""
         side = self._open_ce(fill=97.0)
         self._set_ltp("CE", 40.0)
         snapshot = self.store._ltp_snapshots[(self.SEG, int(side.contract["security_id"]))]
@@ -16298,6 +16411,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- max loss ------------------------------------------------------------
     def test_max_loss_sells_todays_legs_only(self):
+        """Max loss counts only today's legs: a carried leg's big loss is excluded, a breach sells today's legs,
+        latches, and blocks new entries.
+        """
         self.worker.max_loss = 1000.0
         side = self._open_ce(fill=97.0)
         quantity = side.position.quantity
@@ -16351,12 +16467,18 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- live order path -------------------------------------------------------
     def test_btst_live_orders_use_normal_product_through_the_ledger(self):
+        """Live BTST orders carry the NORMAL product both ways, book the broker's real fill, and leave the
+        ledger empty once the leg is closed.
+        """
         class ProductRecordingFake(_FakeShoonya):
+            """Fake Shoonya broker that fills at scripted prices and records the product of each order."""
             def __init__(self):
+                """Script the two fills (entry 98, exit 47) and start with no recorded products."""
                 super().__init__(fill_prices=[98.0, 47.0])
                 self.products = []
 
             def place_market_order(self, symbol, side, quantity, **kwargs):
+                """Record the product, then place the order as the plain fake would."""
                 self.products.append(kwargs.get("product_type"))
                 return super().place_market_order(
                     symbol, side, quantity, order_tag=kwargs.get("order_tag", "")
@@ -16387,12 +16509,14 @@ class BTSTWorkerTests(unittest.TestCase):
         """A fake broker whose per-order outcome is scripted by a callable."""
 
         def __init__(self, outcome):
+            """Remember the callable that decides each order's outcome."""
             super().__init__()
             self._outcome = outcome
             self.status_queries = []
             self.status_result = None
 
         def place_market_order(self, symbol, side, quantity, **kwargs):
+            """Record the order, ask the script for its outcome, and return it as an OrderResult."""
             self.calls.append((symbol, side, quantity))
             self.order_tags.append(kwargs.get("order_tag", ""))
             filled, status, broker_state = self._outcome(side, quantity)
@@ -16407,6 +16531,9 @@ class BTSTWorkerTests(unittest.TestCase):
             )
 
         def get_order_status(self, order_id, *, requested_quantity):
+            """Record the status query and answer it (default: still PENDING/UNKNOWN) unless a test supplied
+            ``status_result``.
+            """
             self.status_queries.append(order_id)
             if self.status_result is not None:
                 return self.status_result(order_id, requested_quantity)
@@ -16421,12 +16548,17 @@ class BTSTWorkerTests(unittest.TestCase):
             )
 
     def _events(self):
+        """Capture every published trade event into a list the test can inspect."""
         events: list[dict] = []
         self.worker.publish_trade_event = lambda event: events.append(event)
         return events
 
     def test_btst_indeterminate_entry_goes_to_the_orphan_sweep(self):
+        """An indeterminate live entry is never booked, goes to the orphan sweep, retires the side, and is never
+        bought a second time.
+        """
         def outcome(side, quantity):
+            """Entry: a 20-lot partial that is still open (indeterminate)."""
             return 20, OrderStatus.PARTIAL, "OPEN"  # non-terminal partial
 
         self._scan()
@@ -16453,7 +16585,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([call[1] for call in fake.calls], ["BUY"])
 
     def test_btst_unconfirmed_exit_stays_open_and_retries_only_the_remainder(self):
+        """An exit the broker did not fully confirm leaves the side OPEN (EXIT_FAILED) and the retry sells only
+        the unsold remainder.
+        """
         def outcome(side, quantity):
+            """Buy fills fully; the first sell fills 20 and cancels the rest; later sells fill fully."""
             if side == "BUY":
                 return quantity, OrderStatus.FILLED, "COMPLETE"
             if len(fake.calls) == 2:  # first SELL: 20 filled, rest cancelled
@@ -16490,7 +16626,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.store.execution_ledger.active_states(), ())
 
     def test_btst_max_loss_with_unconfirmed_exit_never_resends_full_quantity(self):
+        """After a max-loss breach with an unconfirmed sell, later polls only query that order and never resend
+        the full quantity.
+        """
         def outcome(side, quantity):
+            """Buy fills fully; every sell stays UNKNOWN/PENDING."""
             if side == "BUY":
                 return quantity, OrderStatus.FILLED, "COMPLETE"
             return 0, OrderStatus.UNKNOWN, "PENDING"  # the SELL's fate is unknown
@@ -16535,7 +16675,10 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([(c[1], c[2]) for c in fake.calls], [("BUY", quantity), ("SELL", quantity)])
 
     def test_btst_stop_and_max_loss_retry_send_one_sell_per_poll(self):
+        """When the stop and the max-loss latch both want the same side sold, only one sell goes out per poll.
+        """
         def outcome(side, quantity):
+            """Buy fills fully; sells stay UNKNOWN/PENDING."""
             if side == "BUY":
                 return quantity, OrderStatus.FILLED, "COMPLETE"
             return 0, OrderStatus.REJECTED, "REJECTED"
@@ -16564,6 +16707,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.worker.trade_event_queue = master_file.queue.Queue()
 
         def drain():
+            """Pull every notice currently waiting on the trade-event queue and return them as a list."""
             out = []
             event_queue = self.worker.trade_event_queue
             while not event_queue.empty():
@@ -16573,6 +16717,9 @@ class BTSTWorkerTests(unittest.TestCase):
         return drain
 
     def _book_leg(self, **overrides):
+        """Build a one-lot PAPER CE CarriedLeg entered YESTERDAY (fill 96, stop 48); keyword overrides change
+        single fields.
+        """
         base = {
             "leg_id": "BTST-20261207-CE-AAAA1111", "side": "CE", "mode": "PAPER",
             "broker": str(master_file.LIVE_BROKER), "broker_symbol": "NIFTY-22600-CE",
@@ -16585,9 +16732,11 @@ class BTSTWorkerTests(unittest.TestCase):
         return master_file.CarriedLeg(**base)
 
     def _write_book(self, legs, day=None):
+        """Write ``legs`` (and an optional day record) into the test's overnight book file."""
         master_file.OvernightBook(self.book_path, broker="TEST").save(legs, day=day)
 
     def _load_book(self):
+        """Read the overnight book back from disk, treating YESTERDAY as the previous session."""
         from Dependencies.overnight_book import load_overnight_book
 
         return load_overnight_book(self.book_path, previous_session=self.YESTERDAY)
@@ -16603,19 +16752,27 @@ class BTSTWorkerTests(unittest.TestCase):
         return fresh
 
     def _restore(self, live_confirmed=None, at="09:15"):
+        """Restore the worker from the book on disk at ``at`` (``live_confirmed`` = the broker's confirmed
+        quantities, None when not live).
+        """
         with self._clock(at):
             return self.worker.restore_carried_legs(
                 self._load_book(), live_confirmed=live_confirmed
             )
 
     def _carried_ltp(self, price, security_id=122600):
+        """Push a fresh LTP for a carried leg's contract."""
         self.store.update_ltp_map({(self.SEG, security_id): price})
 
     def _poll(self, at):
+        """Run one poll of the safety cycle at the given IST time with an empty option chain."""
         with self._clock(at), self._fake_fetch(self._chain({}, {})):
             self.worker.poll_safety_checks()
 
     def test_square_off_carries_and_writes_book_without_selling(self):
+        """At the 15:15 square-off a PAPER leg is carried (not sold), the book already holds it from the entry,
+        the armed PE buy-stop is cancelled, and the BTST_CARRYING notice stays off the trade books.
+        """
         from Dependencies.session_state import PNL_BEARING_ACTIONS
 
         drain = self._notices()
@@ -16649,6 +16806,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertFalse(notices & PNL_BEARING_ACTIONS)
 
     def test_keyboard_interrupt_carries(self):
+        """Only the listed shutdown reasons carry (Ctrl+C included); MAX_LOSS_BREACH and any unknown reason
+        flatten, and a Ctrl+C leaves the leg open in the book.
+        """
         for reason in (
             "TIME_CUTOFF", "STOP_EVENT", "KEYBOARD_INTERRUPT",
             "SUPERVISOR_EXCEPTION", "MARKET_DATA_UNHEALTHY",
@@ -16668,6 +16828,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([leg.leg_id for leg in self._load_book().legs], [side.leg_id])
 
     def test_restart_before_0925_restores_and_exits_at_0925(self):
+        """After a restart a carried leg is restored, held through 09:24, and sold at 09:25 with its P&L booked
+        in the carried bucket and the book emptied.
+        """
         self._write_book([self._book_leg()])
         self._restart()
         drain = self._notices()
@@ -16701,6 +16864,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._load_book().legs, ())
 
     def test_carried_stop_fires_from_0915(self):
+        """A carried leg's 50% stop is live from 09:15 (not 09:25), using the book's stop level."""
         self._write_book([self._book_leg()])
         self._restart()
         events = self._events()
@@ -16717,6 +16881,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertAlmostEqual(exit_event["pnl"], (47.5 - 96.0) * 75)
 
     def test_expired_or_expiring_carried_leg_exits_at_first_poll(self):
+        """A carried leg whose contract already expired is sold at the first poll; one expiring today waits for
+        the 09:25 exit (it trades until 15:30).
+        """
         legs = [
             self._book_leg(expiry=self.TODAY),
             self._book_leg(
@@ -16752,6 +16919,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._load_book().legs, ())
 
     def test_carried_pnl_excluded_from_todays_max_loss(self):
+        """A carried leg's gap-down loss never counts against today's max loss, but after a crash the restored
+        day record may only tighten that budget, never loosen it.
+        """
         self._write_book([self._book_leg()])
         self._restart()
         self.worker.max_loss = 1000.0
@@ -16786,6 +16956,9 @@ class BTSTWorkerTests(unittest.TestCase):
                     )
 
     def test_crash_resume_skips_btst(self):
+        """Crash-resume from session state skips BTST (its book is the only restore path), so a leg is never
+        restored twice.
+        """
         record = {"position_type": "PaperPosition"}
         with (
             patch.object(master_file, "resumable_open_positions", return_value={"BTST": record}),
@@ -16798,6 +16971,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(sum("overnight book" in line for line in logs.output), 1)
 
     def test_book_save_failure_falls_back_to_flatten(self):
+        """If the book cannot be saved at the cutoff, the carry is refused and the leg is SOLD (never hold a leg
+        nothing remembers), with a save-failed alert.
+        """
         events = self._events()
         drain = self._notices()
         side = self._open_ce()
@@ -16815,6 +16991,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("BTST_BOOK_SAVE_FAILED", [n["action"] for n in drain()])
 
     def test_btst_live_leg_joins_carried_ids_only_after_a_saved_book(self):
+        """A LIVE leg's ledger id joins the carried-ids set only after a save that holds it succeeds, is
+        replaced not mutated, and leaves again once the leg is sold.
+        """
         self._scan()
         self.worker.live_trading = True
         drain = self._notices()
@@ -16862,6 +17041,10 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([leg.leg_id for leg in self._load_book().legs], [pe.leg_id])
 
     def test_btst_restore_adopts_only_broker_confirmed_live_legs(self):
+        """Restore adopts only LIVE legs the broker confirms at the booked size; unconfirmed/foreign legs stay
+        in the book unmanaged, a gone leg is dropped with an alert, and the 09:25 sell books P&L from the
+        book's fill.
+        """
         live = {"mode": "LIVE", "broker": str(master_file.LIVE_BROKER)}
         leg_a = self._book_leg(**live, broker_symbol="BRK-22600-CE")
         leg_b = self._book_leg(
@@ -16924,6 +17107,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {"L-C", "L-F"})
 
     def test_btst_once_a_day_survives_a_restart(self):
+        """After a restart mid-day the open side returns to today's slot (it counts for max loss) and a side
+        that already traded is never re-armed.
+        """
         self._scan()
         self._set_ltp("CE", 97.0)
         self._set_ltp("PE", 92.0)
@@ -16947,6 +17133,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIs(self.worker._sides["PE"], pe)
 
     def test_btst_feed_hold_alert_names_the_carried_legs(self):
+        """A dead feed with a carried LIVE leg publishes ONE MARKET_DATA_HOLD_CARRIED alert naming the leg (once
+        per episode), not a square-off.
+        """
         self._write_book([self._book_leg(mode="LIVE", broker_symbol="BRK-22600-CE")])
         self._restart()
         self.worker.live_trading = True
@@ -16968,6 +17157,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_OPEN)
 
     def test_published_eod_cleanup_keeps_the_overnight_book(self):
+        """End-of-day cleanup of a published session deletes the session state but never the overnight book or
+        its recovery archives, which are the only record of carried legs.
+        """
         folder = self.book_path.parent
         self._write_book([self._book_leg()])
         archive = folder / "btst_overnight_book.20261207T151500000000.recovery.json"
@@ -16987,6 +17179,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(len(self._load_book().legs), 1)
 
     def test_btst_save_before_any_restore_keeps_the_existing_book_legs(self):
+        """A save made before any restore keeps the book's existing legs (unmanaged, with a BTST_LEGS_UNMANAGED
+        alert) instead of silently overwriting them.
+        """
         kept = self._book_leg(mode="LIVE", broker_symbol="BRK-22600-CE")
         self._write_book([kept])
         self._restart()  # startup never called restore_carried_legs
@@ -17003,7 +17198,13 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("BTST_LEGS_UNMANAGED", master_file.dashboard_snapshot.NOTICE_ACTIONS)
 
     def test_btst_inflated_day_record_never_loosens_the_budget(self):
+        """A hand-edited day record can never loosen today's max-loss budget (an inflated one is ignored), while
+        a real recorded loss can tighten it and add sides already traded.
+        """
         def budget(day):
+            """Restart from a book with the given day record and return the worker's resulting daily-loss
+            figure.
+            """
             self._write_book([], day=day)
             self._restart()
             self.worker.realized_pnl = -5000.0  # restored by session state
@@ -17029,6 +17230,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._sides_done_today, frozenset({"CE"}))
 
     def test_btst_restore_preserves_a_leg_whose_adoption_raises(self):
+        """If adopting one live leg raises, that leg is kept in the book unmanaged with an alert, and the other
+        leg is still restored.
+        """
         live = {"mode": "LIVE", "broker": str(master_file.LIVE_BROKER)}
         bad = self._book_leg(**live, broker_symbol="BRK-22600-CE")
         good = self._book_leg(
@@ -17041,6 +17245,7 @@ class BTSTWorkerTests(unittest.TestCase):
         real_adopt = self.store.execution_ledger.adopt_carried
 
         def adopt(spec, quantity):
+            """Raise for the CE leg, otherwise adopt normally."""
             if spec.symbol == "BRK-22600-CE":
                 raise RuntimeError("ledger exploded")
             return real_adopt(spec, quantity)
@@ -17055,6 +17260,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(any(bad.leg_id in str(n) for n in drain()))
 
     def test_btst_second_todays_leg_on_a_taken_side_is_preserved_not_carried(self):
+        """A second leg dated today on an already-taken side is preserved in the book for a manual check, never
+        turned into a carried leg with no 09:25 exit.
+        """
         first = self._book_leg(leg_id="T-1", entry_session=self.TODAY)
         second = self._book_leg(
             leg_id="T-2", entry_session=self.TODAY, broker_symbol="NIFTY-22700-CE",
@@ -17070,7 +17278,11 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(any("T-2" in str(n) for n in drain()))
 
     def test_btst_expired_live_leg_resell_is_throttled(self):
+        """A failed sell of an expired live leg is retried only after the throttle window, so a rejecting broker
+        is not hammered every 2-second poll.
+        """
         def outcome(side, quantity):
+            """Every sell is rejected with nothing filled."""
             return 0, OrderStatus.REJECTED, "REJECTED"
 
         self._write_book([self._book_leg(
@@ -17099,6 +17311,9 @@ class BTSTWorkerTests(unittest.TestCase):
         )
 
     def test_btst_paper_exit_without_a_price_warns_it_used_the_entry_price(self):
+        """A paper exit with no price at all (expired contract) books at the ENTRY price and logs a warning
+        saying so.
+        """
         self._write_book([self._book_leg(expiry=self.YESTERDAY)])
         self._restart()
         self._restore()
@@ -17107,7 +17322,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
         self.assertTrue(any("booked at the ENTRY price" in line for line in logs.output))
 
-    # ----- live startup wiring (Task 9) ------------------------------------------
+    # ----- live startup wiring ---------------------------------------------------
     # A NIFTY-looking symbol, so the account audit counts it as real exposure.
     LIVE_SYMBOL = "NIFTY26D1022600CE"
 
@@ -17119,37 +17334,45 @@ class BTSTWorkerTests(unittest.TestCase):
         """
 
         def __init__(self, positions=(), *, positions_result=None, fill_prices=None):
+            """Remember the scripted positions and count each read."""
             super().__init__(fill_prices=fill_prices)
             self.positions = tuple(positions)
             self.positions_result = positions_result
             self.position_reads = 0
 
         def ensure_logged_in(self):
+            """Always logged in."""
             return True
 
         def preload_scrip_master(self):
+            """Pretend the instrument master preload worked."""
             return True
 
         def list_open_orders(self):
+            """No open orders."""
             return BrokerQueryResult.success(())
 
         def list_open_positions(self):
+            """Return the scripted positions (or the per-read script), counting reads."""
             self.position_reads += 1
             if self.positions_result is not None:
                 return self.positions_result(self.position_reads)
             return BrokerQueryResult.success(self.positions)
 
     def _broker_row(self, symbol=None, quantity=75, product="NRML"):
+        """A broker position row for the live symbol (default quantity 75, product NRML)."""
         from Dependencies.broker_contract import OpenPosition
 
         return OpenPosition(symbol or self.LIVE_SYMBOL, quantity, product)
 
     def _live_leg(self, **overrides):
+        """A LIVE book leg written for KOTAK on the live symbol; overrides change single fields."""
         base = {"mode": "LIVE", "broker": "KOTAK", "broker_symbol": self.LIVE_SYMBOL}
         base.update(overrides)
         return self._book_leg(**base)
 
     def _paper_pe_leg(self):
+        """A PAPER PE book leg, used to check paper legs are restored but never excused."""
         return self._book_leg(
             leg_id="P-1", side="PE", broker_symbol="NIFTY-22300-PE", security_id=222300,
             strike=22300, correlation_id="PPPP1111", role="P",
@@ -17161,6 +17384,7 @@ class BTSTWorkerTests(unittest.TestCase):
         live_keys = {f"{prefix}_LIVE_TRADING" for prefix in live}
 
         def live_env(name, default=False):
+            """Environment stub: only the named strategies request live trading."""
             del default
             return name in live_keys
 
@@ -17178,9 +17402,13 @@ class BTSTWorkerTests(unittest.TestCase):
         return count, audit, restored
 
     def _btst_errors(self):
+        """The BTST live-config errors for the worker under test."""
         return master_file._live_config_errors(self.worker, "BTST")
 
     def test_btst_live_refused_on_unsupported_broker(self):
+        """BTST live needs a broker whose position product is NRML (KOTAK, ZERODHA, MSTOCK); other brokers are
+        refused, and other strategies are unaffected.
+        """
         for broker in ("SHOONYA", "FLATTRADE", "DHAN", "SOMETHING"):
             with self.subTest(broker=broker), patch.object(master_file, "LIVE_BROKER", broker):
                 self.assertTrue(any("LIVE_BROKER" in error for error in self._btst_errors()))
@@ -17195,12 +17423,18 @@ class BTSTWorkerTests(unittest.TestCase):
             )
 
     def test_btst_live_refused_when_product_not_intraday(self):
+        """BTST live is refused unless LIVE_PRODUCT_TYPE is INTRADAY, so other strategies' orders can never
+        merge into its overnight legs.
+        """
         with patch.object(master_file, "LIVE_PRODUCT_TYPE", "NORMAL"):
             self.assertTrue(any("LIVE_PRODUCT_TYPE" in error for error in self._btst_errors()))
         with patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"):
             self.assertFalse(any("LIVE_PRODUCT_TYPE" in error for error in self._btst_errors()))
 
     def test_btst_live_refused_when_book_directory_not_writable(self):
+        """BTST live is refused when the book's folder cannot be written (a file is in the way), but a folder
+        that does not exist yet is fine.
+        """
         blocker = self.book_path.parent / "a_file"
         blocker.write_text("x", encoding="utf-8")
         with patch.object(master_file, "BTST_BOOK_FILE", str(blocker / "book.json")):
@@ -17213,6 +17447,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertFalse(any("BTST_BOOK_FILE" in error for error in self._btst_errors()))
 
     def test_startup_excuses_and_adopts_matching_book_legs(self):
+        """Startup excuses and adopts only matching LIVE book legs for this broker (never paper or another
+        broker's), places no order, and freezes nothing.
+        """
         live = self._live_leg()
         foreign = self._live_leg(
             leg_id="L-Z", broker="ZERODHA", broker_symbol="NIFTY26D1022700CE",
@@ -17252,6 +17489,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertNotIn("BTST_LEGS_UNMANAGED", [n["action"] for n in notices])
 
     def test_book_live_legs_without_btst_live_disarm_everyone_and_alert(self):
+        """If the book holds LIVE legs but BTST is not armed live, nothing is excused so everyone stays on
+        paper, and the operator is alerted.
+        """
         live = self._live_leg()
         self._write_book([live, self._paper_pe_leg()])
         self._restart()
@@ -17282,6 +17522,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "P-1"})
 
     def test_book_leg_missing_at_broker_removed_with_alert(self):
+        """A book leg the broker no longer holds is dropped from the book with an alert (closed outside the
+        runner).
+        """
         live = self._live_leg()
         self._write_book([live])
         self._restart()
@@ -17297,6 +17540,9 @@ class BTSTWorkerTests(unittest.TestCase):
         ))
 
     def test_btst_exit_on_its_own_carried_contract_is_not_refused(self):
+        """BTST selling its own carried contract is not refused by the collision guard that blocks other
+        strategies from declared contracts.
+        """
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[70.0])
@@ -17313,6 +17559,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(carried.state, master_file.BTST_DONE)
 
     def test_expired_book_leg_still_at_broker_is_restored_and_sold_at_first_poll(self):
+        """An expired book leg still held at the broker is restored and sold at the first poll."""
         self._write_book([self._live_leg(expiry=self.YESTERDAY)])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[1.0])
@@ -17325,10 +17572,14 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
 
     def test_reconciliation_read_failure_disarms_everyone(self):
+        """If the broker positions cannot be read during BTST reconciliation, nothing is armed live and all
+        strategies stay on paper.
+        """
         self._write_book([self._live_leg()])
         self._restart()
 
         def positions(read_number):
+            """Let the audit's read succeed, then make the reconciliation's read fail."""
             if read_number == 1:  # the audit's read
                 return BrokerQueryResult.success((self._broker_row(),))
             return BrokerQueryResult.indeterminate("timeout")
@@ -17346,6 +17597,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(len(self._load_book().legs), 1, "kept for a manual check")
 
     def test_paper_start_restores_paper_legs_and_preserves_live_ones(self):
+        """With BTST not live, paper legs are restored as usual and live legs are preserved in the book
+        unmanaged.
+        """
         live = self._live_leg()
         self._write_book([live, self._paper_pe_leg()])
         self._restart()
@@ -17355,6 +17609,8 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "P-1"})
 
     def test_unreadable_book_sets_no_excusal_and_alerts(self):
+        """An unreadable book excuses nothing and alerts, so the audit protects against whatever it may hold.
+        """
         self.book_path.write_text("{not json", encoding="utf-8")
         self._restart()
         drain = self._notices()
@@ -17367,6 +17623,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(any("unreadable" in str(n) for n in drain()))
 
     def test_duplicate_book_symbols_are_never_excused(self):
+        """Two book legs on one contract are never excused, since the broker's single netted row cannot be
+        matched leg by leg.
+        """
         first = self._live_leg()
         second = self._live_leg(
             leg_id="L-2", entry_session=self.TODAY, correlation_id="DDDD2222",
@@ -17380,6 +17639,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.store.overnight_declared_legs, {})
 
     def test_live_enabled_log_prints_the_worker_product(self):
+        """The 'LIVE TRADING ENABLED' log line prints each worker's own order product (BTST NORMAL, others
+        INTRADAY), so the operator sees what will really be sent.
+        """
         renko = TestStartupLiveExposureWiring._Worker("Renko")
         renko.order_product_type = "INTRADAY"
         with self.assertLogs(master_file.logger, level="WARNING") as logs:
@@ -17389,6 +17651,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(any("Renko" in line and "product=INTRADAY" in line for line in enabled))
 
     def test_btst_restore_runs_only_once(self):
+        """The book restore runs once per process: a second call restores nothing, logs an error and sends an
+        alert instead of managing one leg twice.
+        """
         self._write_book([self._paper_pe_leg()])
         self._restart()
         self.assertEqual(self._restore(), 1)
@@ -17399,6 +17664,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(any("second time" in str(n) for n in drain()), "never silent")
 
     def test_btst_restore_preserves_a_leg_whose_rebuild_or_subscription_fails(self):
+        """A leg that cannot be rebuilt or subscribed is kept in the book unmanaged with an alert, while the
+        other legs are still restored.
+        """
         good = self._paper_pe_leg()
         bad_side = self._book_leg(leg_id="B-SIDE")
         bad_sub = self._book_leg(
@@ -17412,11 +17680,13 @@ class BTSTWorkerTests(unittest.TestCase):
         real_register = self.store.register_option_subscription
 
         def side_from(leg, live_state):
+            """Raise for the B-SIDE leg, otherwise rebuild normally."""
             if leg.leg_id == "B-SIDE":
                 raise ValueError("corrupt leg")
             return real_side(leg, live_state)
 
         def register(subscription, *, owner_id):
+            """Raise for the 122700 contract, otherwise subscribe normally."""
             if subscription.security_id == 122700:
                 raise RuntimeError("pool exploded")
             return real_register(subscription, owner_id=owner_id)
@@ -17436,6 +17706,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("B-SUB", text)
 
     def test_confirmed_live_leg_whose_adoption_raises_freezes_entries_and_alerts(self):
+        """If a broker-confirmed (excused) leg cannot be adopted, new live entries are FROZEN and the operator
+        is alerted, because the audit's backstop is gone.
+        """
         live = self._live_leg()
         self._write_book([live])
         self._restart()
@@ -17459,6 +17732,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("FROZEN", unmanaged[0]["direction"])
 
     def test_confirmed_live_todays_leg_on_a_taken_slot_freezes_entries(self):
+        """A confirmed live leg dated today whose slot is already taken stays unmanaged, so entries are frozen
+        and the leg is named.
+        """
         first = self._live_leg(leg_id="T-1", entry_session=self.TODAY)
         second = self._live_leg(
             leg_id="T-2", entry_session=self.TODAY, broker_symbol="NIFTY26D1022700CE",
@@ -17476,6 +17752,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("T-2", reason)
 
     def test_stale_paper_legs_dropped_are_counted_in_the_restore_notice(self):
+        """Stale PAPER legs dropped by the loader are counted in the BTST_RESTORED notice, so the operator knows
+        they existed.
+        """
         stale = self._book_leg(entry_session=date(2026, 12, 1))
         self._write_book([stale])
         self._restart()
@@ -17486,6 +17765,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("1 stale PAPER leg(s) dropped", restored[0]["direction"])
 
     def test_startup_notice_is_sent_on_a_pre_open_poll_not_at_0915(self):
+        """A restore notice buffered before the notifier exists is delivered on the very next poll wait (even
+        the 09:00 pre-open one), not at 09:15.
+        """
         # A notice raised before the queue is attached (the startup restore)
         # is buffered; the very next poll wait -- even the pre-open one at
         # 09:00 -- must hand it over, not the first trading poll at 09:15.
@@ -17500,8 +17782,13 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._pending_notices, [])
 
     def test_btst_candidate_left_unarmed_by_an_early_return_names_its_legs(self):
+        """When live arming stops early (here: broker login fails), each BTST candidate still names its
+        unmanaged live legs and the reason.
+        """
         class LoginFails(self._StartupBroker):
+            """A broker whose login always fails."""
             def ensure_logged_in(self):
+                """Report the login as failed."""
                 return False
 
         self._write_book([self._live_leg()])
@@ -17516,6 +17803,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn(self.LIVE_SYMBOL, unmanaged[0]["direction"])
 
     def test_btst_promotion_refusal_names_its_unmanaged_live_legs(self):
+        """A live promotion is refused with a message naming BTST's unmanaged live book legs, so the dashboard
+        cannot arm live over them.
+        """
         live = self._live_leg()
         self._write_book([live])
         self._restart()
@@ -17531,7 +17821,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertIn("BTST overnight book holds LIVE legs", reason)
         self.assertIn(live.leg_id, reason)
 
-    # ----- final-review fix wave -----------------------------------------------
+    # ----- excusal refresh, freeze lift, BTST-off alert, feed-hold timed exits --
     def _kotak(self):
         """The live-broker settings every BTST live test in this block runs under."""
         return (
@@ -17541,6 +17831,9 @@ class BTSTWorkerTests(unittest.TestCase):
         )
 
     def test_btst_todays_carried_live_leg_raises_no_shutdown_warning(self):
+        """A leg BTST opened today and carries is its own excused exposure, so the nightly 'account not flat'
+        warning stays quiet for it but still fires for any other broker row.
+        """
         # F1: a leg BTST opened TODAY and carries is BTST's own, not "unknown
         # exposure" -- the nightly advisory must stay quiet about it.
         self._scan()
@@ -17567,10 +17860,14 @@ class BTSTWorkerTests(unittest.TestCase):
             self.assertTrue(master_file._warn_if_account_not_flat(self.store, client, None))
 
     def test_btst_paper_worker_never_writes_the_excusal(self):
+        """A paper BTST worker never writes the audit excusal."""
         self._open_ce()
         self.assertEqual(self.store.overnight_declared_legs, {})
 
     def test_btst_sold_carried_leg_stops_being_excused(self):
+        """Once a carried leg is sold at 09:25 it leaves the excusal at once, so a leftover broker row would be
+        flagged again.
+        """
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[120.0])
@@ -17587,6 +17884,7 @@ class BTSTWorkerTests(unittest.TestCase):
             self.assertTrue(master_file._warn_if_account_not_flat(self.store, client, None))
 
     def test_btst_failed_save_keeps_only_still_open_excused_legs(self):
+        """When a book save fails the excusal only shrinks (never adds), and a sold leg still leaves it."""
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[120.0])
@@ -17604,6 +17902,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.store.overnight_declared_legs, {}, "a sold leg always leaves")
 
     def test_freeze_lifts_while_btst_holds_a_carried_live_leg(self):
+        """A freeze set by another strategy lifts even while BTST holds a cleanly open carried leg, so that leg
+        does not pin the freeze all session.
+        """
         # F2: another strategy's ambiguous order froze entries and then
         # resolved flat; BTST's cleanly open carried leg must not pin the
         # freeze for the rest of the session.
@@ -17620,6 +17921,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertFalse(self.store.execution_safety.entry_freeze_snapshot()[0])
 
     def test_freeze_stays_when_the_active_leg_is_not_carried(self):
+        """An active ledger leg that is NOT declared carried still blocks the unfreeze (behaviour unchanged for
+        everyone else).
+        """
         # Unchanged behaviour: an active leg that is NOT a carried id blocks.
         self._write_book([self._live_leg()])
         self._restart()
@@ -17634,6 +17938,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertTrue(self.store.execution_safety.entry_freeze_snapshot()[0])
 
     def test_freeze_stays_while_a_carried_leg_is_not_cleanly_open(self):
+        """A carried leg that is not cleanly open (an exit has started) keeps the freeze in place."""
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()])
@@ -17653,6 +17958,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- F3: BTST not built, its book still holds live legs ------------------
     def _no_btst_alert(self, workers=()):
+        """Run the no-BTST-worker book check at 09:12 as KOTAK; return whether it alerted and every event it
+        queued.
+        """
         event_queue = master_file.queue.Queue()
         with (
             self._clock("09:12"),
@@ -17665,9 +17973,13 @@ class BTSTWorkerTests(unittest.TestCase):
         return raised, events
 
     def _book_files(self):
+        """Sorted names of every file in the book's folder (to prove nothing was archived or added)."""
         return sorted(path.name for path in self.book_path.parent.iterdir())
 
     def test_btst_off_with_live_book_legs_alerts_without_touching_the_book(self):
+        """With BTST off, a book holding LIVE legs alerts (naming only the live leg) and the book file is never
+        written, moved or archived.
+        """
         self._write_book([self._live_leg(), self._paper_pe_leg()])
         before = self.book_path.read_bytes()
         files = self._book_files()
@@ -17683,6 +17995,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._book_files(), files, "never archived")
 
     def test_btst_off_with_unreadable_book_alerts(self):
+        """With BTST off, an unreadable book also alerts, and the file is left exactly as it was."""
         self.book_path.write_text("{not json", encoding="utf-8")
         raised, events = self._no_btst_alert()
         self.assertTrue(raised)
@@ -17691,6 +18004,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.book_path.read_text(encoding="utf-8"), "{not json")
 
     def test_btst_off_quiet_without_live_legs_or_when_btst_runs(self):
+        """With BTST off the check stays quiet for no book, paper-only legs, another broker's legs, or when a
+        BTST worker is running.
+        """
         self.assertEqual(self._no_btst_alert(), (False, []), "no book at all")
         self._write_book([self._paper_pe_leg()])
         self.assertEqual(self._no_btst_alert(), (False, []), "paper legs only")
@@ -17700,11 +18016,13 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._no_btst_alert([self.worker]), (False, []), "BTST manages it")
 
     def test_main_checks_the_book_when_btst_is_not_built(self):
+        """main() runs the BTST-off book check (and only main does)."""
         calls = TestDeclaredCarriedLegs._calls_by_function("_alert_btst_book_without_worker")
         self.assertEqual(list(calls), ["main"])
 
     # ----- F4 / R7: feed outage never strands a carried leg -------------------
     def _unhealthy(self):
+        """Patch the feed-health snapshot to say 'unhealthy long enough to liquidate'."""
         health = SimpleNamespace(
             monitoring=True, entry_allowed=False, liquidation_required=True,
             reasons=("feed stale",), unhealthy_seconds=31.0, healthy_streak=0,
@@ -17712,6 +18030,8 @@ class BTSTWorkerTests(unittest.TestCase):
         return patch.object(self.store.market_data_health, "snapshot", return_value=health)
 
     def test_feed_hold_still_runs_the_carried_0925_exit(self):
+        """On a dead feed the carried leg's 09:25 exit still runs (it needs no price), and not before 09:25.
+        """
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[110.0])
@@ -17730,6 +18050,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._load_book().legs, ())
 
     def test_feed_hold_keeps_a_leg_expiring_today_until_0925(self):
+        """On a dead feed a leg expiring today is still held until 09:25; expiring today alone is not a reason
+        to sell at the open.
+        """
         self._write_book([self._live_leg(expiry=self.TODAY)])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[3.0])
@@ -17754,6 +18077,9 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([call[1] for call in client.calls], ["SELL"])
 
     def test_feed_hold_never_fires_the_price_stop(self):
+        """On a dead feed the price stop never fires (it needs a fresh price), even when the cached premium is
+        under the stop.
+        """
         self._write_book([self._live_leg()])
         self._restart()
         client = self._StartupBroker([self._broker_row()], fill_prices=[40.0])
@@ -17770,6 +18096,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(client.calls, [])
 
     def test_prepare_carry_sells_a_leg_opened_before_today(self):
+        """At shutdown an older leg whose exit is already due is sold, never carried a second night."""
         self._write_book([self._book_leg()])  # a PAPER leg from yesterday
         self._restart()
         events = self._events()
@@ -17782,6 +18109,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._load_book().legs, (), "never carried a second night")
 
     def test_prepare_carry_keeps_an_old_leg_before_its_exit_is_due(self):
+        """An older leg whose exit is not yet due (a morning Ctrl+C) is carried into the restart as usual."""
         # A morning Ctrl+C / stop before 09:25 carries yesterday's leg into the
         # restart (ADR-0024); only a DUE exit makes the carry sell it.
         for at, reason in (("09:10", "KEYBOARD_INTERRUPT"), ("09:18", "STOP_EVENT")):
@@ -17804,12 +18132,16 @@ class BTSTWorkerTests(unittest.TestCase):
                 )
 
     def test_prepare_carry_refuses_when_an_old_leg_sale_is_not_confirmed(self):
+        """If the sale of an older leg is not confirmed, the carry is refused (the lifecycle flattens) while the
+        book still records the leg.
+        """
         self._write_book([self._live_leg()])
         self._restart()
         self._start(self._StartupBroker([self._broker_row()]))
         [carried] = self.worker._carried_sides
 
         def outcome(side, quantity):
+            """Every sell is rejected with nothing filled."""
             return 0, OrderStatus.REJECTED, "REJECTED"
 
         b, p, t = self._kotak()
@@ -17826,6 +18158,9 @@ class BTSTWorkerTests(unittest.TestCase):
 
     # ----- minor 5: BTSTConfig range checks block live ------------------------
     def test_btst_config_range_errors_block_live(self):
+        """Each out-of-range BTST config value (premium band, trigger, stop, scan time) yields exactly one
+        fixed-vocabulary live error.
+        """
         base = master_file.BTST_CONFIG
         cases = {
             "min_premium": master_file.replace(base, min_premium=80.0),

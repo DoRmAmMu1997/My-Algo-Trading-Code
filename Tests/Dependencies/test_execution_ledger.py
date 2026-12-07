@@ -916,6 +916,9 @@ def test_adopt_carried_is_open_and_closable() -> None:
 
 
 def test_adopt_carried_rejects_duplicate_and_mismatched_quantity() -> None:
+    """A bad adoption (wrong quantity, a bool, or a repeated leg) is refused and leaves the ledger untouched, so
+    a carried position is never double-counted.
+    """
     ledger = ExecutionLedger()
 
     with pytest.raises(ValueError, match="confirmed_quantity"):
@@ -932,6 +935,9 @@ def test_adopt_carried_rejects_duplicate_and_mismatched_quantity() -> None:
 
 
 def test_adopt_carried_rejects_an_unfinished_leg_with_the_same_signature() -> None:
+    """Adopting onto a contract that already has an unfinished leg is refused, so two active legs never share
+    one signature.
+    """
     ledger = ExecutionLedger()
     existing = ledger.register(_spec(correlation_id="AAAA1111"))
 

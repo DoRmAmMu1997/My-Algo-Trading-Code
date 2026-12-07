@@ -499,6 +499,8 @@ class ExecutionLedger:
         caller must reconcile first.  The exposure id must be new.
         """
 
+        # `type(...) is not int` (not isinstance) on purpose: a bool is an int
+        # subclass, and True would otherwise pass as a quantity of 1.
         if type(confirmed_quantity) is not int or confirmed_quantity != spec.target_quantity:
             raise ValueError("confirmed_quantity must equal spec.target_quantity")
         with self._lock:

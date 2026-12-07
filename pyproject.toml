@@ -302,6 +302,11 @@ omit = [
 # main at 5d95f1c, identical on Python 3.12, 3.13 and 3.14. The figure grew with
 # the position-group monitor and its tests, not from any change in what CI runs.
 #
+# 77.0 (2026-12-07, PR #266), at the operator's direction: CI measured 77.4% on
+# the BTST worker branch (30f59fb), identical on Python 3.12, 3.13 and 3.14. The
+# figure grew with the BTST worker, the overnight book and their tests, not from
+# any change in what CI runs. The margin is about 0.4pp.
+#
 # USE THE CI NUMBER, NOT A LOCAL ONE. CI installs core + dev + ai + codex-ai
 # only, deliberately (Kotak's official SDK declares pandas<3 and cannot
 # share the audited core environment), so it lacks the optional extras -- the
@@ -318,7 +323,7 @@ omit = [
 # Raising this is deliberate and one-way: only move it UP, and only after a CI
 # run shows real headroom. Lowering it to make a red build pass defeats the gate
 # -- fix the tests instead.
-fail_under = 76.0
+fail_under = 77.0
 precision = 1
 show_missing = true
 skip_covered = false

@@ -1932,6 +1932,11 @@ def _btst_config_range_errors(config: Any) -> list[str]:
     """
 
     def number(name: str) -> float:
+        """Read one config field as a float, or NaN if it is missing/non-numeric.
+
+        NaN is the "fail closed" answer: every comparison above is written as
+        `not <check>` so a NaN makes the check fail and the error is reported.
+        """
         try:
             return float(getattr(config, name))
         except (AttributeError, TypeError, ValueError):
@@ -7409,6 +7414,9 @@ class BasePaperStrategyWorker(threading.Thread):
         flattening = self.lifecycle.start_flattening()
         reason = flattening.shutdown_reason
         try:
+            # `and` short-circuits: `_prepare_carry` (which writes the book) runs
+            # only for a worker that wants to carry for THIS reason. Any False
+            # or exception falls through to the normal flatten below.
             carry = bool(self._carries_on_shutdown(reason) and self._prepare_carry(reason))
         except Exception as exc:  # noqa: BLE001 - failed persist must fall back to flattening
             self.log.exception("Carry preparation raised; flattening instead: %s", exc)
@@ -7420,6 +7428,9 @@ class BasePaperStrategyWorker(threading.Thread):
             # fall through and flatten instead -- never hold an unrecorded leg.
             self.log.info("CARRY | reason=%s | legs persisted; not flattening.", reason)
             self.lifecycle.start_reconciling()
+            # "broker_flat=True" only moves the state machine on: the carried
+            # legs are deliberately still open, and the book (not this flag)
+            # is what remembers them.
             self.lifecycle.record_reconciliation(broker_flat=True)
             self._finish_worker_shutdown(carried=True)
             return
@@ -12190,7 +12201,7 @@ class _BTSTSide:
     ``position`` is an ordinary `PaperPosition`, so the session-state marks
     file and the dashboard read a BTST leg exactly like any other single leg.
     ``leg_id`` and ``correlation_id`` are unique per leg: the overnight book
-    (a later task) keys legs by them, and two equal ids would make it unreadable.
+    keys legs by them, and two equal ids would make the whole book unreadable.
     """
 
     side: str
@@ -12300,8 +12311,9 @@ class BTSTWorker(BasePaperStrategyWorker):
     poll_seconds = 2
     lots = BTST_LOTS
     max_loss = BTST_MAX_LOSS
-    # From the open: carried legs (a later change) are watched from 09:15. The
-    # scan itself waits for its own time inside `_run_scan_if_due`.
+    # From the open: legs carried in from yesterday are watched (stop, expiry
+    # exit) from 09:15. The scan itself waits for its own time inside
+    # `_run_scan_if_due`.
     trading_start_hour = 9
     trading_start_minute = 15
     # The roster's 15:15 cutoff, deliberately NOT derived from
@@ -12324,9 +12336,9 @@ class BTSTWorker(BasePaperStrategyWorker):
         # Today's sides, keyed "CE"/"PE", created by the 09:20 scan. A side the
         # scan skipped is simply absent.
         self._sides: dict[str, _BTSTSide] = {}
-        # Legs carried in from a previous session. Always empty until the
-        # overnight book lands; every helper below already includes them so
-        # that change only has to fill this list.
+        # Legs carried in from a previous session, filled once at startup by
+        # `restore_carried_legs` from the overnight book. Every helper below
+        # includes them, so they keep their stop and their 09:25 exit.
         self._carried_sides: list[_BTSTSide] = []
         # Scan bookkeeping: done once a chain was read (or the window passed).
         self._scan_done = False
@@ -12774,6 +12786,8 @@ class BTSTWorker(BasePaperStrategyWorker):
             )
             return
         now_mono = time.monotonic()
+        # Never retry faster than the shared chain cache refreshes: a quicker
+        # retry would just be served the same cached (possibly failed) answer.
         min_gap = max(float(BTST_SCAN_RETRY_SECONDS), float(OPTION_CHAIN_QUOTE_CACHE_SECONDS))
         if self._last_scan_attempt is not None and now_mono - self._last_scan_attempt < min_gap:
             return
@@ -12969,6 +12983,8 @@ class BTSTWorker(BasePaperStrategyWorker):
                 )
             return False
         self._untrack_orphan_live_leg(entry_leg)
+        # Re-read the quantity: `_place_real_leg` writes the ledger's target
+        # quantity back into `entry_leg`, and the booked position must match it.
         quantity = int(entry_leg["quantity"])
         exec_mode = self._exec_mode_tag(order_result)
         # Only a broker-confirmed complete entry carries a live leg; an
@@ -12982,6 +12998,8 @@ class BTSTWorker(BasePaperStrategyWorker):
         )
 
         today = self._session_date()
+        # Prefer the id the order path wrote back from the ledger, so the book,
+        # the ledger and the broker order tag all carry the very same id.
         correlation_id = str(entry_leg.get("correlation_id") or correlation_id)
         side.position = PaperPosition(
             active=True,
@@ -13003,6 +13021,8 @@ class BTSTWorker(BasePaperStrategyWorker):
         )
         side.state = BTST_OPEN
         side.entry_fill = float(fill)
+        # Stop = a fixed fraction BELOW the real fill (not the 09:20 reference),
+        # e.g. fill 90 with stop_pct 0.5 -> stop 45.
         side.stop = float(fill) * (1.0 - float(self.config.stop_pct))
         side.opened_session = today
         side.correlation_id = correlation_id
@@ -13065,7 +13085,7 @@ class BTSTWorker(BasePaperStrategyWorker):
 
         closed = side.position
         if side.state != BTST_OPEN or not closed.active:
-            return
+            return  # already closed (a stop and a timed exit can race): never sell twice
         order_id = self._next_paper_order_id("SELL")
         exit_price, exit_mark_is_fresh = self._get_dealable_option_ltp(
             closed.option_exchange_segment,
@@ -13399,7 +13419,12 @@ class BTSTWorker(BasePaperStrategyWorker):
             for side in open_sides
             if side.position.live_leg is not None
         )
+        # `&` on failure keeps only ids that are BOTH already covered by an
+        # earlier good save AND still open: a failed save can shrink the set
+        # but never add to it.
         mine = live_ids if saved else (self._my_carried_ids & live_ids)
+        # The store's set is shared with other workers: take out only OUR old
+        # share, then add our new one, so we never erase theirs.
         others = set(self.store.carried_exposure_ids) - set(self._my_carried_ids)
         self.store.carried_exposure_ids = others | set(mine)
         self._my_carried_ids = frozenset(mine)
@@ -13442,6 +13467,8 @@ class BTSTWorker(BasePaperStrategyWorker):
             symbol = str(live_leg.spec.symbol)
             counts[symbol] = counts.get(symbol, 0) + 1
             held[(symbol, "NRML")] = int(side.position.quantity)
+        # Drop any symbol held by two legs: one dict key would hide one of them,
+        # and an excusal must match the broker's single netted row exactly.
         held = {key: quantity for key, quantity in held.items() if counts[key[0]] == 1}
         if saved:
             declared = held
@@ -13547,6 +13574,8 @@ class BTSTWorker(BasePaperStrategyWorker):
         closed_outside: list[CarriedLeg] = []
         restored: list[_BTSTSide] = []
         for leg in load.legs:
+            # ">=" (not "==") so a leg dated in the future by a clock skew is
+            # still treated as today's: it must count against today's max loss.
             is_todays = leg.entry_session >= today
             if is_todays and leg.side in todays:
                 # Two of today's legs on one side cannot both be managed (one
@@ -13818,6 +13847,8 @@ class BTSTWorker(BasePaperStrategyWorker):
         sink = getattr(self, "dashboard_event_sink", None)
         if event_queue is None and sink is None:
             return
+        # Swap in a fresh list first so a notice published while we are
+        # sending below is queued for the next flush, not lost or sent twice.
         pending, self._pending_notices = self._pending_notices, []
         for event in pending:
             if sink is not None:
@@ -20873,9 +20904,11 @@ def _btst_broker_confirmed_legs(
 
     symbols = {leg.broker_symbol for leg in _btst_live_book_legs(load)}
     if not symbols:
-        return {}
+        return {}  # nothing to confirm, so do not even call the broker
     try:
         result = client.list_open_positions()
+        # Default True: a result object that cannot say whether it is complete
+        # is treated as NOT complete (fail closed).
         if getattr(result, "is_indeterminate", True):
             return None
         confirmed: dict[str, int] = {}
@@ -20890,6 +20923,8 @@ def _btst_broker_confirmed_legs(
                 confirmed[symbol] = confirmed.get(symbol, 0) + quantity
     except Exception:  # noqa: BLE001 - an SDK failure must fail closed, quietly
         return None
+    # A net quantity of zero (a long and a short that cancelled) means the
+    # broker holds nothing: leave the symbol out so the restore sees it as closed.
     return {symbol: quantity for symbol, quantity in confirmed.items() if quantity}
 
 
@@ -21017,6 +21052,8 @@ def _restore_btst_carried_legs_at_startup(
         live_confirmed = worker._startup_live_confirmed if worker.live_trading else None
         restored += worker.restore_carried_legs(load, live_confirmed=live_confirmed)
         if live_confirmed is None:
+            # BTST is not live: no leg was excused, so the account audit (not
+            # this check) is what protects the operator from unmanaged legs.
             continue
         # The audit EXCUSED these legs (the broker confirmed them), yet the
         # restore could not manage them: a real position with no stop and no
@@ -21109,6 +21146,11 @@ def _configure_startup_live_trading(
             _alert_btst_live_legs_not_excused(worker, worker._startup_book_load)
 
     def _btst_candidates_not_armed(why: str) -> None:
+        """Warn that each BTST live candidate's carried LIVE legs are NOT covered.
+
+        Call this on every early-return path that leaves startup on paper.
+        ``why`` is a short fixed-vocabulary reason shown in the alert.
+        """
         # Startup is about to leave every strategy on paper: a BTST candidate's
         # LIVE book legs are then neither excused nor managed.
         for btst in btst_candidates:

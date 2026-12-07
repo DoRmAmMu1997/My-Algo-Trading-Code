@@ -11,7 +11,11 @@ from atomic_json import write_json_atomic
 
 
 class WriteJsonAtomicTests(unittest.TestCase):
+    """Pins the shared atomic writer that the session state and the overnight book both rely on."""
     def test_write_json_atomic_publishes_whole_document_and_leaves_no_tmp(self) -> None:
+        """A reader sees a whole document (durable or not) and no stray .tmp sibling is left behind, so a crash
+        never publishes a half-written file.
+        """
         with tempfile.TemporaryDirectory() as tmp:
             target = Path(tmp) / "nested" / "doc.json"
             for durable in (True, False):
