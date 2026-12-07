@@ -17726,6 +17726,28 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([e["action"] for e in events if e["action"] == "EXIT"], ["EXIT"])
         self.assertEqual(self._load_book().legs, (), "never carried a second night")
 
+    def test_prepare_carry_keeps_an_old_leg_before_its_exit_is_due(self):
+        # A morning Ctrl+C / stop before 09:25 carries yesterday's leg into the
+        # restart (ADR-0024); only a DUE exit makes the carry sell it.
+        for at, reason in (("09:10", "KEYBOARD_INTERRUPT"), ("09:18", "STOP_EVENT")):
+            with self.subTest(at=at):
+                self._write_book([self._live_leg()])
+                self._restart()
+                client = self._StartupBroker([self._broker_row()], fill_prices=[110.0])
+                self._start(client)
+                [carried] = self.worker._carried_sides
+                b, p, t = self._kotak()
+                with (
+                    b, p, t, patch.object(master_file, "execution_client", client),
+                    self._clock(at),
+                ):
+                    self.assertTrue(self.worker._prepare_carry(reason))
+                self.assertEqual(carried.state, master_file.BTST_OPEN)
+                self.assertEqual(client.calls, [], "no SELL before the exit is due")
+                self.assertEqual(
+                    [leg.leg_id for leg in self._load_book().legs], [carried.leg_id]
+                )
+
     def test_prepare_carry_refuses_when_an_old_leg_sale_is_not_confirmed(self):
         self._write_book([self._live_leg()])
         self._restart()

@@ -13175,8 +13175,9 @@ class BTSTWorker(BasePaperStrategyWorker):
         1. today's still-armed buy-stops are cancelled (nobody watches them);
         2. an unresolved indeterminate entry (orphan) is swept first, and if
            one remains the legs are NOT carried -- it is not in the book;
-        2a. a leg opened BEFORE today is sold, never carried a second night
-           (ruling R7); if that sale is not confirmed nothing is carried;
+        2a. a leg opened BEFORE today whose 09:25/expiry exit is already due
+           is sold, never carried a second night (ruling R7); if that sale is
+           not confirmed nothing is carried;
         3. a LIVE side must be cleanly, fully open in the ledger (no exit
            half-done), or the book's quantity would not match the broker's;
         4. the book save must succeed.
@@ -13194,18 +13195,21 @@ class BTSTWorker(BasePaperStrategyWorker):
                 "flattening instead | reason=%s", reason,
             )
             return False
-        # Ruling R7: a leg opened BEFORE today is never carried a second night
-        # (its 09:25 / expiry exit was missed, e.g. during a feed outage). It
-        # is sold now; a sale that does not confirm refuses the whole carry, so
-        # the lifecycle flattens and retries instead of re-carrying it.
+        # Ruling R7: a leg opened BEFORE today is never carried a second night.
+        # Once its exit is DUE (09:25 or later, or its expiry reached) and it
+        # is still open -- e.g. a feed outage skipped the exit -- it is sold
+        # now; a sale that does not confirm refuses the whole carry, so the
+        # lifecycle flattens and retries instead of re-carrying it. Before its
+        # exit is due (a morning Ctrl+C or restart) it is carried as usual and
+        # the next start exits it by the rules.
         today = self._session_date()
+        minute = self._now_minute()
         for side in self._all_sides():
             if side.state != BTST_OPEN or not self._is_carried(side, today):
                 continue
-            exit_reason = (
-                self._carried_exit_reason(side, today, self.config.exit_minute)
-                or str(BTST_LOGIC.EXIT_NEXT_DAY)
-            )
+            exit_reason = self._carried_exit_reason(side, today, minute)
+            if not exit_reason:
+                continue
             self.log.error(
                 "BTST %s leg %s was opened on %s and is still open at %s; selling it "
                 "rather than carrying it a second night | reason=%s",
