@@ -4318,6 +4318,50 @@ class TestLongStrangleWorker(unittest.TestCase):
 
         self.assertAlmostEqual(worker.realized_pnl, -10.0 * quantity)
 
+    def test_order_product_defaults_to_live_product_and_is_overridable(self):
+        """Live orders carry the worker's own product; the default is unchanged.
+
+        An ordinary worker must keep sending the module-level
+        ``LIVE_PRODUCT_TYPE``; a worker whose ``order_product_type`` is set
+        (as BTST will, to the overnight "NORMAL") must send that instead.
+        """
+
+        class ProductRecordingFake(_FakeShoonya):
+            def __init__(self):
+                super().__init__()
+                self.products = []
+
+            def place_market_order(self, symbol, side, quantity, **kwargs):
+                self.products.append(kwargs.get("product_type"))
+                return super().place_market_order(
+                    symbol, side, quantity, order_tag=kwargs.get("order_tag", "")
+                )
+
+        def run_live_entry(worker, store):
+            worker.live_trading = True
+            store.update_ltp_map({
+                (master_file.NIFTY_INDEX_EXCHANGE_SEGMENT,
+                 master_file.NIFTY_INDEX_SECURITY_ID): 22510.0,
+                (master_file.OPTION_EXCHANGE_SEGMENT, 1001): 100.0,
+                (master_file.OPTION_EXCHANGE_SEGMENT, 2002): 90.0,
+            })
+            fake = ProductRecordingFake()
+            with patch.object(master_file, "execution_client", fake):
+                worker._enter_both_legs()
+            return fake.products
+
+        worker, store = self._make_worker()
+        self.assertEqual(worker.order_product_type, master_file.LIVE_PRODUCT_TYPE)
+        default_products = run_live_entry(worker, store)
+        self.assertTrue(default_products)
+        self.assertEqual(set(default_products), {master_file.LIVE_PRODUCT_TYPE})
+
+        worker, store = self._make_worker()
+        worker.order_product_type = "NORMAL"
+        override_products = run_live_entry(worker, store)
+        self.assertTrue(override_products)
+        self.assertEqual(set(override_products), {"NORMAL"})
+
     def test_stopping_ce_leaves_pe_active(self):
         """Independent legs: a CE stop-out must not disturb the PE leg."""
         worker, store = self._make_worker()

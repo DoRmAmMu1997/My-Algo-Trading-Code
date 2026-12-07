@@ -5079,6 +5079,14 @@ class BasePaperStrategyWorker(threading.Thread):
         # rather than assumed at each use site.
         self.entry_submit_count: int = 0
 
+        # Broker product code this worker's LIVE orders are sent with. Every
+        # worker defaults to the module-wide LIVE_PRODUCT_TYPE (normally
+        # "INTRADAY"), so nothing changes for existing strategies. A worker
+        # that carries positions overnight (BTST) overrides it with "NORMAL";
+        # entry AND exit read this same attribute, because a NORMAL position
+        # closed with an INTRADAY order would not net off at the broker.
+        self.order_product_type: str = LIVE_PRODUCT_TYPE
+
         # Latest strategy-frame fingerprint. Workers only re-run when the
         # latest strategy candle changed. Without this gate the fetcher's
         # 2-second polling would force every signal to recompute every poll.
@@ -5938,7 +5946,7 @@ class BasePaperStrategyWorker(threading.Thread):
                 side=side,
                 quantity=submit_quantity,
                 exchange_segment=LIVE_EXCHANGE_SEGMENT,
-                product_type=LIVE_PRODUCT_TYPE,
+                product_type=self.order_product_type,
                 order_tag=attempt_handle.order_tag,
             )
             if isinstance(raw_result, OrderResult):
