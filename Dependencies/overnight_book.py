@@ -270,10 +270,16 @@ class OvernightBook:
         self._archived = False
 
     def _archive_previous_file(self) -> None:
-        """Move an existing book aside before this process's first save.
+        """Copy an existing book aside before this process's first save.
 
-        Uses ``os.replace`` (not copy-then-delete) so a crash leaves the whole
-        old file in exactly one place.  Same pattern as the session state.
+        The active book is COPIED, never moved: the original stays in place
+        until `write_json_atomic` atomically replaces it with the new document.
+        Moving it first would leave NO active book if the process crashed (or
+        the write failed) in between -- and the loader treats a missing book as
+        an empty one, so the carried legs would silently drop out of the next
+        restore. The copy is durable (temp file, flush + fsync, then rename),
+        so an archive is either complete or absent, and it is byte-for-byte,
+        so even an unreadable book is preserved as it was.
 
         A previous book that is readable but holds no legs and no day record
         has nothing worth keeping, so it is simply overwritten (otherwise every
@@ -289,8 +295,14 @@ class OvernightBook:
         suffix = self.path.suffix
         stem = self.path.name[: -len(suffix)] if suffix else self.path.name
         archive = self.path.with_name(f"{stem}.{timestamp}.recovery{suffix}")
-        os.replace(self.path, archive)
-        log.warning("Archived the previous overnight book before saving: %s", archive)
+        data = self.path.read_bytes()
+        tmp_path = archive.with_name(archive.name + ".tmp")
+        with open(tmp_path, "wb") as handle:
+            handle.write(data)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_path, archive)
+        log.warning("Archived a copy of the previous overnight book before saving: %s", archive)
 
     def save(self, legs: Sequence[CarriedLeg], *, day: DayRecord | None = None) -> None:
         """Durably write the full set of carried legs (an empty set is written, not deleted).

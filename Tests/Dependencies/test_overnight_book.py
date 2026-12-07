@@ -9,7 +9,9 @@ import unittest
 from datetime import date
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
+import overnight_book
 from overnight_book import (
     SCHEMA_VERSION,
     CarriedLeg,
@@ -180,6 +182,24 @@ class OvernightBookTests(unittest.TestCase):
         # A second save in the same process must not archive again.
         book.save([_leg(), _leg(leg_id="L2")])
         self.assertEqual(len(list(self.path.parent.glob("*.recovery.json"))), 1)
+
+    def test_failed_first_save_keeps_the_active_book_in_place(self) -> None:
+        # The archive is a COPY: if the write that follows fails (or the
+        # process dies in between), the active book must still hold its legs,
+        # never vanish and reload as an empty book.
+        OvernightBook(self.path, broker="ZERODHA").save([_leg()])
+        before = self.path.read_bytes()
+        book = OvernightBook(self.path, broker="ZERODHA")
+        failing_write = mock.patch.object(
+            overnight_book, "write_json_atomic", side_effect=OSError("disk full")
+        )
+        with failing_write, self.assertRaises(OSError):
+            book.save([])
+        self.assertEqual(self.path.read_bytes(), before)
+        self.assertEqual(len(load_overnight_book(self.path, previous_session=TODAY).legs), 1)
+        archives = list(self.path.parent.glob("*.recovery.json"))
+        self.assertEqual([a.read_bytes() for a in archives], [before])
+        self.assertEqual(list(self.path.parent.glob("*.tmp")), [])
 
     def test_first_save_skips_archiving_an_empty_previous_book(self) -> None:
         # Nothing worth keeping (no legs, no day record): overwrite, no archive.

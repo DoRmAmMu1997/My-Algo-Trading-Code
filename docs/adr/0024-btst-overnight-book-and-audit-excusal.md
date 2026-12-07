@@ -68,8 +68,10 @@ realised P&L, the part of it that came from carried legs).
 * It fails closed. An unreadable file, a schema mismatch or an invalid value
   (a zero quantity, a duplicate leg id, a non-finite price) yields no legs and an
   `unreadable` note. The runner turns that into an ERROR and an alert. The file
-  is not repaired or deleted: the first later save moves it aside as a
-  `.recovery` archive, so its content is preserved for a human. (A previous file
+  is not repaired or deleted: the first later save COPIES it to a durable
+  `.recovery` archive, so its content is preserved for a human, and only then
+  atomically replaces the active file -- the active book never goes missing,
+  even if that write fails or the process dies mid-save. (A previous file
   that is readable but holds no legs and no day record is simply overwritten,
   so quiet days do not pile up archives.)
 * **Paper legs go stale; live legs never do.** A paper leg older than the
