@@ -7644,6 +7644,31 @@ class TestLiveOrderRouting(unittest.TestCase):
         self.assertFalse(self.worker._live_execution_frozen)
         self.assertFalse(self.store.execution_safety.entry_freeze_snapshot()[0])
 
+    def test_other_worker_live_entry_on_btst_contract_falls_back_to_paper(self):
+        """BTST's own overnight-book legs (excused by the audit) feed the same
+        collision guard: another worker's live entry on that contract sends
+        nothing and is recorded as paper. There is no exemption to test for
+        BTST itself -- the guard only ever refuses OPENING orders."""
+        from Dependencies.broker_contract import OpenPosition
+
+        symbol = self._carried_symbol()
+        self.store.overnight_declared_legs = {(symbol, "NRML"): 75}
+        books = TestDeclaredCarriedLegs._Books([OpenPosition(symbol, 75, "NRML")])
+        with (
+            patch.object(master_file, "LIVE_TOLERATE_DECLARED_CARRIED_LEGS", False),
+            patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"),
+        ):
+            audit = master_file._audit_live_account(books, self.store)
+        self.assertTrue(audit.safe_to_enable_live)
+        self.assertEqual(self.store.declared_carried_symbols, frozenset({symbol}))
+        fake = _FakeShoonya()
+        self.worker.live_trading = True
+        with patch.object(master_file, "execution_client", fake):
+            ok = self.worker.enter_position(direction="LONG", entry_underlying=22500.0)
+        self.assertTrue(ok)
+        self.assertEqual(fake.calls, [])          # never attempted an order
+        self.assertTrue(self.worker.pos.active)   # recorded as paper
+
     def test_a_declared_carried_leg_on_another_contract_does_not_block_the_entry(self):
         fake = _FakeShoonya()
         self.worker.live_trading = True
@@ -17049,3 +17074,325 @@ class BTSTWorkerTests(unittest.TestCase):
             self._poll("09:15")
         self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
         self.assertTrue(any("booked at the ENTRY price" in line for line in logs.output))
+
+    # ----- live startup wiring (Task 9) ------------------------------------------
+    # A NIFTY-looking symbol, so the account audit counts it as real exposure.
+    LIVE_SYMBOL = "NIFTY26D1022600CE"
+
+    class _StartupBroker(_FakeShoonya):
+        """A logged-in broker with fixed books that can also fill exits.
+
+        ``positions_result(read_number)`` (optional) scripts each position read,
+        so a test can make the audit's read succeed and a later one fail.
+        """
+
+        def __init__(self, positions=(), *, positions_result=None, fill_prices=None):
+            super().__init__(fill_prices=fill_prices)
+            self.positions = tuple(positions)
+            self.positions_result = positions_result
+            self.position_reads = 0
+
+        def ensure_logged_in(self):
+            return True
+
+        def preload_scrip_master(self):
+            return True
+
+        def list_open_orders(self):
+            return BrokerQueryResult.success(())
+
+        def list_open_positions(self):
+            self.position_reads += 1
+            if self.positions_result is not None:
+                return self.positions_result(self.position_reads)
+            return BrokerQueryResult.success(self.positions)
+
+    def _broker_row(self, symbol=None, quantity=75, product="NRML"):
+        from Dependencies.broker_contract import OpenPosition
+
+        return OpenPosition(symbol or self.LIVE_SYMBOL, quantity, product)
+
+    def _live_leg(self, **overrides):
+        base = {"mode": "LIVE", "broker": "KOTAK", "broker_symbol": self.LIVE_SYMBOL}
+        base.update(overrides)
+        return self._book_leg(**base)
+
+    def _paper_pe_leg(self):
+        return self._book_leg(
+            leg_id="P-1", side="PE", broker_symbol="NIFTY-22300-PE", security_id=222300,
+            strike=22300, correlation_id="PPPP1111", role="P",
+        )
+
+    def _start(self, client, *, live=("BTST",), others=(), master_live=True, at="09:12"):
+        """Run the real startup order: the live gate, then the book restore."""
+        workers = [self.worker, *others]
+        live_keys = {f"{prefix}_LIVE_TRADING" for prefix in live}
+
+        def live_env(name, default=False):
+            del default
+            return name in live_keys
+
+        with (
+            self._clock(at),
+            patch.object(master_file, "_env_bool", side_effect=live_env),
+            patch.object(master_file, "LIVE_BROKER", "KOTAK"),
+            patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"),
+            patch.object(master_file, "LIVE_TOLERATE_DECLARED_CARRIED_LEGS", False),
+        ):
+            count, audit = master_file._configure_startup_live_trading(
+                workers, self.store, master_live=master_live, client=client
+            )
+            restored = master_file._restore_btst_carried_legs_at_startup(workers)
+        return count, audit, restored
+
+    def _btst_errors(self):
+        return master_file._live_config_errors(self.worker, "BTST")
+
+    def test_btst_live_refused_on_unsupported_broker(self):
+        for broker in ("SHOONYA", "FLATTRADE", "DHAN", "SOMETHING"):
+            with self.subTest(broker=broker), patch.object(master_file, "LIVE_BROKER", broker):
+                self.assertTrue(any("LIVE_BROKER" in error for error in self._btst_errors()))
+        for broker in ("KOTAK", "ZERODHA", "MSTOCK"):
+            with self.subTest(broker=broker), patch.object(master_file, "LIVE_BROKER", broker):
+                self.assertFalse(any("LIVE_BROKER" in error for error in self._btst_errors()))
+        # Other strategies are untouched by BTST's broker rule.
+        with patch.object(master_file, "LIVE_BROKER", "SHOONYA"):
+            renko = TestStartupLiveExposureWiring._Worker("Renko")
+            self.assertFalse(
+                any("LIVE_BROKER" in e for e in master_file._live_config_errors(renko, "RENKO"))
+            )
+
+    def test_btst_live_refused_when_product_not_intraday(self):
+        with patch.object(master_file, "LIVE_PRODUCT_TYPE", "NORMAL"):
+            self.assertTrue(any("LIVE_PRODUCT_TYPE" in error for error in self._btst_errors()))
+        with patch.object(master_file, "LIVE_PRODUCT_TYPE", "INTRADAY"):
+            self.assertFalse(any("LIVE_PRODUCT_TYPE" in error for error in self._btst_errors()))
+
+    def test_btst_live_refused_when_book_directory_not_writable(self):
+        blocker = self.book_path.parent / "a_file"
+        blocker.write_text("x", encoding="utf-8")
+        with patch.object(master_file, "BTST_BOOK_FILE", str(blocker / "book.json")):
+            self.assertTrue(any("BTST_BOOK_FILE" in error for error in self._btst_errors()))
+        # A folder that does not exist YET is fine: the save creates it.
+        with patch.object(
+            master_file, "BTST_BOOK_FILE", str(self.book_path.parent / "new" / "book.json")
+        ):
+            self.assertFalse(any("BTST_BOOK_FILE" in error for error in self._btst_errors()))
+        self.assertFalse(any("BTST_BOOK_FILE" in error for error in self._btst_errors()))
+
+    def test_startup_excuses_and_adopts_matching_book_legs(self):
+        live = self._live_leg()
+        foreign = self._live_leg(
+            leg_id="L-Z", broker="ZERODHA", broker_symbol="NIFTY26D1022700CE",
+            security_id=122700, strike=22700, correlation_id="ZZZZ1111",
+        )
+        self._write_book([live, foreign, self._paper_pe_leg()])
+        self._restart()
+        drain = self._notices()
+        before = self.store.overnight_declared_legs
+        renko = TestStartupLiveExposureWiring._Worker("Renko")
+        client = self._StartupBroker([self._broker_row()])
+
+        count, audit, restored = self._start(client, live=("BTST", "RENKO"), others=(renko,))
+
+        self.assertEqual(count, 2)
+        self.assertTrue(audit.safe_to_enable_live)
+        self.assertIn("declared_carried_positions=1", audit.evidence)
+        self.assertTrue(self.worker.live_trading)
+        self.assertTrue(renko.live_trading)
+        # Only the LIVE leg for this LIVE_BROKER is excused -- never the paper
+        # leg, never another broker's -- and as a NEW dict.
+        self.assertEqual(self.store.overnight_declared_legs, {(self.LIVE_SYMBOL, "NRML"): 75})
+        self.assertIsNot(self.store.overnight_declared_legs, before)
+        self.assertEqual(self.store.declared_carried_symbols, frozenset({self.LIVE_SYMBOL}))
+        self.assertEqual(client.calls, [], "startup places no order")
+        self.assertEqual(restored, 2)  # the live leg AND the paper leg
+        adopted = [s for s in self.worker._carried_sides if s.position.live_leg is not None]
+        self.assertEqual([s.leg_id for s in adopted], [live.leg_id])
+        self.assertEqual(self.store.carried_exposure_ids, {adopted[0].position.live_leg.exposure_id})
+        self.assertEqual(
+            {leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "L-Z", "P-1"}
+        )
+        self.assertIn("BTST_RESTORED", [n["action"] for n in drain()])
+
+    def test_book_live_legs_without_btst_live_disarm_everyone_and_alert(self):
+        live = self._live_leg()
+        self._write_book([live, self._paper_pe_leg()])
+        self._restart()
+        drain = self._notices()
+        renko = TestStartupLiveExposureWiring._Worker("Renko")
+        client = self._StartupBroker([self._broker_row()])
+
+        with self.assertLogs(master_file.logger, level="ERROR") as logs:
+            count, audit, restored = self._start(client, live=("RENKO",), others=(renko,))
+
+        self.assertEqual(count, 0)
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertFalse(renko.live_trading)
+        self.assertFalse(self.worker.live_trading)
+        self.assertEqual(self.store.overnight_declared_legs, {})
+        self.assertTrue(self.store.execution_safety.entry_freeze_snapshot()[0])
+        self.assertTrue(
+            any(self.LIVE_SYMBOL in line and "by hand" in line for line in logs.output)
+        )
+        notices = drain()
+        unmanaged = [n for n in notices if n["action"] == "BTST_LEGS_UNMANAGED"]
+        self.assertEqual(len(unmanaged), 1)
+        self.assertIn(self.LIVE_SYMBOL, unmanaged[0]["direction"])
+        # The paper leg is managed; the live one is kept in the book, NOT
+        # paper-managed.
+        self.assertEqual(restored, 1)
+        self.assertEqual([s.leg_id for s in self.worker._carried_sides], ["P-1"])
+        self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "P-1"})
+
+    def test_book_leg_missing_at_broker_removed_with_alert(self):
+        live = self._live_leg()
+        self._write_book([live])
+        self._restart()
+        drain = self._notices()
+        count, audit, restored = self._start(self._StartupBroker([]))
+        self.assertEqual(count, 1)
+        self.assertTrue(audit.safe_to_enable_live)
+        self.assertEqual(restored, 0)
+        self.assertEqual(self._load_book().legs, ())
+        self.assertEqual(self.store.overnight_declared_legs, {}, "nothing left to excuse")
+        self.assertTrue(any(
+            live.leg_id in str(n) and "closed outside the runner" in str(n) for n in drain()
+        ))
+
+    def test_btst_exit_on_its_own_carried_contract_is_not_refused(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[70.0])
+        self._start(client)
+        [carried] = self.worker._carried_sides
+        # The guard knows the contract (and whatever the fake resolves to).
+        self.store.declared_carried_symbols = frozenset(
+            {self.LIVE_SYMBOL, f"SHOONYA-{master_file.UNDERLYING}-22600-CE"}
+        )
+        self._carried_ltp(71.0)
+        with patch.object(master_file, "execution_client", client):
+            self._poll("09:25")
+        self.assertEqual([(call[1], call[2]) for call in client.calls], [("SELL", 75)])
+        self.assertEqual(carried.state, master_file.BTST_DONE)
+
+    def test_expired_book_leg_still_at_broker_is_restored_and_sold_at_first_poll(self):
+        self._write_book([self._live_leg(expiry=self.YESTERDAY)])
+        self._restart()
+        client = self._StartupBroker([self._broker_row()], fill_prices=[1.0])
+        count, _audit, restored = self._start(client)
+        self.assertEqual((count, restored), (1, 1))
+        self._carried_ltp(1.0)
+        with patch.object(master_file, "execution_client", client):
+            self._poll("09:15")
+        self.assertEqual([call[1] for call in client.calls], ["SELL"])
+        self.assertEqual(self.worker._carried_sides[0].state, master_file.BTST_DONE)
+
+    def test_reconciliation_read_failure_disarms_everyone(self):
+        self._write_book([self._live_leg()])
+        self._restart()
+
+        def positions(read_number):
+            if read_number == 1:  # the audit's read
+                return BrokerQueryResult.success((self._broker_row(),))
+            return BrokerQueryResult.indeterminate("timeout")
+
+        renko = TestStartupLiveExposureWiring._Worker("Renko")
+        client = self._StartupBroker(positions_result=positions)
+        count, audit, restored = self._start(client, live=("BTST", "RENKO"), others=(renko,))
+        self.assertEqual(count, 0)
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertIn("btst_reconciliation=indeterminate", audit.evidence)
+        self.assertFalse(self.worker.live_trading or renko.live_trading)
+        self.assertEqual(self.store.overnight_declared_legs, {})
+        self.assertEqual(restored, 0)
+        self.assertEqual(self.worker._carried_sides, [])
+        self.assertEqual(len(self._load_book().legs), 1, "kept for a manual check")
+
+    def test_paper_start_restores_paper_legs_and_preserves_live_ones(self):
+        live = self._live_leg()
+        self._write_book([live, self._paper_pe_leg()])
+        self._restart()
+        count, audit, restored = self._start(None, live=(), master_live=False)
+        self.assertEqual((count, audit, restored), (0, None, 1))
+        self.assertEqual([s.leg_id for s in self.worker._carried_sides], ["P-1"])
+        self.assertEqual({leg.leg_id for leg in self._load_book().legs}, {live.leg_id, "P-1"})
+
+    def test_unreadable_book_sets_no_excusal_and_alerts(self):
+        self.book_path.write_text("{not json", encoding="utf-8")
+        self._restart()
+        drain = self._notices()
+        client = self._StartupBroker([self._broker_row()])
+        count, audit, restored = self._start(client)
+        self.assertEqual((count, restored), (0, 0))
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertEqual(self.store.overnight_declared_legs, {})
+        self.assertEqual(self.book_path.read_text(encoding="utf-8"), "{not json")
+        self.assertTrue(any("unreadable" in str(n) for n in drain()))
+
+    def test_duplicate_book_symbols_are_never_excused(self):
+        first = self._live_leg()
+        second = self._live_leg(
+            leg_id="L-2", entry_session=self.TODAY, correlation_id="DDDD2222",
+        )
+        self._write_book([first, second])
+        self._restart()
+        client = self._StartupBroker([self._broker_row(quantity=150)])
+        count, audit, _restored = self._start(client)
+        self.assertEqual(count, 0)
+        self.assertFalse(audit.safe_to_enable_live)
+        self.assertEqual(self.store.overnight_declared_legs, {})
+
+    def test_live_enabled_log_prints_the_worker_product(self):
+        renko = TestStartupLiveExposureWiring._Worker("Renko")
+        renko.order_product_type = "INTRADAY"
+        with self.assertLogs(master_file.logger, level="WARNING") as logs:
+            self._start(self._StartupBroker([]), live=("BTST", "RENKO"), others=(renko,))
+        enabled = [line for line in logs.output if "LIVE TRADING ENABLED" in line]
+        self.assertTrue(any("BTST" in line and "product=NORMAL" in line for line in enabled))
+        self.assertTrue(any("Renko" in line and "product=INTRADAY" in line for line in enabled))
+
+    def test_btst_restore_runs_only_once(self):
+        self._write_book([self._paper_pe_leg()])
+        self._restart()
+        self.assertEqual(self._restore(), 1)
+        with self.assertLogs(self.worker.log, level="ERROR"):
+            self.assertEqual(self._restore(), 0)
+        self.assertEqual([s.leg_id for s in self.worker._carried_sides], ["P-1"])
+
+    def test_btst_restore_preserves_a_leg_whose_rebuild_or_subscription_fails(self):
+        good = self._paper_pe_leg()
+        bad_side = self._book_leg(leg_id="B-SIDE")
+        bad_sub = self._book_leg(
+            leg_id="B-SUB", broker_symbol="NIFTY-22700-CE", security_id=122700,
+            strike=22700, correlation_id="SSSS1111",
+        )
+        self._write_book([bad_side, bad_sub, good])
+        self._restart()
+        drain = self._notices()
+        real_side = self.worker._side_from_carried_leg
+        real_register = self.store.register_option_subscription
+
+        def side_from(leg, live_state):
+            if leg.leg_id == "B-SIDE":
+                raise ValueError("corrupt leg")
+            return real_side(leg, live_state)
+
+        def register(subscription, *, owner_id):
+            if subscription.security_id == 122700:
+                raise RuntimeError("pool exploded")
+            return real_register(subscription, owner_id=owner_id)
+
+        with (
+            patch.object(self.worker, "_side_from_carried_leg", side_effect=side_from),
+            patch.object(self.store, "register_option_subscription", side_effect=register),
+        ):
+            restored = self._restore()
+        self.assertEqual(restored, 1)
+        self.assertEqual([s.leg_id for s in self.worker._carried_sides], ["P-1"])
+        self.assertEqual(
+            {leg.leg_id for leg in self._load_book().legs}, {"B-SIDE", "B-SUB", "P-1"}
+        )
+        text = str(drain())
+        self.assertIn("B-SIDE", text)
+        self.assertIn("B-SUB", text)

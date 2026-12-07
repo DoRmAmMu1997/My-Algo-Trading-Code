@@ -260,6 +260,7 @@ import os
 import queue
 import re
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -1833,6 +1834,47 @@ def _btst_book_path() -> Path:
     return path if path.is_absolute() else ROOT_DIR / path
 
 
+# Brokers whose position rows label a carried option "NRML", which is what the
+# startup audit matches BTST's own legs against (`_live_config_errors`).
+BTST_LIVE_BROKERS = frozenset({"KOTAK", "ZERODHA", "MSTOCK"})
+
+
+def _btst_book_directory_writable(book_path: Path) -> bool:
+    """True when the overnight book's folder can take a new file.
+
+    The save creates missing folders itself, so a folder that does not exist
+    yet is judged by its nearest existing parent. The probe writes and removes
+    one throw-away temp file: `os.access` is not trustworthy for folders on
+    Windows. Any failure (a file in the way, no permission) returns False.
+    """
+
+    folder = book_path.parent
+    while not folder.exists() and folder.parent != folder:
+        folder = folder.parent
+    if not folder.is_dir():
+        return False
+    try:
+        with tempfile.TemporaryFile(dir=folder):
+            pass
+    except OSError:
+        return False
+    return True
+
+
+def _btst_previous_session(today: date) -> date:
+    """The weekday before ``today``: the book loader's "previous session".
+
+    PAPER legs entered before it are dropped as stale. Exchange holidays are
+    not known here, so after a holiday a paper leg can look one session older
+    than it is and be dropped -- paper only; LIVE legs are never dropped for age.
+    """
+
+    previous = today - timedelta(days=1)
+    while previous.weekday() >= 5:  # Saturday or Sunday
+        previous -= timedelta(days=1)
+    return previous
+
+
 def _btst_minute(key: str, default: str, errors: list[str]) -> int:
     """Read one ``HH:MM`` env value as minutes after midnight, never crashing.
 
@@ -2643,6 +2685,8 @@ class SharedMarketDataStore:
         # signed quantity} (long = positive). Empty unless this session armed
         # BTST live and its own book named them. The account audit excuses
         # EXACTLY these legs (same symbol, product and quantity) and nothing else.
+        # Always REPLACED with a new dict, never mutated in place: other threads
+        # read it through the account audit.
         self.overnight_declared_legs: dict[tuple[str, str], int] = {}
         # Ledger exposure ids of legs a strategy (BTST) deliberately carries
         # overnight. The end-of-day runner-flat check ignores exactly these.
@@ -12245,6 +12289,12 @@ class BTSTWorker(BasePaperStrategyWorker):
         # True once `restore_carried_legs` has run (or `_save_book` has taken
         # the safety net below), so the existing book is never silently lost.
         self._book_restore_ran = False
+        # Set by the startup live gate (`_configure_startup_live_trading`): the
+        # book it loaded and, once BTST is armed live and the broker confirmed
+        # them, {broker symbol: signed NRML quantity}. Consumed once by
+        # `_restore_btst_carried_legs_at_startup`.
+        self._startup_book_load: BookLoad | None = None
+        self._startup_live_confirmed: dict[str, int] | None = None
         # BTST notices waiting for the notifier queue / dashboard sink (a
         # restore runs at startup, before either is attached).
         self._pending_notices: list[dict] = []
@@ -13257,8 +13307,21 @@ class BTSTWorker(BasePaperStrategyWorker):
 
         Startup must call this on EVERY run in which BTST runs -- with
         ``live_confirmed=None`` when BTST is paper -- before the thread starts.
+        It runs ONCE per process: a second call (or one after `_save_book`'s
+        safety net already kept the file's legs) changes nothing and returns 0,
+        because restoring the same legs twice would manage one position twice.
+
+        One leg that cannot be rebuilt, subscribed or adopted is kept in the
+        book unmanaged (with an ERROR and a mention in the notice); the other
+        legs are still restored.
         """
 
+        if self._book_restore_ran:
+            self.log.error(
+                "BTST restore_carried_legs called again; ignored. The overnight book "
+                "is restored once per process."
+            )
+            return 0
         today = self._session_date()
         self._book_restore_ran = True
         if not load.readable:
@@ -13289,7 +13352,6 @@ class BTSTWorker(BasePaperStrategyWorker):
         closed_outside: list[CarriedLeg] = []
         restored: list[_BTSTSide] = []
         for leg in load.legs:
-            live_state: LiveLegState | None = None
             is_todays = leg.entry_session >= today
             if is_todays and leg.side in todays:
                 # Two of today's legs on one side cannot both be managed (one
@@ -13321,26 +13383,6 @@ class BTSTWorker(BasePaperStrategyWorker):
                         f"broker holds {live_confirmed[leg.broker_symbol]}, the book "
                         f"says {leg.quantity}"
                     )
-                else:
-                    try:
-                        live_state = self.store.execution_ledger.adopt_carried(
-                            LegSpec(
-                                strategy=self.strategy_name,
-                                correlation_id=leg.correlation_id,
-                                role=leg.role,
-                                underlying=UNDERLYING,
-                                symbol=leg.broker_symbol,
-                                option_type=leg.side,
-                                strike=float(leg.strike),
-                                expiry=leg.expiry,
-                                opening_side="BUY",
-                                target_quantity=leg.quantity,
-                                owner_id=self._execution_owner_id,
-                            ),
-                            leg.quantity,
-                        )
-                    except Exception as exc:  # noqa: BLE001 - one bad leg must not stop the rest
-                        problem = f"ledger adoption refused: {exc}"
                 if problem:
                     preserved.append(leg)
                     self.log.error(
@@ -13349,23 +13391,15 @@ class BTSTWorker(BasePaperStrategyWorker):
                         leg.leg_id, leg.broker_symbol, leg.quantity, problem,
                     )
                     continue
-            side = self._side_from_carried_leg(leg, live_state)
+            side = self._restore_one_leg(leg)
+            if side is None:
+                preserved.append(leg)  # `_restore_one_leg` already logged why
+                continue
             if is_todays:
                 todays[leg.side] = side
                 self._sides_done_today = self._sides_done_today | {leg.side}
             else:
                 carried.append(side)
-            self.store.register_option_subscription(
-                OptionSubscription(
-                    security_id=int(leg.security_id),
-                    exchange_segment=str(leg.exchange_segment),
-                    trading_symbol=str(leg.broker_symbol),
-                    right=leg.side,
-                    strike=float(leg.strike),
-                    expiry=leg.expiry,
-                ),
-                owner_id=self._execution_owner_id,
-            )
             restored.append(side)
             self.log.warning(
                 "BTST RESTORED %s leg %s | %s x%s | fill=%.2f stop=%.2f | entered %s",
@@ -13401,6 +13435,81 @@ class BTSTWorker(BasePaperStrategyWorker):
             ],
         })
         return len(restored)
+
+    def load_startup_book(self) -> BookLoad:
+        """Read this worker's overnight book for today's startup.
+
+        Stale PAPER legs (older than the previous weekday) are dropped by the
+        loader; LIVE legs never are. An unreadable file comes back with
+        ``readable=False`` and is left on disk for a human.
+        """
+
+        load = load_overnight_book(
+            self._book.path, previous_session=_btst_previous_session(self._session_date())
+        )
+        if load.notes:
+            self.log.warning("BTST overnight book loaded with notes: %s", ", ".join(load.notes))
+        return load
+
+    def _restore_one_leg(self, leg: CarriedLeg) -> _BTSTSide | None:
+        """Rebuild, subscribe and (LIVE) adopt one checked book leg.
+
+        Returns the OPEN side, or None after an ERROR log when any step
+        raised: the caller then keeps the leg in the book unmanaged. The
+        ledger adoption runs LAST, so a failure can never leave an adopted
+        ledger leg that no side manages; a feed subscription taken before a
+        failed adoption is released again.
+        """
+
+        subscribed = False
+        try:
+            side = self._side_from_carried_leg(leg, None)
+            self.store.register_option_subscription(
+                OptionSubscription(
+                    security_id=int(leg.security_id),
+                    exchange_segment=str(leg.exchange_segment),
+                    trading_symbol=str(leg.broker_symbol),
+                    right=leg.side,
+                    strike=float(leg.strike),
+                    expiry=leg.expiry,
+                ),
+                owner_id=self._execution_owner_id,
+            )
+            subscribed = True
+            if leg.mode == "LIVE":
+                side.position.live_leg = self.store.execution_ledger.adopt_carried(
+                    LegSpec(
+                        strategy=self.strategy_name,
+                        correlation_id=leg.correlation_id,
+                        role=leg.role,
+                        underlying=UNDERLYING,
+                        symbol=leg.broker_symbol,
+                        option_type=leg.side,
+                        strike=float(leg.strike),
+                        expiry=leg.expiry,
+                        opening_side="BUY",
+                        target_quantity=leg.quantity,
+                        owner_id=self._execution_owner_id,
+                    ),
+                    leg.quantity,
+                )
+        except Exception as exc:  # noqa: BLE001 - one bad leg must not stop the rest
+            if subscribed:
+                try:
+                    self.store.unregister_option_subscription(
+                        str(leg.exchange_segment), int(leg.security_id),
+                        owner_id=self._execution_owner_id,
+                    )
+                except Exception:  # noqa: BLE001 - best effort; the leg is kept anyway
+                    self.log.debug("BTST could not release the feed for %s.", leg.leg_id)
+            self.log.error(
+                "BTST %s leg %s (%s x%s) NOT restored (%s: %s); kept in the book for a "
+                "manual check.",
+                leg.mode, leg.leg_id, leg.broker_symbol, leg.quantity,
+                type(exc).__name__, exc,
+            )
+            return None
+        return side
 
     def _side_from_carried_leg(
         self, leg: CarriedLeg, live_state: LiveLegState | None
@@ -20311,6 +20420,17 @@ def _live_config_errors(
                 "BTST_LAST_ENTRY_TIME must not be later than BTST's "
                 f"{cutoff_h:02d}:{cutoff_m:02d} square-off"
             )
+        # The account audit matches a carried leg by the broker's product
+        # label. Kotak, Zerodha and mStock report "NRML"; the other adapters
+        # use other labels, so on them BTST's own legs could never be excused.
+        if str(LIVE_BROKER) not in BTST_LIVE_BROKERS:
+            errors.append("BTST live needs LIVE_BROKER KOTAK, ZERODHA or MSTOCK")
+        # BTST trades the carry product while every other strategy must stay
+        # on the intraday one; otherwise their orders could merge into its legs.
+        if LIVE_PRODUCT_TYPE != "INTRADAY":
+            errors.append("BTST live needs LIVE_PRODUCT_TYPE INTRADAY for the other strategies")
+        if not _btst_book_directory_writable(_btst_book_path()):
+            errors.append("BTST_BOOK_FILE directory is not writable")
 
     return tuple(dict.fromkeys(errors))
 
@@ -20462,6 +20582,133 @@ def _preload_and_audit_live_account(
         )
 
 
+def _btst_live_book_legs(load: BookLoad | None) -> list[CarriedLeg]:
+    """The book's LIVE legs written for this session's `LIVE_BROKER`.
+
+    These are the only legs the account audit may ever excuse for BTST. An
+    unreadable (or absent) book has none, so it excuses nothing.
+    """
+
+    if load is None or not load.readable:
+        return []
+    return [leg for leg in load.legs if leg.mode == "LIVE" and leg.broker == str(LIVE_BROKER)]
+
+
+def _btst_declared_book_legs(load: BookLoad | None) -> dict[tuple[str, str], int]:
+    """{(broker symbol, "NRML"): signed quantity} for the audit to excuse.
+
+    Two book legs on ONE contract (possible only if a carried leg and today's
+    leg picked the same strike) cannot be matched to the broker's single
+    netted row leg by leg, so that contract is NOT excused: the audit then
+    fails closed on it and the operator settles it by hand.
+    """
+
+    legs = _btst_live_book_legs(load)
+    counts: dict[str, int] = {}
+    for leg in legs:
+        counts[leg.broker_symbol] = counts.get(leg.broker_symbol, 0) + 1
+    declared: dict[tuple[str, str], int] = {}
+    for leg in legs:
+        if counts[leg.broker_symbol] > 1:
+            logger.error(
+                "BTST overnight book holds %d legs on %s; that contract is NOT excused "
+                "from the account audit. Check it by hand.",
+                counts[leg.broker_symbol], leg.broker_symbol,
+            )
+            continue
+        declared[(leg.broker_symbol, "NRML")] = int(leg.quantity)
+    return declared
+
+
+def _btst_broker_confirmed_legs(
+    client: ExecutionClient, load: BookLoad | None
+) -> dict[str, int] | None:
+    """What the broker holds of the book's LIVE legs: {symbol: signed NRML qty}.
+
+    Asked once, right after the account audit passed. Only NRML rows on a
+    book symbol count; a symbol the broker does not list is simply absent
+    (the restore then drops it as "closed outside the runner"). Returns None
+    when the broker's answer cannot be trusted (an exception, an
+    indeterminate result or a malformed row): the caller then fails closed.
+    """
+
+    symbols = {leg.broker_symbol for leg in _btst_live_book_legs(load)}
+    if not symbols:
+        return {}
+    try:
+        result = client.list_open_positions()
+        if getattr(result, "is_indeterminate", True):
+            return None
+        confirmed: dict[str, int] = {}
+        for row in result.items:
+            symbol = str(row.symbol).strip()
+            quantity = row.quantity
+            if isinstance(quantity, bool) or not isinstance(quantity, int):
+                return None
+            if symbol in symbols and str(row.product_type).strip().upper() == "NRML":
+                confirmed[symbol] = confirmed.get(symbol, 0) + quantity
+    except Exception:  # noqa: BLE001 - an SDK failure must fail closed, quietly
+        return None
+    return {symbol: quantity for symbol, quantity in confirmed.items() if quantity}
+
+
+def _alert_btst_live_legs_not_excused(worker: BTSTWorker, load: BookLoad | None) -> None:
+    """ERROR + alert: BTST is not armed live, yet its book holds real legs.
+
+    Those legs are NOT excused, so the account audit (if any strategy asked
+    for live) fails on them and keeps everyone on paper. Nobody manages them
+    this session either, so the operator must exit them by hand.
+    """
+
+    legs = _btst_live_book_legs(load)
+    if not legs:
+        return
+    names = ", ".join(f"{leg.leg_id} {leg.broker_symbol} x{leg.quantity}" for leg in legs)
+    logger.error(
+        "BTST is NOT armed live this session but its overnight book holds %d LIVE leg(s) "
+        "at %s: %s. They are not excused, so live trading stays off while they are open "
+        "and nobody manages them. Exit them by hand.",
+        len(legs), LIVE_BROKER, names,
+    )
+    worker._publish_btst_notice({
+        "action": "BTST_LEGS_UNMANAGED",
+        "leg_count": len(legs),
+        "direction": (
+            "BTST is not live this session; exit these carried LIVE legs by hand "
+            "(live stays off while they are open): " + names
+        ),
+        "legs": [
+            {"symbol": leg.broker_symbol, "side": "BUY", "right": leg.side,
+             "quantity": leg.quantity, "leg_id": leg.leg_id, "mode": leg.mode}
+            for leg in legs
+        ],
+    })
+
+
+def _restore_btst_carried_legs_at_startup(
+    workers: Sequence[BasePaperStrategyWorker],
+) -> int:
+    """Restore every BTST worker's overnight book; returns legs restored.
+
+    Called by `main()` on EVERY start -- paper included -- after the live gate
+    and the session bookkeeping, before any thread starts. The broker's
+    confirmation from the live gate is used ONLY when the worker was armed
+    live; otherwise ``live_confirmed=None``, so LIVE legs are kept in the book
+    unmanaged (never paper-managed) and paper legs are restored as usual.
+    """
+
+    restored = 0
+    for worker in workers:
+        if not isinstance(worker, BTSTWorker):
+            continue
+        load = worker._startup_book_load
+        if load is None:  # the live gate never looked (no live request)
+            load = worker.load_startup_book()
+        live_confirmed = worker._startup_live_confirmed if worker.live_trading else None
+        restored += worker.restore_carried_legs(load, live_confirmed=live_confirmed)
+    return restored
+
+
 def _configure_startup_live_trading(
     workers: Sequence[BasePaperStrategyWorker],
     store: SharedMarketDataStore,
@@ -20482,6 +20729,9 @@ def _configure_startup_live_trading(
         worker.live_trading = False
     store.startup_exposure_audit = None
     store.live_session_started = False
+    # BTST's book legs are excused only once BTST is proven a live candidate
+    # below. Always a NEW dict (other threads read it), never mutated.
+    store.overnight_declared_legs = {}
 
     candidate_live_workers: list[BasePaperStrategyWorker] = []
     invalid_live_evidence: list[str] = []
@@ -20506,6 +20756,20 @@ def _configure_startup_live_trading(
                 )
                 continue
             candidate_live_workers.append(worker)
+
+    # BTST's overnight book is read ONCE here and handed to the restore later
+    # (`_restore_btst_carried_legs_at_startup`). If BTST is not a live
+    # candidate, none of its LIVE legs are excused: say so loudly now.
+    btst_candidates: list[BTSTWorker] = []
+    for worker in workers:
+        if not isinstance(worker, BTSTWorker):
+            continue
+        worker._startup_book_load = worker.load_startup_book()
+        worker._startup_live_confirmed = None
+        if worker in candidate_live_workers:
+            btst_candidates.append(worker)
+        else:
+            _alert_btst_live_legs_not_excused(worker, worker._startup_book_load)
 
     if invalid_live_evidence:
         # One malformed live-money limit invalidates the process-wide live
@@ -20555,9 +20819,18 @@ def _configure_startup_live_trading(
         )
         return 0, audit
 
+    # BTST is a clean live candidate: its own LIVE legs for this LIVE_BROKER
+    # are excused by the audit below -- exactly those, at exactly their size.
+    declared_book: dict[tuple[str, str], int] = {}
+    for btst in btst_candidates:
+        declared_book.update(_btst_declared_book_legs(btst._startup_book_load))
+    store.overnight_declared_legs = declared_book
+
     audit = _preload_and_audit_live_account(client, store)
     store.startup_exposure_audit = audit
     if not audit.safe_to_enable_live:
+        # Nothing is armed, so nothing may stay excused either.
+        store.overnight_declared_legs = {}
         store.execution_safety.freeze_entries(
             "Startup exposure audit did not prove the broker account flat."
         )
@@ -20570,13 +20843,48 @@ def _configure_startup_live_trading(
         )
         return 0, audit
 
+    # Reconcile BTST's book with the broker: which of its LIVE legs does the
+    # broker still hold, at what size? The restore adopts exactly those and
+    # drops the rest as "closed outside the runner". If the broker cannot
+    # answer, nobody is armed: an excused leg must never sit unmanaged.
+    confirmed_symbols: dict[str, int] = {}
+    for btst in btst_candidates:
+        confirmed = _btst_broker_confirmed_legs(client, btst._startup_book_load)
+        if confirmed is None:
+            store.overnight_declared_legs = {}
+            audit = StartupExposureAudit(
+                safe_to_enable_live=False,
+                reasons=("BTST carried-leg reconciliation could not read the broker positions.",),
+                evidence=(*audit.evidence, "btst_reconciliation=indeterminate"),
+            )
+            store.startup_exposure_audit = audit
+            store.execution_safety.freeze_entries(
+                "BTST carried-leg reconciliation could not read the broker positions."
+            )
+            logger.error(
+                "STARTUP LIVE BLOCKED: BTST carried-leg reconciliation could not read the "
+                "%s positions; every strategy stays PAPER.",
+                LIVE_BROKER,
+            )
+            return 0, audit
+        btst._startup_live_confirmed = confirmed
+        confirmed_symbols.update(confirmed)
+    if btst_candidates:
+        # Keep excusing only legs the broker still holds at the booked size.
+        store.overnight_declared_legs = {
+            key: quantity
+            for key, quantity in store.overnight_declared_legs.items()
+            if confirmed_symbols.get(key[0]) == quantity
+        }
+
     for worker in candidate_live_workers:
         worker.live_trading = True
         logger.warning(
             "LIVE TRADING ENABLED for %s -> real %s orders (product=%s).",
             worker.strategy_name,
             LIVE_BROKER,
-            LIVE_PRODUCT_TYPE,
+            # The worker's own product: BTST trades the carry product.
+            getattr(worker, "order_product_type", LIVE_PRODUCT_TYPE),
         )
     store.live_session_started = bool(candidate_live_workers)
     return len(candidate_live_workers), audit
@@ -23117,6 +23425,13 @@ def main() -> None:
             )
     else:
         logger.info("Session state persistence disabled (SESSION_STATE_ENABLED=false).")
+
+    # BTST's overnight book: restored on EVERY start (paper too), after the
+    # live gate reconciled it with the broker and after the same-day P&L
+    # bookkeeping above, and before any worker thread starts polling.
+    btst_restored = _restore_btst_carried_legs_at_startup(workers)
+    if btst_restored:
+        logger.warning("BTST: restored %d carried leg(s) from the overnight book.", btst_restored)
 
     # -------------------------------------------------------------------------
     # Optional read-only monitoring dashboard (loopback only).
