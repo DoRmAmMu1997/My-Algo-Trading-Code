@@ -15875,3 +15875,108 @@ high (three straight up days). 8 Dec is NIFTY's expiry: on a GAP, v6h's scope ne
 `levels.up_run.straight_up_days` of 0 or 1, and with three up days it does not apply,
 so nothing leans against the note's gap BUY; v6f does not apply on an expiry day;
 v6e's veto needs four up days.
+
+## December 8 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=QNppIlLE9m4), 8 Dec,
+7:45, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY opened FLAT (+0.19% off 7 Dec's 3:15 level of 25,833.65 to
+25,883.30), dipped to its low of 25,873.95 in the first minute, then climbed through
+the 09:15-09:29 range (high 25,944.35) to 26,111 by 10:30 and a high of 26,142.05 at
+11:32. It then gave most of it back: 3:15 level 25,938.45 (+0.41%), the close in the
+bottom quarter of the range. NIFTY's weekly expiry. The note said BUY on a flat open.
+
+**The agent: two trades, +3,077.50 (paper).**
+- 09:19 LONG with the note (setup `flat_open_hammer_reclaim`): entry 25,911.65, stop
+  25,880, target 25,960, 1 lot and a 1-lot BankNIFTY mirror. Target at 09:34:
+  NIFTY +1,485.25, mirror +1,599.00.
+- 10:13 SHORT against the note on a double top under 26,000 (setup
+  `double_top_round_number_rejection`): entry 25,982.60, stop 26,002, target 25,900.
+  At 10:14 it exited on premise invalidation (both indices above their pivots, a
+  hammer and morning star at 10:05-10:08 already played out): NIFTY -87.75, mirror
+  +81.00. NIFTY reached 26,142 by 11:32, so the quick exit saved the stop.
+- The live spot sat within 6 points of the agent's entry both times, so the SLH-031
+  drift guard (merged after the session) would not have changed either size.
+
+**IH: one long, booked early, +2,08,671.** On the small gap up he bought calls at
+09:20 in BankNIFTY (1,170 qty), Sensex (84,400 CE, 900 qty) and NIFTY (1,430 qty, on
+expiry), reading 7 Dec the way his note did: "the breakout came after repeated
+rejections, so the buyers had already left; we follow the buying, we do not target
+the buyers". He booked at 09:40 rather than wait for 40-point extensions: "unless you
+are targeting 200-300 points, do not take risk for 30-40 points".
+
+**Comparison.** Same side, same minute window: both bought the flat open with the
+note and both were paid, the agent at its target at 09:34, IH at 09:40. The agent's
+later short against the note was cut at once and cost nothing.
+
+### Encoded: v6j, a failed break of the opening range is sold, from 09:30 only
+
+The operator's call: IH's 7 Dec trade (wait for a small breakout to add new buyers,
+then sell its failure) becomes a confidence notch on FLAT opens, starting at 09:30
+so the agent does not act on the first fifteen minutes' noise. The 09:15-09:29 high
+and low are now published as `levels.today.opening_range_high` / `_low`, null until
+the 09:30 bar exists.
+
+Re-measured on data through 8 Dec, with one change from the 7 Dec test: a bar that
+breaks the high and closes back below it in the same minute now counts as the
+failure (the 7 Dec test needed a later bar). That adds about 50 signals and moves
+7 Dec's signal from 09:41 (-1.29R) to 09:37 (+1.27R).
+
+| Flat opens, short in the book's shape | Signals | Mean | 2021-23 / 2024-26 | Win rate |
+|---|---|---|---|---|
+| 09:30-10:29, on the 09:15-09:29 range (v6j) | 445 | +0.035R | +0.10 / -0.01 | 42% |
+| the same, after an up day of 0.2% or more | 189 | -0.077R | -0.04 / -0.10 | 37% |
+| 09:20-09:29, on the 09:15-09:19 range | 269 | +0.147R | +0.37 / +0.00 | 43% |
+| mirror: a failed break below, bought (09:30-10:29) | 503 | +0.003R | -0.04 / +0.03 | 42% |
+
+By year, v6j's short: 2021 +0.18R (12), 2022 -0.03R (51), 2023 +0.16R (102), 2024
++0.35R (108), 2025 -0.08R (96), 2026 -0.42R (76). The edge is thin, the recent half
+is flat and 2026 is negative, and the earlier window scored better; the 09:30 start
+is the operator's choice, not the measurement's. The rule says all of this, is a
+notch rather than a trigger, stays under v6e's veto, and is reviewed trade by trade.
+On 8 Dec it would have signalled at 09:30 and lost -1.11R; the note said BUY that
+day and the agent took no such short.
+
+### Already in the corpus
+
+- **"Repeated rejections push the buyers out, so a breakout after them is followed,
+  not hunted":** REPEATED-FAILURE INVENTORY RESET (the same read, seller side) and
+  the 8 Dec note itself.
+- **"Book 30-40 points; do not sit through a retracement near the target":** BOOK
+  WHEN THE PROFIT STOPS GROWING (v4f) and the round-number booking in RISK.
+
+## December 9 pre-open note
+
+[Prediction For 09 DEC 2026](https://www.youtube.com/watch?v=3bz6XLZ3GyE), uploaded
+2026-12-08, 1:35, 11 transcript segments, read in full.
+
+**Read.** All three indices rallied on 8 Dec and then met as much selling. Few
+sellers held their shorts through that fall, so there is no seller crowd to target;
+IH follows the selling. BankNIFTY and Sensex read the same.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL |
+| GAP UP | SELL, with a little more risk |
+
+**Levels.** Two were garbled and read off the chart: NIFTY's "2620" is drawn at
+26,020.75 (26,201.10 above it), and BankNIFTY's "6360" at 63,059.05 (63,503.60 above
+it); BankNIFTY's resistances are drawn at 64,504.75 and 64,806.00. Resistances are
+recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 26,020 / 26,200 | 25,760 / 25,600 |
+| BankNIFTY | 64,500 / 64,800 | 63,500 / 63,060 |
+| Sensex | 85,000 / 85,400 | 84,000 / 83,700 |
+
+**How it meets the corpus.** NIFTY's 3:15 level has now risen four sessions running
+(3, 4, 7 and 8 Dec), so on a FLAT open DEEP IN AN UP RUN, A FLAT OPEN IS NOT SHORTED
+(v6e) vetoes the note's SELL branch, and v6j with it, until NIFTY trades below 8 Dec's
+low of 25,873.95; after that the ordinary method governs. v6e covers FLAT opens only,
+so the note's SELL stands on a gap down and on a gap up. 9 Dec is not an expiry day.
+8 Dec closed at 0.24 of its range, 0.25% above a low made at 09:15, so v6c reads it
+as DOWN_STALLED and reports an opening-follow SHORT; on a FLAT open v6e vetoes that
+too.

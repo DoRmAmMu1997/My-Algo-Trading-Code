@@ -63,6 +63,25 @@ def test_pivot_uses_previous_day_ohlc():
     assert result["previous_close"] == 100.0
 
 
+def test_v6j_opening_range_is_published_only_once_the_0930_bar_exists():
+    """v6j: today's 09:15-09:29 high/low appear only after the range is complete."""
+    prev = _ohlc([(95, 110, 90, 100)], start="2026-06-25 09:15")
+    # 5-min bars 09:15, 09:20, 09:25: the range is still forming.
+    forming = _ohlc([(101, 105, 99, 102), (102, 108, 101, 107), (107, 107, 97, 98)], start="2026-06-26 09:15")
+    today = pivot_and_levels(pd.concat([prev, forming], ignore_index=True))["today"]
+    assert today["opening_range_high"] is None
+    assert today["opening_range_low"] is None
+
+    # Add the 09:30 bar, which reaches beyond the range but is not part of it.
+    done = _ohlc(
+        [(101, 105, 99, 102), (102, 108, 101, 107), (107, 107, 97, 98), (98, 120, 90, 110)],
+        start="2026-06-26 09:15",
+    )
+    today = pivot_and_levels(pd.concat([prev, done], ignore_index=True))["today"]
+    assert today["opening_range_high"] == 108.0
+    assert today["opening_range_low"] == 97.0
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115
