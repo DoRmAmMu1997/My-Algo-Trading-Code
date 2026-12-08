@@ -4401,3 +4401,37 @@ def test_v6i_after_a_down_day_a_gap_up_is_sold_after_its_first_push_not_into_it(
     assert "\n- " not in prompt[v6h + 3:here]
     read_gap = _flat_rule(prompt, "READ THE GAP AGAINST THE PRIOR DAYS")
     assert "after its first push, not into it: see v6i in OPENING DRIVE for the timing." in read_gap
+
+
+def test_v6j_on_a_flat_open_a_failed_break_of_the_opening_range_is_sold_from_0930_only():
+    """v6j (operator's call, 8 Dec): on a FLAT open, the first close back below the
+    09:15-09:29 high after a break above it, between 09:30 and 10:30, gives a short one
+    more reason. Pins the 09:30 start the operator asked for, the published range it
+    reads, that it is a notch and not a trigger, the v6e veto, the honest measurement
+    (thin overall, negative in 2026 and after an up day, the earlier window scoring
+    better), the review clause, and its place right after v6g.
+    """
+    prompt = build_system_prompt()
+    heading = "ON A FLAT OPEN, A FAILED BREAK OF THE OPENING RANGE IS SOLD, FROM 09:30 ONLY"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(
+        f"- {heading} (v6j, operator's call 8 Dec, adopted on the operator's call; the measured edge is thin)."
+    )
+    assert "today's computed verdict is FLAT" in rule
+    assert "the time is 09:30 or later, and before 10:30" in rule
+    assert "`levels.today.opening_range_high` (the 09:15-09:29 high) is published" in rule
+    assert "it stays null until the 09:30 bar exists" in rule
+    assert "Only the first such failure of the day counts." in rule
+    assert "Before 09:30 a break of the range that is still forming is early noise" in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "DEEP IN AN UP RUN, A FLAT OPEN IS NOT SHORTED (v6e) still vetoes it." in rule
+    assert "445 signals in 947 sessions, +0.035R (+0.10 / -0.01 by half, 42% winners)" in rule
+    assert "2026 alone -0.42R (76)" in rule
+    assert "After an up day of 0.2% or more, -0.077R" in rule
+    assert "+0.147R (269; +0.37 / +0.00)" in rule
+    assert "not something the test asks for" in rule
+    assert "Every trade that cites (v6j) is reviewed" in rule
+    v6g = prompt.index("\n- AFTER A SELLING DAY THAT RETRACED INTO ITS MIDDLE, A FLAT OPEN LEANS SHORT")
+    here = prompt.index("\n- " + heading)
+    assert v6g < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6g + 3:here]

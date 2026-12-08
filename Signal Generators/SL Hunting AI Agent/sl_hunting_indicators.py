@@ -57,6 +57,13 @@ GAP_CLASSIFICATION_THRESHOLD_PCT = 0.5
 # pattern scan never sees an earlier session's copies of them.
 SETTLEMENT_PRINTS_FROM = dt_time(15, 15)
 
+# v6j (operator, 8 Dec): the OPENING RANGE is the 09:15-09:29 high and low. It is
+# published only once a bar at or after 09:30 exists, so the agent never reads a
+# range that is still forming -- the rule built on it starts at 09:30 on purpose,
+# to keep the first fifteen minutes' noise out.
+OPENING_RANGE_START = dt_time(9, 15)
+OPENING_RANGE_END = dt_time(9, 30)  # exclusive: the 09:29 bar is the last one in it
+
 # v6c (operator, 29 Oct): the OPENING FOLLOW. When yesterday closed near one end of
 # its range but made that extreme by 13:30 and then faded (its crowd booked and
 # left), a FLAT open is followed in yesterday's direction -- but only in the first
@@ -499,6 +506,10 @@ def pivot_and_levels(
         level_315 = float((pre_settlement if not pre_settlement.empty else prev_df)["close"].iloc[-1])
 
     first = today_df.iloc[0]
+    # v6j: the 09:15-09:29 range, or None until the 09:30 bar has printed.
+    bar_times = today_df["timestamp"].dt.time
+    range_df = today_df[(bar_times >= OPENING_RANGE_START) & (bar_times < OPENING_RANGE_END)]
+    range_complete = bool((bar_times >= OPENING_RANGE_END).any()) and not range_df.empty
     today_levels = {
         "open": round(float(today_df["open"].iloc[0]), 2),
         "high": round(float(today_df["high"].max()), 2),
@@ -507,6 +518,8 @@ def pivot_and_levels(
         "first_candle_high": round(float(first.high), 2),
         "first_candle_low": round(float(first.low), 2),
         "first_candle_time": str(first.timestamp),
+        "opening_range_high": round(float(range_df["high"].max()), 2) if range_complete else None,
+        "opening_range_low": round(float(range_df["low"].min()), 2) if range_complete else None,
     }
 
     # Psychological round-number levels around current price.

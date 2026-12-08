@@ -1,28 +1,28 @@
 {
-  "for_date": "2026-12-08",
-  "source": "Intraday Hunter, 'Prediction For 08 DEC 2026' (DvP24mKl7Ug, uploaded 2026-12-07)",
-  "context": "December 7 closed on a breakout, but repeated rejections before it had already pushed the buyers out, so few hold longs and they cannot be targeted. NIFTY expires today.",
+  "for_date": "2026-12-09",
+  "source": "Intraday Hunter, 'Prediction For 09 DEC 2026' (3bz6XLZ3GyE, uploaded 2026-12-08)",
+  "context": "December 8 rallied, then gave as much back into the close. Few sellers held their shorts through that fall, so there is no seated seller crowd to target; IH follows the selling.",
   "plan": [
-    "FLAT TO GAP UP -> BUY: the buyers were already pushed out by the rejections; identify buying-side setups.",
-    "SMALL GAP DOWN -> BUY, MORE RISK: IH keeps the same buying plan on a small gap down, with more risk."
+    "FLAT TO GAP DOWN -> SELL: few sellers held through the rejection; identify selling-side setups.",
+    "GAP UP -> SELL, MORE RISK: IH sees a little more risk on a gap up but keeps the same selling plan."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25900,
-        26000
+        26020,
+        26200
       ],
       "support": [
-        25680,
+        25760,
         25600
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64350,
-        65000
+        64500,
+        64800
       ],
       "support": [
         63500,
@@ -32,8 +32,8 @@
     {
       "index": "SENSEX",
       "resistance": [
-        84500,
-        84800
+        85000,
+        85400
       ],
       "support": [
         84000,
