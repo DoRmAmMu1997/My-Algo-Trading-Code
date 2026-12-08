@@ -17847,6 +17847,17 @@ if SL_HUNTING_AVAILABLE:
     SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES = _env_int(
         "SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES", 5
     )
+    # Entry-drift sizing guard (SLH-031, operator 2026-12-08). The agent sizes
+    # off the price it SAW; at the 09:15 open the order filled 32-35 points
+    # worse on 3 Dec and 7 Dec 2026, so a 9- and a 16-point stop were really
+    # 44 and 48 points and the lots ran 2.5-4.6x the budget, tripping the daily
+    # max loss. When the live spot is at least this many points AGAINST the
+    # agent's entry, the lots are sized from the live spot instead (which may
+    # refuse the entry). Over 31 logged entries a 20-point threshold changes
+    # only those two. Favourable drift never adds lots. Set 0 to disable.
+    SL_HUNTING_MAX_ENTRY_DRIFT_POINTS = _env_float(
+        "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0
+    )
     # Closing-basis stop (SLH-027, operator 2026-10-22). The NIFTY stop exits only
     # when a COMPLETED strategy-timeframe candle (1-min by default) closes beyond
     # it, not when a wick pokes through -- whipsaw had been taking stops that the
@@ -19060,7 +19071,19 @@ if SL_HUNTING_AVAILABLE:
 
             The equal-lot BankNIFTY mirror remains operator-accepted and can
             roughly double total basket risk; this budget applies to NIFTY.
+
+            Entry-drift guard (SLH-031): the agent's ``entry_underlying`` is
+            the price it SAW, but the order fills at the live spot. When the
+            cached live NIFTY spot sits at least
+            ``SL_HUNTING_MAX_ENTRY_DRIFT_POINTS`` WORSE than the agent's entry
+            (above it for a LONG, below it for a SHORT), the lots are sized
+            from the live spot instead, so the real stop distance -- not the
+            stale one -- meets the budget. A favourable drift is ignored, so
+            the guard can only ever shrink or refuse a position, never grow it.
             """
+            entry_underlying, drift_points = self._drift_adjusted_entry(
+                entry_underlying, stop_underlying
+            )
             decision = SizingDecision.from_risk_budget(
                 entry=entry_underlying,
                 stop=stop_underlying,
@@ -19080,7 +19103,54 @@ if SL_HUNTING_AVAILABLE:
                 decision.lots,
                 decision.quantity,
             )
+            if drift_points > 0.0 and not decision.accepted:
+                # Name the drift in the refusal the agent reads back, so it
+                # learns why a setup that fit the budget on ITS price did not.
+                decision = replace(
+                    decision,
+                    reason=(
+                        f"{decision.reason} Sized from the live spot "
+                        f"{entry_underlying:.2f}, which had drifted "
+                        f"{drift_points:.2f} points against the entry."
+                    ),
+                )
             return decision
+
+        def _drift_adjusted_entry(
+            self, entry_underlying: float, stop_underlying: float
+        ) -> tuple[float, float]:
+            """Return ``(entry_to_size_from, adverse_drift_points)``.
+
+            Reads the live NIFTY spot from the shared cache only (no broker
+            call). Returns the agent's own entry and ``0.0`` when the guard is
+            off, the cache is empty, the direction cannot be told from the
+            stop, or the adverse drift is below the threshold.
+            """
+            threshold = float(SL_HUNTING_MAX_ENTRY_DRIFT_POINTS)
+            if not threshold > 0.0 or stop_underlying == entry_underlying:
+                return entry_underlying, 0.0
+            spot = self.store.get_ltp_by_secid(
+                NIFTY_INDEX_EXCHANGE_SEGMENT,
+                NIFTY_INDEX_SECURITY_ID,
+                fallback=0.0,
+            )
+            if not (math.isfinite(spot) and spot > 0.0):
+                return entry_underlying, 0.0
+            # A stop below the entry means a LONG; above it, a SHORT.
+            is_long = stop_underlying < entry_underlying
+            adverse = (spot - entry_underlying) if is_long else (entry_underlying - spot)
+            if adverse < threshold:
+                return entry_underlying, 0.0
+            self.log.warning(
+                "SL Hunting entry drift (SLH-031): live spot %.2f is %.2f points "
+                "against the agent's entry %.2f (threshold %.2f) -- sizing from "
+                "the live spot.",
+                spot,
+                adverse,
+                entry_underlying,
+                threshold,
+            )
+            return float(spot), float(adverse)
 
         def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
             return resample_ohlc_from_1m(ohlc, self.derived_timeframe_minutes)
@@ -20496,6 +20566,13 @@ def _live_config_errors(
             "SL_HUNTING_STOP_BACKSTOP_MULTIPLE": (
                 "float_range",
                 (1, 3),
+            ),
+            # SLH-031: a typo (negative or non-numeric) would quietly switch
+            # the entry-drift guard off, so live refuses it; 0 is the
+            # explicit off switch.
+            "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS": (
+                "float_range",
+                (0, 100),
             ),
         })
 

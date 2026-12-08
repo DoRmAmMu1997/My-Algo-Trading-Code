@@ -5620,6 +5620,107 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
 
         self.assertIsNone(worker.last_entry_refusal)
 
+    # -- SLH-031: entry-drift sizing guard ---------------------------------
+    # On 3 and 7 Dec 2026 the agent's decision priced the entry 32-35 points
+    # below the live spot the 09:15 order filled at, so lots sized on a 9- and
+    # 16-point stop carried a 44- and 48-point real distance, and the daily
+    # max-loss fired within minutes. The guard re-sizes off the live spot when
+    # it is at least SL_HUNTING_MAX_ENTRY_DRIFT_POINTS worse than the agent's
+    # entry. The tests below pin the threshold at 20 so they hold whatever the
+    # operator's .env sets.
+
+    @staticmethod
+    def _set_nifty_spot(store, price):
+        store.update_ltp_map({
+            (master_file.NIFTY_INDEX_EXCHANGE_SEGMENT, master_file.NIFTY_INDEX_SECURITY_ID): price,
+        })
+
+    @staticmethod
+    def _lots_for(points):
+        return min(
+            int(master_file.SL_HUNTING_RISK_BUDGET // (points * 75)),
+            master_file.SL_HUNTING_MAX_LOTS,
+        )
+
+    def test_slh031_adverse_drift_resizes_a_long_off_the_live_spot(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24325.0)  # 25 points above the agent's 24300
+        self.assertGreaterEqual(self._lots_for(30), 1, "precondition: 30 points fits the budget")
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0):
+            self.assertTrue(worker.enter_position("LONG", 24300.0, 24295.0, 24400.0))
+
+        # Sized on 24325 -> 24295 (30 points), not on the agent's 5 points.
+        self.assertEqual(worker.pos.quantity // 75, self._lots_for(30))
+        self.assertLess(self._lots_for(30), self._lots_for(5))
+        self.assertEqual(worker._mirror_pos.quantity, (worker.pos.quantity // 75) * 35)
+        # The trade's geometry still uses the agent's levels; only the size moved.
+        self.assertEqual(worker.pos.stop_underlying, 24295.0)
+        self.assertEqual(worker.pos.target_underlying, 24400.0)
+
+    def test_slh031_drift_that_breaks_the_budget_refuses_and_says_why(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24330.0)  # 30 points worse; 40 from the stop
+        self.assertEqual(self._lots_for(40), 0, "precondition: 40 points breaks the budget")
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0):
+            self.assertFalse(worker.enter_position("LONG", 24300.0, 24290.0, 24400.0))
+
+        self.assertFalse(worker.pos.active)
+        self.assertFalse(worker._mirror_pos.active)
+        refusal = worker.last_entry_refusal
+        self.assertTrue(refusal.startswith("sizing:"), refusal)
+        self.assertIn("live spot 24330.00", refusal)
+        self.assertIn("30.00 points", refusal)
+        self.assertIn("nothing was placed", refusal)
+
+    def test_slh031_adverse_drift_on_a_short_is_below_the_entry(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24270.0)  # a SHORT filled 30 points lower
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0):
+            self.assertFalse(worker.enter_position("SHORT", 24300.0, 24310.0, 24200.0))
+
+        self.assertFalse(worker.pos.active)
+        self.assertIn("live spot 24270.00", worker.last_entry_refusal)
+
+    def test_slh031_drift_under_the_threshold_keeps_the_agents_sizing(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24310.0)  # 10 points worse: ordinary slippage
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0):
+            self.assertTrue(worker.enter_position("LONG", 24300.0, 24295.0, 24400.0))
+
+        self.assertEqual(worker.pos.quantity // 75, self._lots_for(5))
+
+    def test_slh031_favourable_drift_never_adds_lots(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24280.0)  # a LONG filled 20 points BETTER
+        self.assertGreater(self._lots_for(10), self._lots_for(30), "precondition")
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0):
+            self.assertTrue(worker.enter_position("LONG", 24300.0, 24270.0, 24400.0))
+
+        # Still sized on the agent's 30 points, never on the spot's smaller 10.
+        self.assertEqual(worker.pos.quantity // 75, self._lots_for(30))
+
+    def test_slh031_zero_threshold_disables_the_guard(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24330.0)
+
+        with patch.object(master_file, "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 0.0):
+            self.assertTrue(worker.enter_position("LONG", 24300.0, 24295.0, 24400.0))
+
+        self.assertEqual(worker.pos.quantity // 75, self._lots_for(5))
+
+    def test_slh031_default_threshold_is_twenty_points(self):
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop("SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", None)
+            self.assertEqual(
+                master_file._env_float("SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0), 20.0
+            )
+        self.assertGreaterEqual(master_file.SL_HUNTING_MAX_ENTRY_DRIFT_POINTS, 0.0)
+
     def test_modify_target_raise_moves_the_mechanical_target(self):
         """Operator, 2026-10-21: MODIFY_TARGET raises the level the per-poll check
         enforces. Once raised, the OLD target must no longer close the trade, and
@@ -5812,6 +5913,14 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
                     patch.dict(os.environ, {"SL_HUNTING_STOP_BACKSTOP_MULTIPLE": raw}):
                 errors = master_file._live_config_errors(worker, "SL_HUNTING")
                 self.assertEqual(message in errors, blocked)
+
+    def test_slh031_a_negative_or_garbled_drift_threshold_blocks_live(self):
+        worker, _store = self._make_worker()
+        name = "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS"
+        for raw, blocked in (("-5", True), ("abc", True), ("0", False), ("20", False)):
+            with self.subTest(raw=raw), patch.dict(os.environ, {name: raw}):
+                errors = master_file._live_config_errors(worker, "SL_HUNTING")
+                self.assertEqual(any(e.startswith(name) for e in errors), blocked)
 
     def test_v6c_opening_follow_is_on_by_default_in_the_agents_indicator_config(self):
         """The kill switch defaults ON and reaches the config the agent's tools read;
