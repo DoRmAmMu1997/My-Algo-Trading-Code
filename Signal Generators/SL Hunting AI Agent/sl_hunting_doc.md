@@ -15790,3 +15790,88 @@ mutations fails it, and the unmutated note passes:
 * the date set to December 4;
 * Sensex's resistances swapped;
 * the context's seated buyers changed to "buyers left".
+
+## December 7 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=2aZjIBISF60), 7 Dec,
+9:01, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY opened FLAT (-0.06% off 4 Dec's 3:15 level of 25,742.25 to
+25,726.90), rose to 25,780 by 09:20, chopped between about 25,725 and 25,790 into
+10:00, dipped to 25,677 at 12:20 and closed near its high (3:15 level 25,833.65,
++0.36%). The note said SELL on a flat open.
+
+**The agent: one long, closed by the max-loss kill-switch, -7,783 (paper).** At 09:15
+v6c's opening follow was active LONG (4 Dec stalled at 0.825 of its range) and the
+agent took it against the note's SELL (entry 25,726.90, stop 25,710.9, target
+25,771.9, 2 lots and a 2-lot BankNIFTY mirror). At 09:17 the 7,500 daily max-loss
+fired on the opening premium swing -- the NIFTY call fell 136.75 to 115.60 (-2,750)
+and the mirror lost 5,034 -- with NIFTY never near the stop. NIFTY closed 25,780 at
+09:20, beyond the target. The trade was right; the kill-switch closed it first.
+
+**The max-loss tripped inside two minutes on two of the last three sessions** (3 Dec:
+-9,149 with the mirror at 7,056; 7 Dec: -7,783 with the mirror at 5,034). Both times
+the mirror carried most of the loss and the NIFTY stop was not hit. Recorded for the
+operator alongside the 3 Dec mirror-sizing decision.
+
+**IH: one short, at target, about +2.39 lakh.** He waited on purpose: "the last days,
+the market hit our SL on a retracement before the momentum came". He bought puts in
+BankNIFTY (64,000), Sensex (83,900) and NIFTY at 09:42, after BankNIFTY's small
+breakout above 64,000 failed back below it: "first it adds a few new buyers, then
+targets both the old and the new ones". He booked at 10:06.
+
+**Comparison.** Opposite sides. The agent followed v6c long against the note, as on
+27 Nov; IH followed the note, waited for a failed breakout, and won.
+
+### Measured, not encoded
+
+**"Wait for a small breakout to add new buyers, then sell its failure."** 5-year
+NIFTY, FLAT opens: the first close back below the 09:15-09:29 high after a break
+above it, between 09:30 and 10:30, shorted in the book's shape.
+
+| Flat opens | Sessions | Signals | Short | 2021-23 / 2024-26 | Win rate |
+|---|---|---|---|---|---|
+| all | 946 | 396 | +0.03R | +0.09 / -0.00 | 41% |
+| after an up day of 0.2% or more | 400 | 165 | +0.01R | -0.00 / +0.02 | 39% |
+
+No edge in either half; on 7 Dec itself the signal (09:41) lost -1.29R. No rule.
+
+### Already in the corpus
+
+- **"Book at target, do not get greedy after a bad week":** BOOK WHEN THE PROFIT STOPS
+  GROWING (v4f) and POST-LOSS SPEED LIMIT.
+- **"A non-directional market up and down is where the trade fails":** the flat-open
+  warnings IH gave on 25 Nov and 3 Dec.
+
+## December 8 pre-open note
+
+[Prediction For 08 DEC 2026](https://www.youtube.com/watch?v=DvP24mKl7Ug), uploaded
+2026-12-07 21:05 IST, 1:30, 10 transcript segments, read in full. Shipped first, at
+about 09:00, before the 7 Dec review.
+
+**Read.** NIFTY closed on a breakout, but repeated rejections before it had already
+pushed the buyers out, so few hold longs; BankNIFTY and Sensex read the same. NIFTY
+expires on 8 Dec.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY |
+| SMALL GAP DOWN | BUY, with more risk |
+
+**Levels.** Read from the frames after shipping: NIFTY's "2600" is drawn at
+26,001.00 (with 25,901.75 below it), and BankNIFTY's "6564350" at 65,003.45 and
+64,347.00, the on-screen captions reading "26,000 25,900" and "65,000 64,350" -- the
+recorded levels stand.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,900 / 26,000 | 25,680 / 25,600 |
+| BankNIFTY | 64,350 / 65,000 | 63,500 / 63,060 |
+| Sensex | 84,500 / 84,800 | 84,000 / 83,700 |
+
+**How it meets the corpus.** 7 Dec rose 0.36% at the 3:15 level and closed near its
+high (three straight up days). 8 Dec is NIFTY's expiry: on a GAP, v6h's scope needs
+`levels.up_run.straight_up_days` of 0 or 1, and with three up days it does not apply,
+so nothing leans against the note's gap BUY; v6f does not apply on an expiry day;
+v6e's veto needs four up days.
