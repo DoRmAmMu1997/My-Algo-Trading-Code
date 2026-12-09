@@ -228,41 +228,41 @@ def test_shipped_note_targets_the_next_TRADING_day_not_the_next_calendar_day():
     )
 
 
-def test_shipped_note_matches_december_9_intraday_hunter_plan():
-    """Render the December 8 evening forecast: SELL flat to gap down, and on a gap up.
+def test_shipped_note_matches_december_10_intraday_hunter_plan():
+    """Render the December 9 evening forecast: SELL flat to gap up, BUY a gap down.
 
-    3bz6XLZ3GyE was uploaded 8 Dec. Its direct Hindi transcript says the positive
-    momentum met just as much rejection, so few sellers held their positions: on flat
-    to gap down IH identifies selling-side setups, and keeps the same plan on a gap
-    up with a little more risk; BankNIFTY and Sensex read the same. Two levels were
-    garbled and read off the chart: NIFTY's "2620" is drawn at 26,020.75 (with
-    26,201.10 above it) and BankNIFTY's "6360" at 63,059.05 (with 63,503.60 above
-    it). Resistances are recorded nearest first.
+    2FD4p_CcrXM was uploaded 9 Dec. Its direct Hindi transcript says the market
+    slipped a little after some rejection but held itself: on flat to gap up IH
+    identifies selling-side setups; on a gap down few traders will have a plan, so
+    he identifies buying-side setups. BankNIFTY and Sensex read the same. Garbled
+    levels read off the chart: NIFTY's "2620" is drawn at 26,020.75 (with 26,126.45
+    above it), Sensex's "8483700" at 84,004.65 and 83,700, and BankNIFTY's "6306"
+    is the 63,060 line drawn in the 8 Dec video. Resistances are recorded nearest
+    first.
     """
     import os
 
     note = load_premarket_note(os.path.join(AGENT_DIR, "premarket_note.json"))
 
     assert note is not None
-    block = format_premarket_note(note, date(2026, 12, 9))
-    assert "PRE-OPEN ANALYST NOTE for 2026-12-09" in block
-    assert "3bz6XLZ3GyE" in block
-    assert "uploaded 2026-12-08" in note.source
-    assert "no seated seller crowd to target" in note.context
-    assert format_premarket_note(note, date(2026, 12, 8)) == ""
-    assert format_premarket_note(note, date(2026, 12, 10)) == ""
+    block = format_premarket_note(note, date(2026, 12, 10))
+    assert "PRE-OPEN ANALYST NOTE for 2026-12-10" in block
+    assert "2FD4p_CcrXM" in block
+    assert "uploaded 2026-12-09" in note.source
+    assert "few traders will have a plan ready" in note.context
+    assert format_premarket_note(note, date(2026, 12, 9)) == ""
+    assert format_premarket_note(note, date(2026, 12, 11)) == ""
 
-    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP DOWN -> SELL"))
+    sell = next(line for line in note.plan if line.startswith("FLAT TO GAP UP -> SELL"))
     assert "selling-side setups" in sell
-    gap_up = next(line for line in note.plan if line.startswith("GAP UP -> SELL, MORE RISK"))
-    assert "more risk" in gap_up
+    buy = next(line for line in note.plan if line.startswith("GAP DOWN -> BUY"))
+    assert "buying-side setups" in buy
     assert len(note.plan) == 2
-    assert not any("BUY" in line for line in note.plan)
     assert "ADVISORY ONLY" in block
     assert "does NOT satisfy the pattern + confirmation" in block
 
     assert [level.model_dump() for level in note.levels] == [
-        {"index": "NIFTY", "resistance": [26020.0, 26200.0], "support": [25760.0, 25600.0]},
+        {"index": "NIFTY", "resistance": [26020.0, 26120.0], "support": [25760.0, 25650.0]},
         {"index": "BANKNIFTY", "resistance": [64500.0, 64800.0], "support": [63500.0, 63060.0]},
-        {"index": "SENSEX", "resistance": [85000.0, 85400.0], "support": [84000.0, 83700.0]},
+        {"index": "SENSEX", "resistance": [84800.0, 85100.0], "support": [84000.0, 83700.0]},
     ]

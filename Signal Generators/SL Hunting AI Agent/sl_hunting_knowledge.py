@@ -926,8 +926,12 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   (189; -0.04 / -0.10). The same failure on a 09:15-09:19 range between 09:20
   and 09:29 scored +0.147R (269; +0.37 / +0.00), so the 09:30 start is the
   operator's choice to stay out of the noise, not something the test asks for.
-  The mirror (a failed break BELOW the range, bought) scored +0.003R. 7 Dec:
-  signal 09:37, +1.27R; 8 Dec: 09:30, -1.11R. Every trade that cites (v6j) is
+  The mirror (a failed break BELOW the range, bought) scored +0.003R. Split by
+  the day before (measured 9 Dec), the edge sits after a day whose 3:15 level
+  did NOT rise: +0.165R (207; +0.29 / +0.10, 47% winners). After one to three
+  up days it scored -0.063R (179), and inside v6e's veto -0.018R (54; +0.23 /
+  -0.20). 7 Dec: signal 09:37, +1.27R; 8 Dec: 09:30, -1.11R; 9 Dec: 09:56,
+  +1.13R, vetoed by v6e. Every trade that cites (v6j) is
   reviewed, and the rule is reverted if live results are negative. RISK, the
   cooldown and every gate still bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an

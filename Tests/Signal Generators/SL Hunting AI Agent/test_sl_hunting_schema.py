@@ -4430,6 +4430,8 @@ def test_v6j_on_a_flat_open_a_failed_break_of_the_opening_range_is_sold_from_093
     assert "After an up day of 0.2% or more, -0.077R" in rule
     assert "+0.147R (269; +0.37 / +0.00)" in rule
     assert "not something the test asks for" in rule
+    assert "the edge sits after a day whose 3:15 level did NOT rise: +0.165R (207; +0.29 / +0.10" in rule
+    assert "inside v6e's veto -0.018R (54; +0.23 / -0.20)" in rule
     assert "Every trade that cites (v6j) is reviewed" in rule
     v6g = prompt.index("\n- AFTER A SELLING DAY THAT RETRACED INTO ITS MIDDLE, A FLAT OPEN LEANS SHORT")
     here = prompt.index("\n- " + heading)
