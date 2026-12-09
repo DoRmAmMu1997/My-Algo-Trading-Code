@@ -903,12 +903,15 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   results are negative. It relaxes nothing: RISK, the cooldown and every gate
   still bind.
 - ON A FLAT OPEN, A FAILED BREAK OF THE OPENING RANGE IS SOLD, FROM 09:30 ONLY
-  (v6j, operator's call 8 Dec, adopted on the operator's call; the measured edge
-  is thin). IH on 7 Dec waited for BankNIFTY's small break above 64,000 to fail
-  before he sold: "first it adds a few new buyers, then targets both the old and
-  the new ones". He shorted at 09:42 and booked at 10:06.
+  (v6j, operator's call 8 Dec, narrowed 9 Dec to where it measured an edge). IH
+  on 7 Dec waited for BankNIFTY's small break above 64,000 to fail before he
+  sold: "first it adds a few new buyers, then targets both the old and the new
+  ones". He shorted at 09:42 and booked at 10:06.
   SCOPE, all of it required:
   * today's computed verdict is FLAT;
+  * yesterday's 3:15 level did NOT rise on the day before's (it fell or held):
+    `levels.up_run.straight_up_days` is 0. After an up day this rule does not
+    apply;
   * the time is 09:30 or later, and before 10:30;
   * `levels.today.opening_range_high` (the 09:15-09:29 high) is published -- it
     stays null until the 09:30 bar exists;
@@ -918,20 +921,21 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   confirmation gets one more reason, with the stop above the failed break's high.
   Before 09:30 a break of the range that is still forming is early noise, and
   this rule gives it no reason. It is a confidence notch, not a trigger: it
-  creates no entry, creates no long, and relaxes nothing. DEEP IN AN UP RUN, A
-  FLAT OPEN IS NOT SHORTED (v6e) still vetoes it.
-  MEASURED (5-year NIFTY, FLAT opens, the scope above, short in the book's
-  shape): 445 signals in 947 sessions, +0.035R (+0.10 / -0.01 by half, 42%
-  winners); 2026 alone -0.42R (76). After an up day of 0.2% or more, -0.077R
-  (189; -0.04 / -0.10). The same failure on a 09:15-09:19 range between 09:20
-  and 09:29 scored +0.147R (269; +0.37 / +0.00), so the 09:30 start is the
-  operator's choice to stay out of the noise, not something the test asks for.
-  The mirror (a failed break BELOW the range, bought) scored +0.003R. Split by
-  the day before (measured 9 Dec), the edge sits after a day whose 3:15 level
-  did NOT rise: +0.165R (207; +0.29 / +0.10, 47% winners). After one to three
-  up days it scored -0.063R (179), and inside v6e's veto -0.018R (54; +0.23 /
-  -0.20). 7 Dec: signal 09:37, +1.27R; 8 Dec: 09:30, -1.11R; 9 Dec: 09:56,
-  +1.13R, vetoed by v6e. Every trade that cites (v6j) is
+  creates no entry, creates no long, and relaxes nothing. (DEEP IN AN UP RUN, A
+  FLAT OPEN IS NOT SHORTED (v6e) cannot overlap it: v6e needs four up days.)
+  MEASURED (5-year NIFTY, FLAT opens, short in the book's shape): in the scope
+  above, 207 signals, +0.165R (+0.29 / +0.10 by half, 47% winners); by year
+  2021 +0.42R (6), 2022 +0.02R (22), 2023 +0.40R (43), 2024 +0.45R (54),
+  2025 +0.07R (47), 2026 -0.38R (35). 2026 is negative even here, and every
+  trade is reviewed for it. Without the day-before condition the same signal
+  scored +0.035R (445; +0.10 / -0.01): after one to three up days -0.063R (179),
+  after four or more -0.115R (60). The same failure on a 09:15-09:19 range
+  between 09:20 and 09:29 scored +0.147R across all flat opens (269; +0.37 /
+  +0.00), so the 09:30 start is the operator's choice to stay out of the
+  noise, not something the test asks for. The mirror (a failed break BELOW the
+  range, bought) scored +0.003R. Before the narrowing: 7 Dec signal 09:37,
+  +1.27R, and 8 Dec 09:30, -1.11R, both after up days; 9 Dec 09:56, +1.13R,
+  vetoed by v6e. Every trade that cites (v6j) is
   reviewed, and the rule is reverted if live results are negative. RISK, the
   cooldown and every gate still bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an

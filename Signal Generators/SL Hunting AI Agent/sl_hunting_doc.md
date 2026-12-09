@@ -16027,8 +16027,14 @@ shape):
 
 The whole edge sits after a day that did not rise; after up days it is negative in
 both halves. v6e's veto over v6j is right on average, and today was the exception.
-Added to v6j's MEASURED so the agent can weigh it; v6j's scope is unchanged (the
-operator's call).
+**Narrowed (operator's call, 9 Dec).** v6j now applies only when
+`levels.up_run.straight_up_days` is 0, i.e. the day before's 3:15 level did not
+rise. By year inside that scope: 2021 +0.42R (6), 2022 +0.02R (22), 2023 +0.40R
+(43), 2024 +0.45R (54), 2025 +0.07R (47), 2026 -0.38R (35). 2026 is negative
+even after the narrowing, and its last six signals (9 Oct to 19 Nov) all lost, so
+the trade-by-trade review stays in force. With v6e needing four up days, the two
+rules can no longer overlap. Under the narrowed scope, 7 Dec and 8 Dec (both after
+up days) would not have signalled.
 
 ### Already in the corpus
 
@@ -16066,5 +16072,5 @@ first.
 **How it meets the corpus.** 9 Dec's 3:15 level fell (-0.12%), so the up run is over:
 v6e's veto is off and the note's FLAT SELL stands. The agent's own level code, run on
 a flat 10 Dec open, reports `straight_up_days` 0 and no v6c opening follow (9 Dec
-closed at 0.336 of its range). On a flat open v6j applies in the group where it
-measured best (the day before did not rise). 10 Dec is not an expiry day.
+closed at 0.336 of its range). 9 Dec did not rise, so on a flat open the narrowed
+v6j applies. 10 Dec is not an expiry day.
