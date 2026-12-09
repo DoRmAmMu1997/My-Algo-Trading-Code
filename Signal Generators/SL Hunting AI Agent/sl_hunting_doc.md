@@ -15980,3 +15980,97 @@ so the note's SELL stands on a gap down and on a gap up. 9 Dec is not an expiry 
 8 Dec closed at 0.24 of its range, 0.25% above a low made at 09:15, so v6c reads it
 as DOWN_STALLED and reports an opening-follow SHORT; on a FLAT open v6e vetoes that
 too.
+
+## December 9 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=XN4I4tfY6ak), 9 Dec,
+7:42, auto-generated transcript read in full (the transcript button did not render;
+the panel was opened directly); the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY opened FLAT (0.00% off 8 Dec's 3:15 level of 25,938.45, at
+25,937.90), jumped to 25,994 at 09:16, pushed through 26,000 to a high of 26,041.85
+at 09:48, and then slid: 25,932 by 10:30, below 8 Dec's low (25,873.95) at 13:29 and
+a low of 25,840.20 at 13:56. 3:15 level 25,908.05 (-0.12%). The note said SELL on a
+flat open.
+
+**The agent: no trade.** All 75 decisions from 09:15 to 10:29 were HOLD. NIFTY's
+3:15 level had risen four sessions running, so DEEP IN AN UP RUN, A FLAT OPEN IS NOT
+SHORTED (v6e) vetoed the note's SELL, v6c's opening-follow SHORT and any v6j short.
+The veto only ends below yesterday's low, which came at 13:29, after the 10:30
+entry cutoff. No long qualified.
+
+**IH: one short, cut at his loss limit, -2,37,345.** He bought puts at about 09:23 in
+BankNIFTY (64,400 PE, 1,170 qty), Sensex (900 qty) and NIFTY (1,430 qty): "8 Dec's
+whole rally turned into selling; the sellers will not be seated, the buyers who held
+through it are, so after a few more buyers join it should fall". NIFTY broke through
+the 26,000 round number instead, and he cut at 09:41: "even a small breakout that
+later fails costs you the stop, so once the loss limit is used up, cut".
+
+**Comparison.** The veto did its job. IH took the note's SELL deep in the run and
+lost; the agent sat out. NIFTY did fall later (26,041 at 09:48 to 25,840 at 13:56),
+but every early short lost in the book's shape: 09:17 -1.05R, 09:20 -1.13R, 09:25
+-1.39R, 09:30 -1.50R. The one short that would have worked, v6j's 09:56 failed break
+of the 09:15-09:29 high (25,997.45), +1.13R, was vetoed by v6e.
+
+### Measured: where v6j's edge sits
+
+Split by the day before (5-year NIFTY, FLAT opens, v6j's scope, short in the book's
+shape):
+
+| Day before | Signals | Mean | 2021-23 / 2024-26 | Win rate |
+|---|---|---|---|---|
+| 3:15 level did not rise | 207 | +0.165R | +0.29 / +0.10 | 47% |
+| one to three up days | 179 | -0.063R | -0.08 / -0.05 | 39% |
+| four or more up days | 60 | -0.115R | +0.06 / -0.26 | 38% |
+| inside v6e's veto | 54 | -0.018R | +0.23 / -0.20 | 43% |
+
+The whole edge sits after a day that did not rise; after up days it is negative in
+both halves. v6e's veto over v6j is right on average, and today was the exception.
+**Narrowed (operator's call, 9 Dec).** v6j now applies only when
+`levels.up_run.straight_up_days` is 0, i.e. the day before's 3:15 level did not
+rise. By year inside that scope: 2021 +0.42R (6), 2022 +0.02R (22), 2023 +0.40R
+(43), 2024 +0.45R (54), 2025 +0.07R (47), 2026 -0.38R (35). 2026 is negative
+even after the narrowing, and its last six signals (9 Oct to 19 Nov) all lost, so
+the trade-by-trade review stays in force. With v6e needing four up days, the two
+rules can no longer overlap. Under the narrowed scope, 7 Dec and 8 Dec (both after
+up days) would not have signalled.
+
+### Already in the corpus
+
+- **"After a rally that turned fully into selling, the buyers who held are seated,
+  not the sellers":** v6g's reading and the 9 Dec note itself; v6e decides whether
+  that short may be taken deep in a run.
+- **"A breakout through the round number costs the stop even if it later fails; cut
+  at the loss limit":** the stop discipline in RISK.
+
+## December 10 pre-open note
+
+[Prediction For 10 DEC 2026](https://www.youtube.com/watch?v=2FD4p_CcrXM), uploaded
+2026-12-09, 1:35, 13 transcript segments, read in full.
+
+**Read.** All three indices slipped back after some rejection and closed a little
+lower, but the market held itself. A flat or gap-up open is sold. On a gap down few
+traders will have a plan ready, so IH buys it.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | SELL |
+| GAP DOWN | BUY |
+
+**Levels.** Garbled ones read off the chart: NIFTY's "2620" is drawn at 26,020.75
+(26,126.45 above it), Sensex's "8483700" at 84,004.65 and 83,700, and BankNIFTY's
+"6306" is the 63,060 line from the 8 Dec video. Resistances are recorded nearest
+first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 26,020 / 26,120 | 25,760 / 25,650 |
+| BankNIFTY | 64,500 / 64,800 | 63,500 / 63,060 |
+| Sensex | 84,800 / 85,100 | 84,000 / 83,700 |
+
+**How it meets the corpus.** 9 Dec's 3:15 level fell (-0.12%), so the up run is over:
+v6e's veto is off and the note's FLAT SELL stands. The agent's own level code, run on
+a flat 10 Dec open, reports `straight_up_days` 0 and no v6c opening follow (9 Dec
+closed at 0.336 of its range). 9 Dec did not rise, so on a flat open the narrowed
+v6j applies. 10 Dec is not an expiry day.

@@ -16274,7 +16274,7 @@ class BTSTWorkerTests(unittest.TestCase):
             self.assertEqual(master_file._optional_btst_workers(self.store, stop, self.broker), [])
         self.assertIn("_optional_btst_workers(", inspect.getsource(master_file.main))
         self.assertEqual(master_file.STRATEGY_ENV_PREFIX["BTST"], "BTST")
-        self.assertEqual(master_file._PNL_SHEET_ROW_LABELS["BTST"], "BTST")
+        self.assertEqual(master_file._PNL_SHEET_ROW_LABELS["BTST"], "BTST Strategy")
         self.assertFalse(self.worker.live_trading)
 
     # ----- 09:20 scan ----------------------------------------------------------

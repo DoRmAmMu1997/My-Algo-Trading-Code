@@ -176,8 +176,8 @@ worker flattens exactly as before.
 * **`BTST_MAX_LOSS` counts only legs opened today** (their realised plus open
   P&L). A carried leg follows its own stop and the 09:25 exit, so an overnight
   gap cannot cancel that morning's 09:20 scan.
-* **The Sheet row label is `BTST`** (column A). Add `BTST [LIVE]` and
-  `BTST [MIXED]` rows before going live. A carried leg's P&L lands on the row of
+* **The Sheet row label is `BTST Strategy`** (column A). Add `BTST Strategy [LIVE]` and
+  `BTST Strategy [MIXED]` rows before going live. A carried leg's P&L lands on the row of
   the day it is sold, not the day it was bought.
 
 ## Controller rulings made while building it

@@ -102,7 +102,7 @@ One process, cooperating threads:
   `BTST_BOOK_FILE`, never deleted by the end-of-day cleanup). Stops are emulated by LTP polling plus
   market orders, so a spike fills past the trigger. Live is limited to KOTAK / ZERODHA / MSTOCK; a
   failed restore of a confirmed live leg freezes new entries (`BTST_LEGS_UNMANAGED`, close it by
-  hand). Its Sheet row is `BTST`. See `docs/adr/0024`.
+  hand). Its Sheet row is `BTST Strategy`. See `docs/adr/0024`.
 - An **optional, opt-in read-only monitoring dashboard** (`DASHBOARD_ENABLED`, default
   false) serves a browser page on `127.0.0.1` answering "where do I stand right now":
   open trades with live marks and running P&L, today's closed trades grouped by strategy,

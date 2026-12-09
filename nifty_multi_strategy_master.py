@@ -19951,7 +19951,7 @@ _PNL_SHEET_ROW_LABELS = {
     "LongStrangle": "Long Strangle Strategy",
     # Optional BTST worker. The operator adds a row with exactly this label to
     # the live Sheet; without it BTST's P&L is simply not written there.
-    "BTST": "BTST",
+    "BTST": "BTST Strategy",
     # Optional SL Hunting agent; this label is mapped only when the agent runs.
     "SL Hunting AI": "SL Hunting AI Agent Strategy",
 }
