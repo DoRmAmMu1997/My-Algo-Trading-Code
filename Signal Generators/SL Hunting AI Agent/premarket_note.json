@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-12-10",
-  "source": "Intraday Hunter, 'Prediction For 10 DEC 2026' (2FD4p_CcrXM, uploaded 2026-12-09)",
-  "context": "December 9 rose early, then slipped back to close a little lower while the market held itself. A flat or gap-up open is sold; on a gap down few traders will have a plan ready, so IH buys it.",
+  "for_date": "2026-12-11",
+  "source": "Intraday Hunter, 'Prediction For 11 DEC 2026' (t1kwP4wUH68, uploaded 2026-12-10)",
+  "context": "December 10 sold off all session in all three indices and closed near its low, so sellers are seated. A flat or gap-down open cannot target them, so IH sells; a gap up puts pressure on them, so he buys.",
   "plan": [
-    "FLAT TO GAP UP -> SELL: identify selling-side setups.",
-    "GAP DOWN -> BUY: few traders will have planned for a gap down; identify buying-side setups."
+    "FLAT TO GAP DOWN -> SELL: the seated sellers cannot be targeted; identify selling-side setups.",
+    "GAP UP -> BUY: a gap up puts pressure on the seated sellers; identify buying-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        26020,
-        26120
+        25800,
+        25920
       ],
       "support": [
-        25760,
-        25650
+        25580,
+        25500
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64500,
-        64800
+        64100,
+        64500
       ],
       "support": [
-        63500,
-        63060
+        63200,
+        62800
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        84800,
-        85100
+        84200,
+        84500
       ],
       "support": [
-        84000,
-        83700
+        83500,
+        83200
       ]
     }
   ]

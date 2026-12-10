@@ -16074,3 +16074,102 @@ v6e's veto is off and the note's FLAT SELL stands. The agent's own level code, r
 a flat 10 Dec open, reports `straight_up_days` 0 and no v6c opening follow (9 Dec
 closed at 0.336 of its range). 9 Dec did not rise, so on a flat open the narrowed
 v6j applies. 10 Dec is not an expiry day.
+
+## December 10 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=yOFVJ-1cbPg), 10 Dec,
+7:48, transcript read in full; the clock and the positions panel read from the
+frames.
+
+**The day.** NIFTY opened FLAT (-0.07% off 9 Dec's 3:15 level of 25,908.05, at
+25,891.15), flushed to 25,832 in the first minutes, rallied to 26,008.25 at 09:30
+(just through 26,000 and the 09:15-09:29 high of 25,997.60), and then sold off all
+session to a low of 25,704.40 at 15:27. 3:15 level 25,740.15 (-0.65%), the close at
+0.05 of the range. The note said SELL on a flat open.
+
+**The agent: three shorts, -6,705.50 (paper).**
+- 09:34 SHORT, setup `failed_opening_range_break_v6j`, the first live v6j trade: a
+  completed candle closed back below the 25,997.60 range high at 09:32. Entry
+  25,982.60, stop 26,013, target 25,935, 1 lot and a 1-lot mirror. Target at 09:39:
+  NIFTY +1,501.50, mirror +1,900.50, +3,402.00.
+- 09:46 SHORT on a bounce rejected at the pivot (entry 25,912.10, stop 25,926, 2
+  lots): the stop fired on the 10:08 close (25,929.25), -6,328.50 with the mirror.
+- 10:29 SHORT on a descending-trendline break (entry 25,868.05, stop 25,884, 2
+  lots): the 1.5x intrabar backstop fired at 10:38, -3,779.00 with the mirror.
+- NIFTY then fell another 150 points by the close. The side was right all day; the
+  two re-entries were sized on 14- and 16-point stops inside a 30-point chop and
+  were shaken out.
+
+**IH: one short, booked on momentum, +4,40,582.** He waited at the open ("the market
+may work in a small range"), then bought puts at 09:31 in BankNIFTY (64,400 PE),
+Sensex (84,900 PE, 900 qty) and NIFTY, just under the round numbers: "yesterday the
+market broke the round number and then fell; charts do not repeat, so if it falls
+today it falls before the breakout". He booked at 09:40 with momentum still running:
+"take the target the moment momentum comes; the first green candle halves the
+profit".
+
+**Comparison.** Same side, same minutes: the agent's v6j short (09:34 to 09:39) and
+IH's (09:31 to 09:40) were the same trade, and both were paid. IH stopped there; the
+agent took two more and gave back three times the first trade's profit. That is
+ONE MOMENTUM IS THE TRADE, AND THE BOOK AGREES (v5m), repeated almost exactly: the
+agent's own 09:46 reasoning noted v5m's flag and went on. v6j's live record: one
+trade, at target.
+
+### Measured, not encoded
+
+**"After yesterday broke a round number and then fell, sell under it before any
+breakout; a second break-and-fail will not happen."** 5-year NIFTY, FLAT opens that
+start below the round number R, R being the first round number above today's open,
+and "yesterday failed" meaning yesterday traded above R and its 3:15 level closed
+below it. Two shorts in the book's shape, 09:16-10:29: selling within 15 points
+under R before any break, and selling the first close back below R after a break.
+
+| R | Yesterday | Sell before the break | Sell the repeat failure |
+|---|---|---|---|
+| next 100 | failed at R | +0.123R (141; -0.03 / +0.19) | -0.077R (150; +0.29 / -0.26) |
+| next 100 | did not fail | -0.018R (182) | +0.099R (187) |
+| next 500 | failed at R | -0.184R (43; -0.53 / -0.04) | +0.134R (41; +0.01 / +0.18) |
+| next 500 | did not fail | -0.275R (43) | +0.059R (38) |
+
+The two grids disagree. At the 500s, the big numbers IH names (26,000, 64,500), the
+repeat failure was the better short in both halves and selling before the break lost.
+10 Dec itself went the same way: NIFTY broke 26,000 again and fell (+2.81R in the
+book's shape). No rule; v6j stands as it is.
+
+### Already in the corpus
+
+- **"Take the target the moment momentum comes":** BOOK WHEN THE PROFIT STOPS
+  GROWING (v4f) and v5m.
+- **"In a positive trend the sellers flee on every retracement, so none are seated":**
+  REPEATED-FAILURE INVENTORY RESET.
+
+## December 11 pre-open note
+
+[Prediction For 11 DEC 2026](https://www.youtube.com/watch?v=t1kwP4wUH68), uploaded
+2026-12-10, 1:46, 14 transcript segments, read in full; every level spoken clearly.
+
+**Read.** All three indices sold continuously, so sellers are seated. On a flat or
+gap-down open they cannot be targeted, so IH sells; a gap up puts pressure on them,
+so he buys.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL |
+| GAP UP | BUY |
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,800 / 25,920 | 25,580 / 25,500 |
+| BankNIFTY | 64,100 / 64,500 | 63,200 / 62,800 |
+| Sensex | 84,200 / 84,500 | 83,500 / 83,200 |
+
+**How it meets the corpus.** The agent's level code, run on a flat 11 Dec open,
+reports `straight_up_days` 0 (v6e off) and no v6c opening follow (10 Dec made its
+low at 15:27, after 13:30). 10 Dec fell 0.65% and closed at 0.05 of its range, a
+one-way selling day, so on a FLAT open WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S
+SELLERS ARE STILL THE TARGET (v5x) allows the BUY side while NIFTY holds 25,500 and
+BankNIFTY its next 500. It creates no entry and measured against itself, and IH's own
+reasoning for this open is the opposite (these sellers cannot be targeted on a flat
+open). The note's SELL and v6j (the day before did not rise) both lean short. v6g
+does not apply (the close is below a third of the range). 11 Dec is not an expiry
+day.
