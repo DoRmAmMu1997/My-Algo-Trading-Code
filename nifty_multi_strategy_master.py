@@ -1778,7 +1778,7 @@ REGIME_ADAPTIVE_LOGIC = load_module(
 # =============================================================================
 # "Buy today, sell tomorrow": at 09:20 pick, per side, the weekly option whose
 # premium is nearest Rs 62.5 (accepted only inside Rs 50-75), arm a buy-stop at
-# 1.5x that premium, and once filled keep a stop at 50% of the fill. The rules
+# 1.5x that premium, and once filled keep a stop 45% under the fill. The rules
 # themselves live in the PURE generator below, which the backtest drives too, so
 # the live worker and the backtest can never disagree about them. The folder
 # name has spaces, hence `load_module`.
@@ -1900,10 +1900,19 @@ def _btst_minute(key: str, default: str, errors: list[str]) -> int:
 def _build_btst_config() -> tuple[Any, str]:
     """Build the generator's `BTSTConfig` from `.env`; return it with any error.
 
-    Every default here equals the generator's own default EXCEPT the last entry:
-    the live worker stops arming at 15:15 (`BTST_LAST_ENTRY_TIME`) so BTST stays
-    inside the normal end of day, where the backtest allowed 15:29. A test pins
-    each value against both the code and `env.example`.
+    Every default here equals the generator's own default EXCEPT two:
+
+    * the last entry: the live worker stops arming at 15:15
+      (`BTST_LAST_ENTRY_TIME`) so BTST stays inside the normal end of day,
+      where the backtest allowed 15:29;
+    * the stop: the live worker sells 45% under the fill (`BTST_STOP_PCT` 0.45)
+      where the video's rule, and the generator's default, is 50%. A five-year
+      sweep of stop levels (2026-12-11; 10% to 90% and none) found a flat
+      plateau from 40% to 65%, with 45% at the top of it: Rs 3.30L net and
+      profit factor 1.25 against Rs 2.77L and 1.20 at 50%, at a similar
+      drawdown. Stops tighter than about 35% lost money.
+
+    A test pins each value against both the code and `env.example`.
     """
 
     errors: list[str] = []
@@ -1912,7 +1921,7 @@ def _build_btst_config() -> tuple[Any, str]:
         min_premium=_env_float("BTST_MIN_PREMIUM", 50.0),
         max_premium=_env_float("BTST_MAX_PREMIUM", 75.0),
         trigger_pct=_env_float("BTST_TRIGGER_PCT", 0.50),
-        stop_pct=_env_float("BTST_STOP_PCT", 0.50),
+        stop_pct=_env_float("BTST_STOP_PCT", 0.45),
         scan_minute=_btst_minute("BTST_SCAN_TIME", "09:20", errors),
         exit_minute=_btst_minute("BTST_EXIT_TIME", "09:25", errors),
         last_entry_minute=_btst_minute("BTST_LAST_ENTRY_TIME", "15:15", errors),
@@ -12307,7 +12316,7 @@ class BTSTWorker(BasePaperStrategyWorker):
     strategy_name = "BTST"
     timeframe = "1"
     # LTP-driven like the strangle: a 2-second poll is plenty for a buy-stop
-    # and a 50% stop on a cheap option.
+    # and a 45% stop on a cheap option.
     poll_seconds = 2
     lots = BTST_LOTS
     max_loss = BTST_MAX_LOSS
@@ -12458,7 +12467,7 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _side_ltp(self, side: _BTSTSide) -> float:
         """A FRESH cached premium for a side's contract, or 0.0 if there is none.
 
-        Both decisions -- the buy-stop trigger and the 50% stop -- read this, so
+        Both decisions -- the buy-stop trigger and the 45% stop -- read this, so
         neither ever fires on an old print. Every armed or open side is on the
         feed, so a fresh tick is the norm; no price simply means "decide on the
         next poll".
@@ -12708,7 +12717,7 @@ class BTSTWorker(BasePaperStrategyWorker):
     def _feed_hold_timed_exits(self) -> None:
         """While the feed is on hold, still run every carried leg's timed exit.
 
-        Ruling R7: the 50% stop needs a fresh price, so it waits for the feed;
+        Ruling R7: the 45% stop needs a fresh price, so it waits for the feed;
         the 09:25 and expiry exits do not (live: a market sell; paper: booked
         at the last known price, or the entry price with a warning). Without
         this a long outage could carry a leg a second night or past expiry.
@@ -13022,7 +13031,7 @@ class BTSTWorker(BasePaperStrategyWorker):
         side.state = BTST_OPEN
         side.entry_fill = float(fill)
         # Stop = a fixed fraction BELOW the real fill (not the 09:20 reference),
-        # e.g. fill 90 with stop_pct 0.5 -> stop 45.
+        # e.g. fill 90 with stop_pct 0.45 -> stop 49.50.
         side.stop = float(fill) * (1.0 - float(self.config.stop_pct))
         side.opened_session = today
         side.correlation_id = correlation_id

@@ -16080,7 +16080,7 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
 class BTSTWorkerTests(unittest.TestCase):
     """The BTST worker end to end: scan, buy-stop, stop, max loss, carry, restore.
 
-    Covers the 09:20 scan, the 1.5x buy-stop, the 50% stop and today-only max
+    Covers the 09:20 scan, the 1.5x buy-stop, the 45% stop and today-only max
     loss; the overnight carry and the book; the next-morning restore, 09:15
     stop and 09:25 exit; and the live startup wiring. Everything runs on a fake
     store, a fake option chain, fake brokers and a frozen IST clock, so no real
@@ -16201,7 +16201,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(config.min_premium, 50.0)
         self.assertEqual(config.max_premium, 75.0)
         self.assertEqual(config.trigger_pct, 0.50)
-        self.assertEqual(config.stop_pct, 0.50)
+        self.assertEqual(config.stop_pct, 0.45)
         self.assertEqual(config.scan_minute, 9 * 60 + 20)
         self.assertEqual(config.exit_minute, 9 * 60 + 25)
         self.assertEqual(config.last_entry_minute, 915)
@@ -16232,7 +16232,7 @@ class BTSTWorkerTests(unittest.TestCase):
             "BTST_MIN_PREMIUM": "50",
             "BTST_MAX_PREMIUM": "75",
             "BTST_TRIGGER_PCT": "0.5",
-            "BTST_STOP_PCT": "0.5",
+            "BTST_STOP_PCT": "0.45",
             "BTST_SCAN_TIME": "09:20",
             "BTST_EXIT_TIME": "09:25",
             "BTST_LAST_ENTRY_TIME": "15:15",
@@ -16375,8 +16375,8 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self.worker._sides["PE"].state, master_file.BTST_WATCHING)
 
     # ----- trigger / stop --------------------------------------------------------
-    def test_trigger_buys_at_market_and_sets_half_fill_stop(self):
-        """A premium below the trigger buys nothing; at/above it BUYs at market and the stop is 50% of the
+    def test_trigger_buys_at_market_and_sets_the_stop_from_the_fill(self):
+        """A premium below the trigger buys nothing; at/above it BUYs at market and the stop is 45% under the
         actual fill.
         """
         self._scan()
@@ -16387,7 +16387,7 @@ class BTSTWorkerTests(unittest.TestCase):
 
         side = self._open_ce(fill=97.0)
         self.assertEqual(side.entry_fill, 97.0)
-        self.assertAlmostEqual(side.stop, 48.5)
+        self.assertAlmostEqual(side.stop, 97.0 * 0.55)  # 45% under the 97 fill
         self.assertEqual(side.opened_session, self.TODAY)
         self.assertTrue(side.position.active)
         self.assertEqual(side.position.quantity, 75 * master_file.BTST_LOTS)
@@ -16422,10 +16422,10 @@ class BTSTWorkerTests(unittest.TestCase):
         """
         side = self._open_ce(fill=97.0)
         quantity = side.position.quantity
-        self._set_ltp("CE", 49.0)
+        self._set_ltp("CE", 54.0)
         with self._clock("11:00"):
             self.worker.poll_safety_checks()
-        self.assertEqual(side.state, master_file.BTST_OPEN, "49 is above the 48.5 stop")
+        self.assertEqual(side.state, master_file.BTST_OPEN, "54 is above the 53.35 stop (45% under the 97 fill)")
         self._set_ltp("CE", 48.0)
         with self._clock("11:01"):
             self.worker.poll_safety_checks()
@@ -16603,7 +16603,7 @@ class BTSTWorkerTests(unittest.TestCase):
             side = self.worker._sides["CE"]
             self.assertEqual(side.state, master_file.BTST_OPEN)
             self.assertEqual(side.entry_fill, 98.0, "the broker fill, not the mark")
-            self.assertAlmostEqual(side.stop, 49.0)
+            self.assertAlmostEqual(side.stop, 98.0 * 0.55)  # 45% under the 98 fill
             self.assertIsNotNone(side.position.live_leg)
             self._set_ltp("CE", 48.0)
             with self._clock("10:30"):
@@ -16892,7 +16892,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual([leg.leg_id for leg in book.legs], [side.leg_id])
         self.assertEqual(book.legs[0].mode, "PAPER")
         self.assertEqual(book.legs[0].entry_fill, 97.0)
-        self.assertAlmostEqual(book.legs[0].stop, 48.5)
+        self.assertAlmostEqual(book.legs[0].stop, 97.0 * 0.55)  # 45% under the 97 fill
         self.assertEqual(book.day.sides_done, ("CE",))
 
         self._set_ltp("CE", 101.0)
@@ -16973,7 +16973,7 @@ class BTSTWorkerTests(unittest.TestCase):
         self.assertEqual(self._load_book().legs, ())
 
     def test_carried_stop_fires_from_0915(self):
-        """A carried leg's 50% stop is live from 09:15 (not 09:25), using the book's stop level."""
+        """A carried leg's 45% stop is live from 09:15 (not 09:25), using the book's stop level."""
         self._write_book([self._book_leg()])
         self._restart()
         events = self._events()

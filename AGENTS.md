@@ -94,7 +94,7 @@ One process, cooperating threads:
   enable and virtual-trading gates keep the running roster configuration-dependent.
   A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
   in `Signal Generators/BTST Option Buying/`): it buys the weekly option nearest Rs 62.5 per side
-  after a 1.5x buy-stop at 09:20, stops at 50% of the fill and sells at 09:25 the next trading day,
+  after a 1.5x buy-stop at 09:20, stops 45% under the fill and sells at 09:25 the next trading day,
   so it is the **only worker that holds positions overnight**. It carries instead of flattening
   (15:15 square-off, Ctrl+C, supervisor crash; a feed loss blocks entries and holds legs with a
   `MARKET_DATA_HOLD_CARRIED` alert) and sends live orders with the carry product (`NRML`). Its open
