@@ -42,13 +42,13 @@ multiplier, the execution ledger, the order gate and the safety checks.
   `LIVE_TRADING_ENABLED` and `BTST_LIVE_TRADING` are both true.
 * **Rules:** at 09:20 pick, per side, the weekly option nearest Rs 62.5 (accepted
   only inside Rs 50-75); arm a buy-stop at 1.5 times that price; on a fill set a
-  stop at 50% of the fill; no target; each side trades at most once a day;
+  stop 45% under the fill (the video's rule is 50%; see the amendment below); no target; each side trades at most once a day;
   anything open is sold at 09:25 the next trading day. On an expiry day the next
   week's expiry is used.
 * **Live orders use the carry product.** The worker has an
   `order_product_type` attribute (`NORMAL`, label `NRML` at the broker). Every
   other worker keeps `INTRADAY`.
-* **Stops are emulated.** The buy-stop and the 50% stop are not resting broker
+* **Stops are emulated.** The buy-stop and the stop are not resting broker
   orders. The worker watches the LTP and sends a market order.
 
 ### 2. The overnight book
@@ -133,7 +133,7 @@ worker flattens exactly as before.
   start restores them and exits by the rules. A `BTST_CARRYING` notice lists the
   legs and their last marks.
 * **Feed loss.** The 30-second unhealthy-feed rule blocks BTST's new entries but
-  does not sell its legs. A live leg is held with no 50% stop until the feed
+  does not sell its legs. A live leg is held with no stop until the feed
   returns, and the worker publishes a `MARKET_DATA_HOLD_CARRIED` alert. A
   carried leg's 09:25 exit and expiry exit still run during the hold (R7).
   The "expiry exit" sells only a contract that has ALREADY expired (a missed
@@ -203,7 +203,7 @@ worker flattens exactly as before.
 * **R7.** A feed outage must never carry a leg a second night or past expiry.
   While the feed is on hold, a carried leg's 09:25 and expiry exits still run
   (live: a market sell, which needs no price; paper: booked at the last known
-  price, or the entry price with a warning). Only the price-based 50% stop waits
+  price, or the entry price with a warning). Only the price-based stop waits
   for the feed. And `_prepare_carry` never carries a leg opened before today: it
   sells it, and an unconfirmed sale refuses the carry. A bought option sold
   blind is judged better than an unmanaged second night.
@@ -265,3 +265,28 @@ worker flattens exactly as before.
   legs held without a stop). The first four bypass the trade books;
   `MARKET_DATA_HOLD_CARRIED` is published like the other feed-safety alerts and
   carries no P&L.
+
+## Amendment (2026-12-11): live stop default 45%, not 50%
+
+At the operator's direction the live default `BTST_STOP_PCT` is 0.45 (sell 45%
+under the fill). The generator's own `BTSTConfig.stop_pct` default, and so the
+published backtest, stays 0.50, the video's rule, the same way the live 15:15
+last entry differs from the backtest's 15:29.
+
+The evidence is a five-year sweep of the backtest (Nov 2021 to Nov 2026, 905
+trades including 131 expiry-day trades, one lot of 65, 15:15 last entry, normal
+costs and slippage) at stops of 10% to 90% and no stop:
+
+* below about 35% the stop sells most trades on normal overnight noise and the
+  strategy loses money (10%: -Rs 79k; 20%: about break-even);
+* 40% to 65% is one flat plateau of Rs 2.8L to 3.3L, profit factor 1.20 to 1.25;
+  45% is its top (Rs 3.30L, profit factor 1.25, max drawdown Rs 67k) against
+  50% (Rs 2.77L, 1.20, Rs 69k);
+* from about 70% the stop rarely fires and results slide towards no stop
+  (Rs 2.62L, 1.18), with larger Monte Carlo drawdowns.
+
+Neighbouring levels on the plateau differ by up to Rs 50k, mostly from a few
+2024 trades, so the gain of 45% over 50% is partly noise; 45% was chosen as a
+point inside the plateau rather than as a precise optimum. Every stop level
+shows the same fade in 2025-26 (between -Rs 23k and +Rs 15k a year), so the stop
+level does not restore the edge.
