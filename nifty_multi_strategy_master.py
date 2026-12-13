@@ -17867,6 +17867,18 @@ if SL_HUNTING_AVAILABLE:
     SL_HUNTING_MAX_ENTRY_DRIFT_POINTS = _env_float(
         "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS", 20.0
     )
+    # Stop-room guard (SLH-032, operator 2026-12-13), OFF by default (0). The
+    # mirror image of SLH-031: on 11 Dec 2026 a short sized off 25,619.65 filled
+    # with the live spot at 25,641.00, only 4 points under its 25,645 stop, and
+    # the stop fired the next minute. When this is above 0, an entry whose LIVE
+    # spot leaves less than this many points to the stop (or is already through
+    # it) is refused. It ships OFF because, across 40 logged entries, a 5-point
+    # guard would have refused three: two winners (+7,680 and +1,250.75) and that
+    # one loser (-655.50). The closing-basis stop (SLH-027) lets most tight fills
+    # survive, so turn this on only if that changes.
+    SL_HUNTING_MIN_STOP_ROOM_POINTS = _env_float(
+        "SL_HUNTING_MIN_STOP_ROOM_POINTS", 0.0
+    )
     # Closing-basis stop (SLH-027, operator 2026-10-22). The NIFTY stop exits only
     # when a COMPLETED strategy-timeframe candle (1-min by default) closes beyond
     # it, not when a wick pokes through -- whipsaw had been taking stops that the
@@ -19089,7 +19101,22 @@ if SL_HUNTING_AVAILABLE:
             from the live spot instead, so the real stop distance -- not the
             stale one -- meets the budget. A favourable drift is ignored, so
             the guard can only ever shrink or refuse a position, never grow it.
+
+            Stop-room guard (SLH-032, off unless
+            ``SL_HUNTING_MIN_STOP_ROOM_POINTS`` > 0): an entry whose live spot
+            leaves less than that many points to the stop is refused outright.
             """
+            room_refusal = self._stop_room_refusal(entry_underlying, stop_underlying)
+            if room_refusal is not None:
+                self.log.warning("SL Hunting %s", room_refusal)
+                return SizingDecision._rejected(
+                    room_refusal,
+                    lot_size=lot_size,
+                    risk_points=abs(entry_underlying - stop_underlying),
+                    one_lot_risk=abs(entry_underlying - stop_underlying) * lot_size,
+                    budget=SL_HUNTING_RISK_BUDGET,
+                    max_lots=SL_HUNTING_MAX_LOTS,
+                )
             entry_underlying, drift_points = self._drift_adjusted_entry(
                 entry_underlying, stop_underlying
             )
@@ -19124,6 +19151,39 @@ if SL_HUNTING_AVAILABLE:
                     ),
                 )
             return decision
+
+        def _stop_room_refusal(
+            self, entry_underlying: float, stop_underlying: float
+        ) -> str | None:
+            """Return a refusal reason when the live spot sits too close to the stop.
+
+            Reads the cached live NIFTY spot only (no broker call). Returns
+            ``None`` when the guard is off, the cache is empty, the direction
+            cannot be told from the stop, or the room is at least the minimum.
+            "Room" is how far the live spot is from the stop on the trade's
+            side: below the spot for a LONG, above it for a SHORT. A spot
+            already through the stop has negative room and is always refused.
+            """
+            minimum = float(SL_HUNTING_MIN_STOP_ROOM_POINTS)
+            if not minimum > 0.0 or stop_underlying == entry_underlying:
+                return None
+            spot = self.store.get_ltp_by_secid(
+                NIFTY_INDEX_EXCHANGE_SEGMENT,
+                NIFTY_INDEX_SECURITY_ID,
+                fallback=0.0,
+            )
+            if not (math.isfinite(spot) and spot > 0.0):
+                return None
+            # A stop below the entry means a LONG; above it, a SHORT.
+            is_long = stop_underlying < entry_underlying
+            room = (spot - stop_underlying) if is_long else (stop_underlying - spot)
+            if room >= minimum:
+                return None
+            return (
+                f"Stop-room guard (SLH-032): the live spot {spot:.2f} leaves only "
+                f"{room:.2f} points to the stop {stop_underlying:.2f} (minimum "
+                f"{minimum:.2f})."
+            )
 
         def _drift_adjusted_entry(
             self, entry_underlying: float, stop_underlying: float
@@ -20580,6 +20640,11 @@ def _live_config_errors(
             # the entry-drift guard off, so live refuses it; 0 is the
             # explicit off switch.
             "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS": (
+                "float_range",
+                (0, 100),
+            ),
+            # SLH-032: same reasoning; 0 is the explicit off switch.
+            "SL_HUNTING_MIN_STOP_ROOM_POINTS": (
                 "float_range",
                 (0, 100),
             ),

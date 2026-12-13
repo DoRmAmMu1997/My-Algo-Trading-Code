@@ -76,6 +76,8 @@ One process, cooperating threads:
   When the live spot has drifted at least `SL_HUNTING_MAX_ENTRY_DRIFT_POINTS` (default 20)
   AGAINST the agent's entry, lots are sized from the live spot instead (SLH-031; it can
   refuse the entry, and favourable drift never adds lots).
+  `SL_HUNTING_MIN_STOP_ROOM_POINTS` (SLH-032, default 0 = off) refuses an entry whose live
+  spot sits closer than that to its stop.
   Entry stays NIFTY-only (the mirror copies it). It stops opening NEW positions after 10:30
   (`SL_HUNTING_NO_NEW_ENTRY_HOUR`/`_MINUTE`, default 10:30) — not a square-off (exits + the 15:15 square-off
   still run; when flat past the cutoff it skips the LLM call entirely). After a target, stop, or

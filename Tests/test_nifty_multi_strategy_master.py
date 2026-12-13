@@ -5721,6 +5721,54 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
             )
         self.assertGreaterEqual(master_file.SL_HUNTING_MAX_ENTRY_DRIFT_POINTS, 0.0)
 
+    # --- SLH-032: stop-room guard (operator 2026-12-13, OFF by default) ---------
+    # On 11 Dec a short sized off 25,619.65 filled with the spot at 25,641.00, four
+    # points under its 25,645 stop, and was stopped the next minute. When
+    # SL_HUNTING_MIN_STOP_ROOM_POINTS is above 0, an entry whose LIVE spot leaves
+    # less room than that to the stop is refused. Default 0: across 40 logged
+    # entries a 5-point guard would have refused two winners and one loser.
+
+    def test_slh032_is_off_by_default_so_a_tight_fill_still_enters(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24321.0)  # 4 points under the SHORT's stop
+        self.assertEqual(master_file._env_float("SL_HUNTING_MIN_STOP_ROOM_POINTS", 0.0), 0.0)
+
+        with patch.object(master_file, "SL_HUNTING_MIN_STOP_ROOM_POINTS", 0.0):
+            self.assertTrue(worker.enter_position("SHORT", 24300.0, 24325.0, 24200.0))
+
+    def test_slh032_refuses_a_short_whose_live_spot_sits_too_close_to_the_stop(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24321.0)
+
+        with patch.object(master_file, "SL_HUNTING_MIN_STOP_ROOM_POINTS", 5.0):
+            self.assertFalse(worker.enter_position("SHORT", 24300.0, 24325.0, 24200.0))
+
+        self.assertFalse(worker.pos.active)
+        refusal = worker.last_entry_refusal or ""
+        self.assertTrue(refusal.startswith("sizing:"), refusal)
+        self.assertIn("live spot 24321.00", refusal)
+        self.assertIn("4.00 points", refusal)
+        self.assertIn("nothing was placed", refusal)
+
+    def test_slh032_refuses_a_long_whose_live_spot_is_already_through_the_stop(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24288.0)  # below the LONG's 24290 stop
+
+        with patch.object(master_file, "SL_HUNTING_MIN_STOP_ROOM_POINTS", 5.0):
+            self.assertFalse(worker.enter_position("LONG", 24300.0, 24290.0, 24400.0))
+
+        self.assertFalse(worker.pos.active)
+        self.assertIn("live spot 24288.00", worker.last_entry_refusal or "")
+
+    def test_slh032_enough_room_enters_with_the_agents_sizing(self):
+        worker, store = self._make_worker()
+        self._set_nifty_spot(store, 24310.0)  # 15 points under the SHORT's stop
+
+        with patch.object(master_file, "SL_HUNTING_MIN_STOP_ROOM_POINTS", 5.0):
+            self.assertTrue(worker.enter_position("SHORT", 24300.0, 24325.0, 24200.0))
+
+        self.assertEqual(worker.pos.quantity // 75, self._lots_for(25))
+
     def test_modify_target_raise_moves_the_mechanical_target(self):
         """Operator, 2026-10-21: MODIFY_TARGET raises the level the per-poll check
         enforces. Once raised, the OLD target must no longer close the trade, and
@@ -5918,6 +5966,14 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
         worker, _store = self._make_worker()
         name = "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS"
         for raw, blocked in (("-5", True), ("abc", True), ("0", False), ("20", False)):
+            with self.subTest(raw=raw), patch.dict(os.environ, {name: raw}):
+                errors = master_file._live_config_errors(worker, "SL_HUNTING")
+                self.assertEqual(any(e.startswith(name) for e in errors), blocked)
+
+    def test_slh032_a_negative_or_garbled_stop_room_blocks_live(self):
+        worker, _store = self._make_worker()
+        name = "SL_HUNTING_MIN_STOP_ROOM_POINTS"
+        for raw, blocked in (("-5", True), ("abc", True), ("0", False), ("5", False)):
             with self.subTest(raw=raw), patch.dict(os.environ, {name: raw}):
                 errors = master_file._live_config_errors(worker, "SL_HUNTING")
                 self.assertEqual(any(e.startswith(name) for e in errors), blocked)
