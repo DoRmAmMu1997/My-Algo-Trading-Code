@@ -16173,3 +16173,101 @@ reasoning for this open is the opposite (these sellers cannot be targeted on a f
 open). The note's SELL and v6j (the day before did not rise) both lean short. v6g
 does not apply (the close is below a third of the range). 11 Dec is not an expiry
 day.
+
+## December 11 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=bAzvch-YnwI), 11 Dec,
+7:49. The transcript panel did not render, so the Hindi auto-caption track was read
+in full instead; the clock and the positions panel were read from frames drawn to a
+canvas (the browser pane was hidden), the positions total at reduced resolution.
+
+**The day.** NIFTY opened GAP DOWN (-0.58% off 10 Dec's 3:15 level of 25,740.15, at
+25,590.35), made its low of 25,549.90 in the first minute, bounced to 25,754 by 10:01,
+dipped to 25,648 at 10:38, and from noon rallied to a high of 25,953.90 at 15:28. 3:15
+level 25,909.50 (+0.66%), the close at 0.90 of the range. The note said SELL on a
+flat-to-gap-down open.
+
+**The agent: four shorts with the note, -617.25 (paper).**
+- 09:25 `gap_down_continuation_short_bounce_fail`: entry 25,619.65, stop 25,645. The
+  order filled with the spot at 25,641.00, 21 points above the agent's price and 4
+  points under its stop; the 09:26 close (25,645.85) stopped it: -655.50 with the
+  mirror. (SLH-031 does not catch this: the drift was toward the stop, which shrinks
+  the sized risk instead of growing it.)
+- 09:52 double top at the 78% retracement: entry 25,706.80, stop 25,738; premise exit
+  at 09:55 on a morning star and bullish engulfing: -2,267.25.
+- 10:01 evening star: entry 25,730.10, stop 25,756; premise exit at 10:07: -1,622.50.
+- 10:13 double top: entry 25,722.15, stop 25,755, target 25,650, hit at 10:38:
+  +3,928.00.
+- Four more entries were refused by sizing: their stops sat 38-48 points away, so one
+  lot risked more than the 2,500 budget.
+
+**IH: one short, cut at his loss limit, about -2.80 lakh.** He bought puts at 09:30-
+09:31 with NIFTY near 25,700, in BankNIFTY (63,600 PE, 1,170 qty), Sensex (900 qty)
+and NIFTY (25,700 PE, 1,430 qty): "the sellers are seated, but on a gap down we cannot
+target them; they took a proper, defined risk near the all-time high and will not
+flee on small momentum". He had allowed for a run from 700 to 800 and cut at 09:54
+when NIFTY pushed past it: "take risk only up to the limit you can wait for".
+
+**Comparison.** Same side and minutes: both followed the note's SELL into the gap-down
+bounce and both lost; the agent's last short caught the 10:15-10:38 dip and paid most
+of it back. The day went the other way from noon.
+
+### Measured, not encoded
+
+**After a one-way selling day, which way does a gap down go?** 5-year NIFTY: the day
+before fell at least 0.5% (3:15 to 3:15) with its 3:15 level in the bottom third of
+its range, and today opened GAP_DOWN (0.5% or more). 30 sessions, fixed-minute entries
+in the book's shape.
+
+| Minute | Short | 2021-23 / 2024-26 | Long | 2021-23 / 2024-26 |
+|---|---|---|---|---|
+| 09:16 | +0.06R | +0.30 / -0.15 | +0.74R | +0.27 / +1.16 |
+| 09:17 | +0.00R | +0.12 / -0.10 | +0.65R | +0.37 / +0.90 |
+| 09:20 | -0.05R | +0.53 / -0.56 | -0.13R | -0.15 / -0.11 |
+| 09:25 | -0.31R | +0.10 / -0.66 | +0.33R | -0.03 / +0.65 |
+| 09:30 | -0.39R | -0.24 / -0.52 | +0.23R | -0.18 / +0.59 |
+
+The note's SELL on this open was flat to negative, and negative in 2024-26 at every
+minute; the first-minute long was positive in both halves. 11 Dec itself: the 09:16
+and 09:17 longs reached target, every short lost. Thirty sessions is a small sample
+and the finding runs against IH's own reading and the strict GAP-DOWN CONTINUATION
+SHORT branch, so it is recorded for the operator rather than encoded.
+
+### Already in the corpus
+
+- **"Take risk only up to the limit you can wait for; then cut":** the stop discipline
+  in RISK.
+- **"Sellers with a defined risk do not flee on small momentum":** RETAIL POSITIONING's
+  reading of a seated crowd's stops.
+
+## December 14 pre-open note
+
+[Prediction For 14 DEC 2026](https://www.youtube.com/watch?v=HXKUu_9tCGU), uploaded
+2026-12-13 (the Monday note comes on Sunday), 1:31. The transcript panel did not
+render, so the Hindi auto-caption track was read in full. The Sunday video ("Scalping
+Rules") is members-only and was skipped.
+
+**Read.** All three indices rallied to near their all-time highs, but with two holidays
+in between few buyers will have held, so there is no buyer crowd to target. IH goes
+with the market and buys.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY |
+| SMALL GAP DOWN | BUY |
+
+**Levels.** BankNIFTY's garbled "65 265,000" is drawn at 65,004.65 and 65,209.60 (read
+from a canvas crop of the chart axis); its supports are drawn at 64,300.25 and
+63,972.35. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 26,080 / 26,240 | 25,800 / 25,640 |
+| BankNIFTY | 65,000 / 65,200 | 64,300 / 63,970 |
+| Sensex | 85,200 / 85,600 | 84,200 / 83,600 |
+
+**How it meets the corpus.** The agent's level code, run on a 14 Dec open, reports
+`straight_up_days` 1 (v6e off; v6j needs 0, so it does not apply) and no v6c opening
+follow (11 Dec made its high at 15:28). On a GAP_UP above 11 Dec's high (25,953.90)
+v6f leans the early long the note's way; 14 Dec is not an expiry day (NIFTY expires
+on 15 Dec), so v6f applies and v6h does not.
