@@ -82,6 +82,37 @@ def test_v6j_opening_range_is_published_only_once_the_0930_bar_exists():
     assert today["opening_range_low"] == 97.0
 
 
+def _v6k_frame(today_start, today_rows):
+    """Thursday flat, Friday +1.2% closing at its high, then `today_rows`."""
+    thu = _ohlc([(100, 100.5, 99.5, 100)], start="2026-06-25 09:15")
+    fri = _ohlc([(100, 100.6, 99.9, 100.5), (100.5, 101.2, 100.4, 101.2)], start="2026-06-26 09:15")
+    today = _ohlc(today_rows, start=today_start)
+    return pd.concat([thu, fri, today], ignore_index=True)
+
+
+def test_v6k_weekend_fade_reads_active_on_a_flat_monday_after_a_strong_friday():
+    frame = _v6k_frame("2026-06-29 09:15", [(101.3, 101.5, 101.0, 101.2), (101.2, 101.3, 100.9, 101.0)])
+    block = pivot_and_levels(frame)["weekend_fade"]
+    assert block["active"] is True
+    assert block["calendar_days_since_previous_session"] == 3
+    assert block["yesterday_change_pct"] == 1.2
+    assert block["yesterday_close_position"] == 1.0
+
+
+def test_v6k_weekend_fade_expires_after_0925_and_needs_the_weekend():
+    late = _v6k_frame("2026-06-29 09:15", [(101.3, 101.5, 101.0, 101.2)] * 3)  # 09:15, 09:20, 09:25
+    assert pivot_and_levels(late)["weekend_fade"]["active"] is True
+    later = _v6k_frame("2026-06-29 09:15", [(101.3, 101.5, 101.0, 101.2)] * 4)  # ... 09:30
+    assert pivot_and_levels(later)["weekend_fade"]["reason"].startswith("expired")
+
+    thu = _ohlc([(100, 100.5, 99.5, 100)], start="2026-06-24 09:15")
+    fri = _ohlc([(100, 100.6, 99.9, 100.5), (100.5, 101.2, 100.4, 101.2)], start="2026-06-25 09:15")
+    today = _ohlc([(101.3, 101.5, 101.0, 101.2)], start="2026-06-26 09:15")
+    block = pivot_and_levels(pd.concat([thu, fri, today], ignore_index=True))["weekend_fade"]
+    assert block["active"] is False
+    assert block["reason"] == "no weekend or holiday between yesterday and today"
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115

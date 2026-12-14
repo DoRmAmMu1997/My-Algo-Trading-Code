@@ -16271,3 +16271,98 @@ from a canvas crop of the chart axis); its supports are drawn at 64,300.25 and
 follow (11 Dec made its high at 15:28). On a GAP_UP above 11 Dec's high (25,953.90)
 v6f leans the early long the note's way; 14 Dec is not an expiry day (NIFTY expires
 on 15 Dec), so v6f applies and v6h does not.
+
+## December 14 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=OxmZP_XUi0c), 14 Dec,
+8:16. The transcript panel did not render, so the Hindi auto-caption track was read
+in full; the clock and the positions panel were read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (+0.31% off 11 Dec's 3:15 level of 25,909.50, at
+25,989.15, above 11 Dec's high), spiked to 26,046.40 in the first minute and gave
+it back, then drifted lower to a low of 25,798.10 at 12:16. 3:15 level 25,853.65
+(-0.22%), the close at 0.22 of the range. The note (from the Sunday video) said BUY
+on a flat open.
+
+**The agent: three trades, the daily max loss, -7,630.50 (paper).**
+- 09:16 SHORT on the first candle's shooting star, against the note: entry 25,962.60,
+  stop 25,977.50, 2 lots. The 1.5x intrabar backstop fired twelve seconds later at
+  25,988: -2,120.50 with the mirror.
+- 09:23 LONG with the note on a flush-and-recover hammer: entry 25,961.85, stop
+  25,928. The 09:26 close (25,917.25) stopped it: -3,243.25.
+- 09:43 LONG with the note at the 61% retracement: entry 25,918.50, stop 25,883. At
+  09:51 the 7,500 daily max loss closed both legs: -2,266.75.
+- The fourth max-loss day since 30 Oct (30 Oct, 3 Dec, 7 Dec, 14 Dec). The BankNIFTY
+  mirror carried 4,530 of today's 7,630.50.
+
+**IH: one long, cut at his loss limit, -2,68,422.** He bought calls at 09:26 with
+NIFTY near 25,917, in BankNIFTY (64,500 CE, extra quantity because it trades near its
+all-time high), Sensex (900 qty) and NIFTY (1,430 qty): "with two holidays in between
+nobody held, there is no trap for buyers or sellers, so follow the momentum". He cut
+at 10:01: "in a market like this an upside recovery is fast or it does not come; one
+that takes support and recovers slowly is a falling market".
+
+**Comparison.** Both bought the flat open with the note and both lost; the agent's
+one short (the right side) was stopped by the backstop in the first minute's chop.
+
+### Encoded: v6k, after a strong up day and a weekend, a flat open leans short
+
+IH read the weekend as "nobody held, so go with the market". The data says the
+opposite. 5-year NIFTY: the previous session's 3:15 level rose 0.5% or more and
+closed in the top third of its range, at least three calendar days passed, and today
+opened FLAT. Fixed-minute entries in the book's shape.
+
+| Sessions | Short 09:16 | Short 09:20 | Short 09:25 |
+|---|---|---|---|
+| all after a weekend (40) | +0.80R (+0.55 / +1.04) | +0.53R (+0.47 / +0.58) | +0.32R (+0.48 / +0.16) |
+| in v6k's scope (30) | +1.01R (+0.89 / +1.13) | +0.38R (+0.46 / +0.30) | +0.54R (+0.49 / +0.59) |
+| consecutive days (163) | +0.09R | +0.02R | -0.13R |
+
+The long lost at 09:16, 09:20 and 09:25 in both halves after a weekend. Every year
+was positive except 2026 (about 0, 6 sessions). The scope leaves out the five
+sessions inside v6e's run (four or more up days) and the five with v6c's UP_STALLED
+shape, so those rules keep their days. A new computed block, `levels.weekend_fade`,
+reports the scope (calendar days since the previous session, yesterday's change and
+close position, the open verdict) and reads active until the 09:25 candle; `up_run`
+now also carries `yesterday_change_pct`. 14 Dec itself was in scope: the 09:16 short
+reached target, the 09:20 and 09:25 shorts were stopped.
+
+### Already in the corpus
+
+- **"Cut at the loss limit; do not wait for a slow recovery":** the stop discipline in
+  RISK.
+- **"With no seated crowd, follow the running momentum":** RUNAWAY TREND and the
+  follow-the-move branches.
+
+## December 15 pre-open note
+
+[Prediction For 15 DEC 2026](https://www.youtube.com/watch?v=xkFjAY4NIks), uploaded
+2026-12-14, 1:46; the Hindi auto-caption track read in full.
+
+**Read.** 14 Dec saw selling but no big fall; the market held itself, so buyers are
+still seated and can be targeted on a flat or gap-down open. On a gap up they would
+already be in profit and IH makes no plan. BankNIFTY and Sensex read the same. NIFTY
+expires on 15 Dec.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL |
+| GAP UP | NO PLAN |
+
+**Levels.** BankNIFTY's garbled "633" is drawn at 63,310.15, with 63,806.70 above it
+(read from a canvas crop of the axis); its resistances are drawn at 64,605.60 and
+65,004.65. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,960 / 26,080 | 25,720 / 25,640 |
+| BankNIFTY | 64,600 / 65,000 | 63,800 / 63,310 |
+| Sensex | 84,800 / 85,200 | 83,920 / 83,500 |
+
+**How it meets the corpus.** The agent's level code, run on a 15 Dec open, reports
+`straight_up_days` 0 (v6e off) and 14 Dec as v6c's DOWN_STALLED (close at 0.224 of
+the range, low at 12:16, 0.215% lift): on a FLAT open the opening follow reads SHORT
+for the first two decisions, the note's way, and v6j applies (the day before did not
+rise). v6k does not apply (no weekend). 15 Dec is NIFTY's expiry and the run is 0,
+so on a GAP v6h leans against the gap: a gap down's long gets one more reason, which
+runs against the note's SELL on that open.

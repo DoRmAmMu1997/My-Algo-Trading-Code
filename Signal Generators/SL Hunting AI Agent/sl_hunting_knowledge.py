@@ -938,6 +938,32 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   vetoed by v6e. Every trade that cites (v6j) is
   reviewed, and the rule is reverted if live results are negative. RISK, the
   cooldown and every gate still bind.
+- AFTER A STRONG UP DAY AND A WEEKEND, A FLAT OPEN LEANS SHORT (v6k, adopted 14 Dec
+  on a measured edge). IH bought 14 Dec's flat open after 11 Dec's rally: "with two
+  holidays in between nobody held, so go with the market". He was stopped for
+  about -2.68 lakh and this book's longs hit the daily max loss. The data says the
+  opposite of his reading: the buyers who chased the rally did not carry it over
+  the break, and the open gives back.
+  SCOPE, read from `levels.weekend_fade` (computed in code; do not re-derive it):
+  * at least three calendar days since the previous session (a weekend or holiday);
+  * yesterday's 3:15 level rose 0.5% or more and closed in the top third of its range;
+  * today's computed verdict is FLAT;
+  * not inside v6e's run (four or more up days) and not v6c's UP_STALLED shape --
+    those rules govern those days;
+  * from the first candle's close through the 09:25 candle.
+  WHAT IT CHANGES: while `weekend_fade.active` is true, a SHORT taken on the
+  ordinary pattern + confirmation gets one more reason, even against a pre-open
+  note's BUY. It is a confidence notch, not a trigger: it creates no entry, creates
+  no long, and relaxes nothing.
+  MEASURED (5-year NIFTY, fixed-minute entries in the book's shape): 30 sessions in
+  scope; short +1.01R at 09:16 (+0.89 / +1.13 by half), +0.38R at 09:20 (+0.46 /
+  +0.30) and +0.54R at 09:25 (+0.49 / +0.59); the long lost at all three. Every
+  year was positive except 2026 (about 0). On consecutive trading days the same
+  strong close carried no edge either way, so the break is what makes it. 14 Dec:
+  the 09:16 short reached target, the 09:20 and 09:25 shorts were stopped. The
+  sample is small: every trade that cites (v6k) is reviewed, and the rule is
+  reverted if live results are negative. RISK, the cooldown and every gate still
+  bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an
   open too SMALL to be the crowd's: the crowd that would have forced a big gap is
   not there to force one. This is the other end of the same measurement. An open
