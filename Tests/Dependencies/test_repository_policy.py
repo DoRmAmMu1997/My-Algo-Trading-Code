@@ -369,7 +369,23 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # package against 0.2.185 shows nothing but the two version strings, and the
     # bundled CLI moves 2.1.328 -> 2.1.332. The win_amd64 wheel ships
     # _bundled/claude.exe (`--version` = 2.1.332 on Windows). Same standing check.
-    assert "claude-agent-sdk==0.2.189" in ai
+    # 0.2.189 -> 0.2.191 (2026-12-14, PR #275), bundled CLI 2.1.332 -> 2.1.341.
+    # The transport now sends every option as ONE `--flag=value` argument
+    # instead of `--flag value`. That reaches SLH-022's `tools=[]`, the
+    # prompt-injection boundary that strips every built-in tool: it now goes out
+    # as `--tools=`. Run signed out (empty CLAUDE_CONFIG_DIR, no API key, so
+    # nothing billed) on the bundled 2.1.341, the CLI's init reports tools []
+    # for both `--tools ""` and `--tools=` (and 26 built-ins with no flag), and
+    # the same permissionMode dontAsk and model for both forms. The other
+    # changes miss both agents: query() now waits for a run the CLI reports
+    # when NO prompt was written (both agents always pass a prompt), an empty
+    # can_use_tool deny message gets a default (neither sets can_use_tool),
+    # session-file listing was reworked (neither lists sessions), and new
+    # sandbox config types were added (unused). The win_amd64 wheel ships
+    # _bundled/claude.exe (`--version` = 2.1.341 on Windows). Same standing
+    # check: on the next session decisions return and "SLHuntingAgent decision
+    # latency" has not crept up. If either fails, revert this pin first.
+    assert "claude-agent-sdk==0.2.191" in ai
     # 2.13.4 -> 2.13.5 (2026-09-02, PR #151). Patch. Still inside every window
     # that matters: mcp 1.29.1 wants pydantic>=2.11.0,<3.0.0 and openai-codex
     # wants >=2.12, and the strict models both agents rely on are unaffected.
@@ -517,7 +533,15 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # build_isolated_thread_config switches off as 0.172.0 did. The lockstep
     # CLI ships a win_amd64 wheel (installed and run here). Standing check
     # unchanged.
-    assert "openai-codex==0.173.0" in ai
+    # 0.173.0 -> 0.175.0 (2026-12-14, PR #275). Only the generated protocol
+    # models moved (v2_all.py, notification_registry.py); every hand-written
+    # module is byte-identical. Same isolated introspection, all surfaces
+    # identical, the four evidence-gate item types unchanged, and `codex
+    # features list` on the 0.175.0 CLI lists the same flags
+    # build_isolated_thread_config switches off as 0.173.0 did. The lockstep
+    # CLI ships a win_amd64 wheel (installed and run here). Standing check
+    # unchanged.
+    assert "openai-codex==0.175.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
