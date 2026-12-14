@@ -87,6 +87,16 @@ OPENING_FOLLOW_TARGET_POINTS = 45.0
 # The agent shorted three FLAT opens deep in such a run (6, 9, 13 Nov), all stopped.
 UP_RUN_SHORT_VETO_MIN_DAYS = 4
 
+# v6k (2026-12-14): a strong up day, then a weekend or holiday, then a FLAT open --
+# the first minutes lean SHORT. Five years of NIFTY, 30 such sessions outside v6e's
+# run and v6c's UP_STALLED shape: short +1.01R at 09:16, +0.38R at 09:20, +0.54R at
+# 09:25 (positive in both halves at all three); the long lost at all three. On
+# consecutive trading days the same setup carried no edge.
+WEEKEND_FADE_MIN_GAP_DAYS = 3  # calendar days from the previous session to today
+WEEKEND_FADE_MIN_RISE_PCT = 0.5  # yesterday's 3:15 level vs the day before's
+WEEKEND_FADE_MIN_CLOSE_POSITION = 2 / 3  # yesterday's 3:15 level in its range
+WEEKEND_FADE_LAST_CANDLE = dt_time(9, 25)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -442,6 +452,8 @@ def _up_run(
     return {
         "available": True,
         "straight_up_days": up_days,
+        # v6k reads this: yesterday's 3:15 level against the session before's.
+        "yesterday_change_pct": round(100.0 * (levels[-1] / levels[-2] - 1.0), 3),
         "at_least": at_least,
         "sessions_seen": len(levels),
         "open_verdict": verdict,
@@ -451,6 +463,64 @@ def _up_run(
         "note": (
             "v6e: while short_veto_active is true, do NOT open a SHORT. It ends for the "
             "session once NIFTY trades below yesterday's low. It never creates a long."
+        ),
+    }
+
+
+def _weekend_fade(
+    dates: list[Any],
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    up_run: dict[str, Any],
+    opening_follow: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """v6k: after a strong up day and a weekend/holiday, does a FLAT open lean short?
+
+    Worked example (14 Dec 2026): 11 Dec's 3:15 level rose 0.66% and closed at
+    0.90 of its range; Saturday and Sunday followed, so today is three calendar
+    days on. 14 Dec opened FLAT (+0.31%), the run was one day (v6e off) and 11 Dec
+    made its high at 15:28 (not v6c's UP_STALLED). The block read active until the
+    09:25 candle; the 09:16 short reached target. Deterministic, like the blocks
+    beside it: the model reads it, it does not re-derive it.
+    """
+    window = "from the first candle's close through the 09:25 candle"
+    if len(dates) < 2 or not up_run.get("available") or not open_classification.get("available"):
+        return {"available": False, "active": False,
+                "reason": "no previous session (or no up-run read) to measure against"}
+    gap_days = (dates[-1] - dates[-2]).days
+    rise = cast(float, up_run.get("yesterday_change_pct"))
+    prior = (opening_follow or {}).get("prior_session") or {}
+    position = prior.get("close_position_in_range")
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if gap_days < WEEKEND_FADE_MIN_GAP_DAYS:
+        reason = "no weekend or holiday between yesterday and today"
+    elif rise < WEEKEND_FADE_MIN_RISE_PCT:
+        reason = f"yesterday's 3:15 level rose {rise:.2f}%, below {WEEKEND_FADE_MIN_RISE_PCT}%"
+    elif position is None or position < WEEKEND_FADE_MIN_CLOSE_POSITION:
+        reason = "yesterday's 3:15 level was not in the top third of its range"
+    elif verdict != "FLAT":
+        reason = f"today's open is {verdict}, not FLAT"
+    elif cast(int, up_run.get("straight_up_days") or 0) >= UP_RUN_SHORT_VETO_MIN_DAYS:
+        reason = "inside v6e's up run (four or more up days): v6e governs"
+    elif prior.get("shape") == "UP_STALLED":
+        reason = "yesterday's shape is v6c's UP_STALLED: v6c governs"
+    elif last_time > WEEKEND_FADE_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:25 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "calendar_days_since_previous_session": gap_days,
+        "yesterday_change_pct": rise,
+        "yesterday_close_position": position,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6k: while active, a SHORT on the ordinary pattern + confirmation gets one "
+            "more reason. A notch, not a trigger: it creates no entry and no long."
         ),
     }
 
@@ -580,6 +650,14 @@ def pivot_and_levels(
             ),
         }
 
+    opening_follow = (
+        _opening_follow(prev_df, level_315, open_classification, today_df, cfg)
+        if include_opening_follow else None
+    )
+    up_run = (
+        _up_run(df, dates, open_classification, today_df, prev_day, up_run_history)
+        if include_up_run else None
+    )
     return {
         "available": True,
         "last_price": round(last_price, 2),
@@ -605,12 +683,14 @@ def pivot_and_levels(
     } | (
         # v6c: NIFTY's payload only -- the rule was measured on NIFTY, so BankNIFTY's
         # levels leave it out rather than show a second, unmeasured window.
-        {"opening_follow": _opening_follow(prev_df, level_315, open_classification, today_df, cfg)}
-        if include_opening_follow else {}
+        {"opening_follow": opening_follow} if opening_follow is not None else {}
     ) | (
         # v6e: NIFTY's payload only, for the same reason as v6c -- measured on NIFTY.
-        {"up_run": _up_run(df, dates, open_classification, today_df, prev_day, up_run_history)}
-        if include_up_run else {}
+        {"up_run": up_run} if up_run is not None else {}
+    ) | (
+        # v6k: NIFTY's payload only; it reads v6c's prior shape and v6e's run.
+        {"weekend_fade": _weekend_fade(dates, open_classification, today_df, up_run, opening_follow)}
+        if up_run is not None else {}
     )
 
 

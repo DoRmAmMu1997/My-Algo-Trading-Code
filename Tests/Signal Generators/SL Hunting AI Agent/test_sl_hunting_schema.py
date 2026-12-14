@@ -4437,3 +4437,30 @@ def test_v6j_on_a_flat_open_a_failed_break_of_the_opening_range_is_sold_from_093
     here = prompt.index("\n- " + heading)
     assert v6g < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6g + 3:here]
+
+
+def test_v6k_after_a_strong_up_day_and_a_weekend_a_flat_open_leans_short():
+    """v6k (14 Dec, a measured edge): after a rise of 0.5% or more that closed in the
+    top third and then a weekend or holiday, a FLAT open's first minutes lean short.
+    Pins the computed block it reads, the scope (v6e and v6c keep their days), that it
+    is a notch and not a trigger, the measurement, the review clause, and its place
+    right after v6j.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER A STRONG UP DAY AND A WEEKEND, A FLAT OPEN LEANS SHORT"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6k, adopted 14 Dec on a measured edge).")
+    assert "read from `levels.weekend_fade` (computed in code; do not re-derive it)" in rule
+    assert "at least three calendar days since the previous session" in rule
+    assert "rose 0.5% or more and closed in the top third of its range" in rule
+    assert "not inside v6e's run (four or more up days) and not v6c's UP_STALLED shape" in rule
+    assert "from the first candle's close through the 09:25 candle" in rule
+    assert "even against a pre-open note's BUY" in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "short +1.01R at 09:16 (+0.89 / +1.13 by half)" in rule
+    assert "+0.54R at 09:25 (+0.49 / +0.59)" in rule
+    assert "every trade that cites (v6k) is reviewed" in rule
+    v6j = prompt.index("\n- ON A FLAT OPEN, A FAILED BREAK OF THE OPENING RANGE IS SOLD, FROM 09:30 ONLY")
+    here = prompt.index("\n- " + heading)
+    assert v6j < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6j + 3:here]
