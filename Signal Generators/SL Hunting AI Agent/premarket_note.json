@@ -1,10 +1,10 @@
 {
-  "for_date": "2026-12-15",
-  "source": "Intraday Hunter, 'Prediction For 15 DEC 2026' (xkFjAY4NIks, uploaded 2026-12-14)",
-  "context": "December 14 saw selling but no big fall; the market held itself, so buyers are still seated and can be targeted on a flat or gap-down open. NIFTY expires today.",
+  "for_date": "2026-12-16",
+  "source": "Intraday Hunter, 'Prediction For 16 DEC 2026' (u9dynGU6gXU, uploaded 2026-12-15)",
+  "context": "December 15 rejected and then retraced into the close, which pushed the sellers out; buyers are seated. A flat or gap-down open targets them; on a gap up they are in profit and will not flee, so IH goes with the market.",
   "plan": [
     "FLAT TO GAP DOWN -> SELL: target the seated buyers; identify selling-side setups.",
-    "GAP UP -> NO PLAN: the buyers would already be in good profit; IH names no side and reads the market as it comes."
+    "GAP UP -> BUY, WITH THE MARKET: the buyers would be in profit and will not flee; identify buying-side setups."
   ],
   "levels": [
     {
@@ -26,7 +26,7 @@
       ],
       "support": [
         63800,
-        63310
+        63300
       ]
     },
     {
@@ -36,8 +36,8 @@
         85200
       ],
       "support": [
-        83920,
-        83500
+        83925,
+        83510
       ]
     }
   ]
