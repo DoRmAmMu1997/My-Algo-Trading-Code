@@ -16366,3 +16366,86 @@ for the first two decisions, the note's way, and v6j applies (the day before did
 rise). v6k does not apply (no weekend). 15 Dec is NIFTY's expiry and the run is 0,
 so on a GAP v6h leans against the gap: a gap down's long gets one more reason, which
 runs against the note's SELL on that open.
+
+## December 15 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=8Z1JJw_BsMc), 15 Dec,
+6:43. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY's weekly expiry. It opened GAP UP (+0.63% off 14 Dec's 3:15 level
+of 25,853.65, at 26,017.20), pushed to 26,050.20 at 09:22, then sold off through the
+gap to 25,815.25 at 09:55 and recovered into the afternoon. 3:15 level 25,913.00
+(+0.23%). The note said NO PLAN on a gap up; v6h's scope held (expiry, GAP_UP,
+`straight_up_days` 0).
+
+**The agent: two shorts citing v6h, +7,819.00 (paper).** 28 of its 73 decisions cited
+v6h.
+- 09:25 `expiry_day_gapup_fade_double_top`: entry 25,982.80, stop 26,015, target
+  25,910, 1 lot and a 1-lot mirror. Target at 09:38: NIFTY +3,874.00, mirror +705.00.
+- 09:50 `expiry_gap_up_fade_shooting_star`: entry 25,885.90, stop 25,907. Booked at
+  10:06 on a bullish reversal cluster off the 25,815 low: +3,240.00 with the mirror.
+- One entry at 09:44 was refused by sizing (a 41-point stop).
+
+**IH: one short, booked at target, +2,62,626.65.** He bought puts at 09:21-09:22 with
+NIFTY near its 26,050 high, in BankNIFTY (1,170 qty), Sensex (84,900 PE, 900 qty)
+and NIFTY (two lots of 1,430, extra on expiry), and booked at 09:25: "a gap up that
+pushes straight up, without first rejecting, only brings in buyers; to go higher it
+needed a rejection that seats sellers first, so this is a trap for the buyers".
+
+**Comparison.** Same side: both sold the expiry gap-up's push, IH at the top on his
+reading, the agent three minutes later on a confirmed double top and v6h. Both were
+paid. v6h's live record: two trades, both paid; in the book's shape the 09:22, 09:25
+and 09:30 shorts all reached target.
+
+### Measured, not encoded
+
+**"A gap up that pushes straight up, without a rejection first, is sold."** 5-year
+NIFTY, GAP_UP opens (0.5% or more), "straight up" meaning the high by 09:21 is at
+least 0.1% above the open and nothing before that high traded more than 0.05% below
+the open; expiry days left out (they are v6h's).
+
+| Non-expiry gap ups | Short 09:22 | Short 09:25 | Short 09:30 |
+|---|---|---|---|
+| straight up (32) | +0.25R (+0.43 / +0.04) | +0.11R (+0.10 / +0.12) | +0.12R (-0.05 / +0.31) |
+| not straight (103) | +0.01R | -0.05R | +0.11R |
+
+A thin edge at best, and it leans against A GAP-UP THAT OPENS ABOVE YESTERDAY'S HIGH
+LEANS THE EARLY LONG ITS WAY (v6f). No rule; on an expiry day v6h already says it.
+
+### Already in the corpus
+
+- **Selling the expiry-day gap up:** v6h.
+- **"Book the target; do not get greedy":** BOOK WHEN THE PROFIT STOPS GROWING (v4f).
+
+## December 16 pre-open note
+
+[Prediction For 16 DEC 2026](https://www.youtube.com/watch?v=u9dynGU6gXU), uploaded
+2026-12-15, 1:47; the Hindi auto-caption track read in full, every level spoken
+clearly.
+
+**Read.** 15 Dec rejected and then retraced into the close, which pushed the sellers
+out, so buyers are seated. A flat or gap-down open targets them; on a gap up they are
+in profit and will not flee, so IH goes with the market. BankNIFTY and Sensex read
+the same.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL |
+| GAP UP | BUY, with the market |
+
+**Levels.** BankNIFTY's second support was spoken as 63,300 this time (the 15 Dec
+video drew it at 63,310.15); the spoken level is recorded. Resistances are recorded
+nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,960 / 26,080 | 25,720 / 25,640 |
+| BankNIFTY | 64,600 / 65,000 | 63,800 / 63,300 |
+| Sensex | 84,800 / 85,200 | 83,925 / 83,510 |
+
+**How it meets the corpus.** The agent's level code, run on a 16 Dec open, reports
+`straight_up_days` 1 (v6e off, and v6j needs 0), no v6c opening follow (15 Dec closed
+at 0.42 of its range), and no v6k (no weekend). 16 Dec is not an expiry day (NIFTY's
+next is 22 Dec), so v6h does not apply. On a GAP_UP above 15 Dec's high (26,050.20),
+v6f leans the early long the note's way.
