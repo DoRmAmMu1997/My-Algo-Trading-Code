@@ -97,6 +97,18 @@ WEEKEND_FADE_MIN_RISE_PCT = 0.5  # yesterday's 3:15 level vs the day before's
 WEEKEND_FADE_MIN_CLOSE_POSITION = 2 / 3  # yesterday's 3:15 level in its range
 WEEKEND_FADE_LAST_CANDLE = dt_time(9, 25)
 
+# v6l (2026-12-16): a session that made its low in the morning and then retraced
+# into the middle of its range leaves its buyers seated; a FLAT or GAP_DOWN open
+# the next day leans SHORT once the open has settled. Five years of NIFTY, 124
+# such sessions: the short at every minute from 09:23 to 09:28 was positive in
+# both halves (+0.14R to +0.26R; about +0.15R across the window), while entries
+# from 09:16 to 09:22 averaged about zero.
+RETRACE_FADE_LOW_BY = dt_time(11, 0)
+RETRACE_FADE_MIN_POSITION = 0.35
+RETRACE_FADE_MAX_POSITION = 0.65
+RETRACE_FADE_FIRST_CANDLE = dt_time(9, 23)
+RETRACE_FADE_LAST_CANDLE = dt_time(9, 28)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -525,6 +537,61 @@ def _weekend_fade(
     }
 
 
+def _retrace_fade(
+    prev_df: pd.DataFrame | None,
+    level_315: float | None,
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+) -> dict[str, Any]:
+    """v6l: did yesterday low early and retrace to its middle, and is it 09:23-09:28?
+
+    Worked example (16 Dec 2026): 15 Dec made its low (25,815.25) at 09:55 and its
+    3:15 level, 25,913.00, closed at 0.42 of its range. 16 Dec opened FLAT, so the
+    block read active from the 09:23 candle through the 09:28 candle; the 09:25 short
+    reached target. It does not read the expiry calendar: on NIFTY's expiry day v6h
+    governs, which the rule text says. Deterministic: the model reads it.
+    """
+    window = "the 09:23 through 09:28 candles only"
+    if prev_df is None or prev_df.empty or level_315 is None or not open_classification.get("available"):
+        return {"available": False, "active": False,
+                "reason": "no previous session in the candle window"}
+    pre = prev_df[prev_df["timestamp"].dt.time < SETTLEMENT_PRINTS_FROM]
+    pre = pre if not pre.empty else prev_df
+    high, low = float(pre["high"].max()), float(pre["low"].min())
+    if high <= low:
+        return {"available": False, "active": False,
+                "reason": "yesterday's range is empty"}
+    position = round((level_315 - low) / (high - low), 3)
+    low_time = pre["timestamp"].iloc[int(np.argmin(pre["low"].to_numpy()))].time()
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if low_time > RETRACE_FADE_LOW_BY:
+        reason = "yesterday's low came after 11:00"
+    elif not RETRACE_FADE_MIN_POSITION <= position <= RETRACE_FADE_MAX_POSITION:
+        reason = "yesterday's 3:15 level did not close in the middle (0.35-0.65) of its range"
+    elif verdict not in ("FLAT", "GAP_DOWN"):
+        reason = f"today's open is {verdict}, not FLAT or GAP_DOWN"
+    elif last_time < RETRACE_FADE_FIRST_CANDLE:
+        reason = "not yet: the window opens with the 09:23 candle"
+    elif last_time > RETRACE_FADE_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:28 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "yesterday_low_time": low_time.strftime("%H:%M"),
+        "yesterday_close_position": position,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6l: while active (and not on NIFTY's expiry day), a SHORT on the ordinary "
+            "pattern + confirmation gets one more reason. A notch, not a trigger."
+        ),
+    }
+
+
 def pivot_and_levels(
     candles: pd.DataFrame,
     cfg: SLHuntingIndicatorConfig | None = None,
@@ -690,6 +757,10 @@ def pivot_and_levels(
     ) | (
         # v6k: NIFTY's payload only; it reads v6c's prior shape and v6e's run.
         {"weekend_fade": _weekend_fade(dates, open_classification, today_df, up_run, opening_follow)}
+        if up_run is not None else {}
+    ) | (
+        # v6l: NIFTY's payload only (the same flag as v6e and v6k marks it).
+        {"retrace_fade": _retrace_fade(prev_df, level_315, open_classification, today_df)}
         if up_run is not None else {}
     )
 

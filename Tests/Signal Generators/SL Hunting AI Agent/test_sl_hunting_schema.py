@@ -4464,3 +4464,31 @@ def test_v6k_after_a_strong_up_day_and_a_weekend_a_flat_open_leans_short():
     here = prompt.index("\n- " + heading)
     assert v6j < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6j + 3:here]
+
+
+def test_v6l_after_a_morning_low_that_retraced_into_the_middle_a_settled_open_leans_short():
+    """v6l (operator's call, 16 Dec, a measured edge): after a session that made its low
+    by 11:00 and closed in the middle of its range, a FLAT or GAP_DOWN open leans short
+    from 09:23 to 09:28 only. Pins the computed block, the window, the expiry-day
+    exclusion (v6h), the confirmed-setup caveat, that it is a notch and not a trigger,
+    the measurement, the review clause, and its place right after v6k.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER A MORNING LOW THAT RETRACED INTO THE MIDDLE, A SETTLED OPEN LEANS SHORT"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6l, operator's call 16 Dec, adopted on a measured edge).")
+    assert "read from `levels.retrace_fade` (computed in code; do not re-derive it)" in rule
+    assert "yesterday's low came by 11:00 and its 3:15 level closed between 0.35 and 0.65" in rule
+    assert "today's computed verdict is FLAT or GAP_DOWN" in rule
+    assert "the 09:23 through 09:28 candles only" in rule
+    assert "NOT on NIFTY's expiry day" in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "+0.26R (+0.21 / +0.29)" in rule
+    assert "about +0.15R across the window (+0.12 / +0.17 by half)" in rule
+    assert "every trade that cites (v6l) is reviewed" in rule
+    v6k = prompt.index("\n- AFTER A STRONG UP DAY AND A WEEKEND, A FLAT OPEN LEANS SHORT")
+    here = prompt.index("\n- " + heading)
+    assert v6k < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6k + 3:here]
