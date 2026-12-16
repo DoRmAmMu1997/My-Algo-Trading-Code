@@ -16449,3 +16449,87 @@ nearest first.
 at 0.42 of its range), and no v6k (no weekend). 16 Dec is not an expiry day (NIFTY's
 next is 22 Dec), so v6h does not apply. On a GAP_UP above 15 Dec's high (26,050.20),
 v6f leans the early long the note's way.
+
+## December 16 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=Fv9lZzr0glc), 16 Dec,
+7:50. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (-0.47% off 15 Dec's 3:15 level of 25,913.00, at
+25,791.15; BankNIFTY gapped down -0.66%), bounced to 25,880.40 at 09:16, then sold off
+to 25,715 by 09:45, chopped through midday and closed at its low: 3:15 level
+25,656.35 (-0.99%), the close at 0.03 of the range. The note said SELL on a flat open.
+
+**The agent: three shorts with the note, +3,119.25 (paper).**
+- 09:21 `flat_open_seller_hunt_bearish_break`: entry 25,829.70, stop 25,852. The 1.5x
+  intrabar backstop fired at 09:22 on the 25,863 spike: -898.75 with the mirror.
+- 09:44 `flat_open_sell_side_continuation`: entry 25,746.25, stop 25,766, target
+  25,700, hit at 09:46: NIFTY +1,680.25, mirror +2,980.50.
+- 10:13 double top: entry 25,761.55, stop 25,787; premise exit at 10:18 on a sharp
+  recovery to 25,782: -642.75.
+
+**IH: one short, booked past target, +3,02,170.40.** He bought puts at 09:31 with
+NIFTY near 25,813, in BankNIFTY (63,500 PE, extra quantity, 1,170 qty), Sensex (900
+qty) and NIFTY (1,430 qty), because BankNIFTY had already started falling: "15 Dec
+rejected and then retraced from about 11:00, so the sellers left and the buyers who
+held are seated". He rode the move past target and booked at 09:42: "wait while the
+momentum is continuous; book before the retracement".
+
+**Comparison.** Same side and minutes: both sold the flat open with the note and
+both were paid.
+
+### Measured, not encoded
+
+**"After a morning low that the day retraced into its middle, a flat or gap-down open
+is sold."** 5-year NIFTY: the previous session's low came by 11:00 and its 3:15 level
+closed between 0.35 and 0.65 of its range; today opened FLAT or GAP_DOWN. Short in
+the book's shape.
+
+| Sessions | 09:16 | 09:20 | 09:25 | 09:30 |
+|---|---|---|---|---|
+| this shape (124) | +0.04R (-0.11 / +0.13) | -0.03R (+0.05 / -0.07) | +0.26R (+0.21 / +0.29) | -0.01R (+0.16 / -0.11) |
+| every other flat/gap-down (960) | +0.10R | +0.08R | +0.04R | -0.05R |
+
+Only the 09:25 short held up in both halves; the shape adds nothing reliable to the
+ordinary flat-open short. No rule.
+
+### Already in the corpus
+
+- **BankNIFTY leading the move as the entry cue:** the `BNF_SPECIFIC` section's
+  "major index" reading.
+- **"Wait while the momentum is continuous; book before the retracement":** BOOK WHEN
+  THE PROFIT STOPS GROWING (v4f).
+
+## December 17 pre-open note
+
+[Prediction For 17 DEC 2026](https://www.youtube.com/watch?v=tK3CCm3vBfM), uploaded
+2026-12-16, 1:34; the Hindi auto-caption track read in full.
+
+**Read.** All three indices sold continuously, but in a strongly positive trend the
+sellers booked and left, so they cannot be targeted. On a flat or gap-down open IH
+goes with the market and sells; on a gap up he has no plan.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP DOWN | SELL, with the market |
+| GAP UP | NO PLAN |
+
+**Levels.** Sensex's garbled "83,082 400" is drawn at 83,006.06 and 82,397.04
+(recorded as 83,000 and 82,400); its resistances are drawn at 83,926.72 and 84,323.78
+(read from a canvas crop of the axis). Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,780 / 25,875 | 25,500 / 25,400 |
+| BankNIFTY | 63,450 / 63,800 | 62,800 / 62,400 |
+| Sensex | 83,926 / 84,320 | 83,000 / 82,400 |
+
+**How it meets the corpus.** The agent's level code, run on a 17 Dec open, reports
+`straight_up_days` 0 (v6e off) and no v6c follow (16 Dec made its low at 15:26). 16 Dec
+fell 0.99% and closed at 0.03 of its range, a one-way selling day, so on a FLAT open
+WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x) allows the
+BUY side while NIFTY holds 25,500. It creates no entry and measured against itself,
+and IH's reading for this open is the opposite (the sellers left). The note's SELL and
+v6j (the day before did not rise) lean short. v6i needs a fall of 1% or more (16 Dec:
+-0.99%), so it does not apply to a gap up. 17 Dec is not an expiry day.
