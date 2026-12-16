@@ -16479,20 +16479,33 @@ momentum is continuous; book before the retracement".
 **Comparison.** Same side and minutes: both sold the flat open with the note and
 both were paid.
 
-### Measured, not encoded
+### Encoded: v6l, after a morning low that retraced into the middle, a settled open leans short
 
-**"After a morning low that the day retraced into its middle, a flat or gap-down open
-is sold."** 5-year NIFTY: the previous session's low came by 11:00 and its 3:15 level
-closed between 0.35 and 0.65 of its range; today opened FLAT or GAP_DOWN. Short in
-the book's shape.
+IH's premise, tested: the previous session's low came by 11:00 and its 3:15 level
+closed between 0.35 and 0.65 of its range; today opened FLAT or GAP_DOWN. 5-year NIFTY,
+124 sessions, short in the book's shape. The fixed 09:16 / 09:20 / 09:25 / 09:30 check
+first read as mixed (only 09:25 positive in both halves); the operator asked whether a
+neutral-to-positive rule could be encoded with a confirmed-setup caveat, and a
+minute-by-minute pass showed the edge is a window, not a single minute:
 
-| Sessions | 09:16 | 09:20 | 09:25 | 09:30 |
-|---|---|---|---|---|
-| this shape (124) | +0.04R (-0.11 / +0.13) | -0.03R (+0.05 / -0.07) | +0.26R (+0.21 / +0.29) | -0.01R (+0.16 / -0.11) |
-| every other flat/gap-down (960) | +0.10R | +0.08R | +0.04R | -0.05R |
+| Short at | Mean | 2021-23 / 2024-26 |
+|---|---|---|
+| 09:16-09:22 | about 0 | mixed |
+| 09:23 | +0.19R | +0.03 / +0.28 |
+| 09:24 | +0.14R | +0.11 / +0.16 |
+| 09:25 | +0.26R | +0.21 / +0.29 |
+| 09:26 | +0.19R | +0.18 / +0.20 |
+| 09:27 | +0.15R | +0.22 / +0.11 |
+| 09:28 | +0.14R | +0.22 / +0.09 |
+| 09:29-09:30 | about 0 | negative in 2024-26 |
 
-Only the 09:25 short held up in both halves; the shape adds nothing reliable to the
-ordinary flat-open short. No rule.
+Every 09:23-09:28 cell is positive in both halves; the window averages +0.15R (+0.12 /
++0.17). Encoded as v6l (operator's call): a confidence notch for a short on a CONFIRMED
+pattern + confirmation, active only for the 09:23-09:28 candles, never on NIFTY's expiry
+day (v6h governs a gap there). A new computed block, `levels.retrace_fade`, reports
+yesterday's low time and close position and reads active only inside the window. Every
+trade that cites (v6l) is reviewed, and the rule is reverted if live results are
+negative. 16 Dec itself was in scope: the 09:25 short reached target.
 
 ### Already in the corpus
 
@@ -16531,5 +16544,5 @@ fell 0.99% and closed at 0.03 of its range, a one-way selling day, so on a FLAT 
 WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x) allows the
 BUY side while NIFTY holds 25,500. It creates no entry and measured against itself,
 and IH's reading for this open is the opposite (the sellers left). The note's SELL and
-v6j (the day before did not rise) lean short. v6i needs a fall of 1% or more (16 Dec:
+v6j (the day before did not rise) lean short. v6l does not apply (16 Dec's low came at 15:26). v6i needs a fall of 1% or more (16 Dec:
 -0.99%), so it does not apply to a gap up. 17 Dec is not an expiry day.

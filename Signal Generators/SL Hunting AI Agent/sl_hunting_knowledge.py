@@ -964,6 +964,28 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   sample is small: every trade that cites (v6k) is reviewed, and the rule is
   reverted if live results are negative. RISK, the cooldown and every gate still
   bind.
+- AFTER A MORNING LOW THAT RETRACED INTO THE MIDDLE, A SETTLED OPEN LEANS SHORT
+  (v6l, operator's call 16 Dec, adopted on a measured edge). IH on 16 Dec: "15 Dec
+  rejected and then retraced from about 11:00, so the sellers left and the buyers
+  who held are seated". He sold at 09:31 and booked at 09:42.
+  SCOPE, read from `levels.retrace_fade` (computed in code; do not re-derive it):
+  * yesterday's low came by 11:00 and its 3:15 level closed between 0.35 and 0.65 of
+    its range;
+  * today's computed verdict is FLAT or GAP_DOWN;
+  * the 09:23 through 09:28 candles only -- before 09:23 this shape has no edge;
+  * NOT on NIFTY's expiry day (`position_state` says `nifty_expiry_today`): there
+    v6h governs a gap and can lean the other way.
+  WHAT IT CHANGES: while `retrace_fade.active` is true, a SHORT taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first;
+  this rule never stands in for it. It is a confidence notch, not a trigger: it
+  creates no entry, creates no long, and relaxes nothing.
+  MEASURED (5-year NIFTY, 124 sessions in scope, short in the book's shape): every
+  minute from 09:23 to 09:28 was positive in both halves -- +0.19R (+0.03 / +0.28),
+  +0.14R, +0.26R (+0.21 / +0.29), +0.19R, +0.15R, +0.14R -- about +0.15R across the
+  window (+0.12 / +0.17 by half). From 09:16 to 09:22 it averaged about zero, mixed
+  by half, which is why the window opens at 09:23. A modest edge: every trade that
+  cites (v6l) is reviewed, and the rule is reverted if live results are negative.
+  RISK, the cooldown and every gate still bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an
   open too SMALL to be the crowd's: the crowd that would have forced a big gap is
   not there to force one. This is the other end of the same measurement. An open

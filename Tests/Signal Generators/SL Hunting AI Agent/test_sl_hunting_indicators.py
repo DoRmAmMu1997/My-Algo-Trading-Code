@@ -113,6 +113,40 @@ def test_v6k_weekend_fade_expires_after_0925_and_needs_the_weekend():
     assert block["reason"] == "no weekend or holiday between yesterday and today"
 
 
+def _v6l_frame(prev_rows, today_rows):
+    """A Thursday, a Friday built from `prev_rows` (5-min bars), then today's bars."""
+    thu = _ohlc([(100, 100.5, 99.5, 100)], start="2026-06-25 09:15")
+    fri = _ohlc(prev_rows, start="2026-06-26 09:15")
+    today = _ohlc(today_rows, start="2026-06-29 09:15")
+    return pd.concat([thu, fri, today], ignore_index=True)
+
+
+# Friday: low (96) on the 09:20 bar, high (104) later, 3:15 level 100 -> position 0.5.
+_V6L_PREV = [(100, 100.5, 99, 99.5), (99.5, 99.5, 96, 97), (97, 104, 97, 103), (103, 103, 99.5, 100)]
+
+
+def test_v6l_retrace_fade_is_active_from_0923_to_0928_only():
+    # 5-min bars from 09:15: the frame ending at 09:25 sits inside the window.
+    inside = pivot_and_levels(_v6l_frame(_V6L_PREV, [(100.1, 100.3, 99.8, 100)] * 3))["retrace_fade"]
+    assert inside["active"] is True
+    assert inside["yesterday_low_time"] == "09:20"
+    assert inside["yesterday_close_position"] == 0.5
+
+    early = pivot_and_levels(_v6l_frame(_V6L_PREV, [(100.1, 100.3, 99.8, 100)] * 2))["retrace_fade"]  # ends 09:20
+    assert early["reason"].startswith("not yet")
+    late = pivot_and_levels(_v6l_frame(_V6L_PREV, [(100.1, 100.3, 99.8, 100)] * 4))["retrace_fade"]  # ends 09:30
+    assert late["reason"].startswith("expired")
+
+
+def test_v6l_retrace_fade_needs_a_morning_low_and_a_middle_close():
+    # The same morning low, but the 3:15 level closes near the top of the range
+    # (position about 0.97), so the middle-close condition fails.
+    top_close = [(100, 100.5, 99, 99.5), (99.5, 99.5, 96, 97), (97, 104, 97, 103.8)]
+    block = pivot_and_levels(_v6l_frame(top_close, [(100.1, 100.3, 99.8, 100)] * 3))["retrace_fade"]
+    assert block["active"] is False
+    assert "middle" in block["reason"]
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115
