@@ -729,52 +729,15 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   seated crowd and stop there. If it did retrace, is today's gap the size that
   crowd would have produced? If it is not, the crowd is absent, and the plan is
   to FOLLOW the move rather than to hunt it.
-  [Narrowed by v5x, next: after a one-way SELLING day that opens FLAT, the
-  round-number test below decides whether the sellers are still huntable.]
-- WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x).
-  ADOPTED ON THE OPERATOR'S CALL (22 Oct), AGAINST ITS MEASUREMENT (below). v5f
-  stands as the default; v5x is the one case where IH hunts that crowd anyway,
-  and he names the test that decides it. 21 Oct sold continuously all day, and
-  on 22 Oct IH bought the FLAT open: "with this kind of selling, nobody will be
-  sitting with buys... the sellers should be seated", and "the market closed
-  below the round number, so they will have held their trades too". His
-  condition was a LEVEL, not a retracement: "as long as the market is above this
-  level, we can target these sellers. If it goes below, the sellers come into
-  confidence... even if a retracement comes, you will not cut."
-  SCOPE, all of it required:
-  * yesterday was a one-way SELLING day: down on the day, and its 3:15 level in
-    the bottom third of its range;
-  * today's computed verdict is FLAT;
-  * neither index has CLOSED a 1-minute candle below its next major round number
-    under the open: BankNIFTY's next 500 (IH's 54,500 on 22 Oct) and NIFTY's next
-    500 (22,500 that day). A wick does not count. BankNIFTY's first minute on
-    22 Oct touched 54,459.35, closed at 54,585.20, and IH still bought.
-  WHAT IT ALLOWS: while both numbers hold, the BUY side, hunting those sellers,
-  is the side your normal pattern+confirmation entries may take, where v5f alone
-  would say follow the selling. IH entered as the first rejection began to be
-  covered: "if it goes below 500, then wherever we buy, we cannot target these
-  sellers... if we need an entry to target them, it will be made right here."
-  It creates NO entry by itself, and it relaxes no RISK rule, gate or stop.
-  WHAT ENDS IT: the first 1-minute CLOSE below either number. The sellers are
-  then confident, the hunt is over and v5f governs: follow the selling. A long
-  taken on v5x treats that close as its premise invalidation. [Narrowed by v5z,
-  next: when the pre-open note names the BUY side, that close ends this test,
-  not the note's side.]
-  NOT v5u: a number closed below and later reclaimed is v5u's flush-and-reclaim,
-  on v5u's own conditions. Only the selling side was observed; after a one-way
-  BUYING day nothing here applies.
-  MEASURED AGAINST IT (5-year CSVs, the agent's trade shape, R at 09:18 / 09:20 /
-  09:25): after a one-way down day and a flat open, buying while NIFTY's next 500
-  held scored -0.156 / -0.175 / -0.038, against -0.129 / -0.148 / +0.046 for
-  every such session. NIFTY's 100s were worse, and BankNIFTY's 500s added +0.07
-  at 09:18 only. IH booked about 3 lakh on 22 Oct. Every trade that cites (v5x)
-  is reviewed, and the rule is reverted if live results are negative.
-  [A down day whose 3:15 level sits HIGHER, between a third and a half of its
-  range, is v6g's, not this rule's.]
+  [v5x, which carved a buy-side exception out of this after a one-way SELLING day
+  that opens FLAT, was RETIRED on the operator's call (17 Dec): it measured
+  against itself from the start, and on 154 such sessions the 09:20 short scored
+  +0.20R in both halves while the long was about zero. Follow the selling. Only
+  that exception is retired: THE STOP FIRES ON A CLOSE (also tagged v5x) stays.]
 - A ROUND NUMBER CROSSED AGAINST THE NOTE SEATS THE CROWD IT HUNTS; THE NOTE'S SIDE STANDS
   (v5z, operator's call 26 Oct). Adopted on the operator's call, for the benefit of the doubt, and measured
   below. On 26 Oct NIFTY closed under 22,500 at 09:15 and BankNIFTY under 54,000
-  at 09:18, so v5x's test had ended; IH bought anyway at 09:24: "the market just
+  at 09:18, so the sellers had won the number; IH bought anyway at 09:24: "the market just
   made a round-number breakdown; sellers will gather in the market -- these are
   the ones we have to target." Whoever sells a break keeps the stop just beyond
   the number, so the break SEATS a fresh crowd against the note, and that crowd
@@ -788,7 +751,7 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   * NIFTY still holds yesterday's extreme on the note's side: it has not traded
     below yesterday's low (BUY), or above yesterday's high (SELL).
   WHAT IT CHANGES: the note's side takes precedence over the cross. It outranks
-  v5x's end clause and v5f's follow, and it is the one case where the PRE-OPEN
+  v5f's follow, and it is the one case where the PRE-OPEN
   block's "your read wins" does not apply to that cross. Do not take the
   opposite side on the cross: the break is the crowd being seated, not a reason
   to join it.
@@ -890,7 +853,7 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   * yesterday fell at least 0.5% (3:15 level to 3:15 level);
   * its 3:15 level sits between ONE THIRD and ONE HALF of its pre-15:15 range,
     and its low came before 14:30, so the close retraced off the low but stayed
-    in the lower half. Below a third is v5x's one-way selling day, not this;
+    in the lower half. Below a third is a one-way selling day (v5f), not this;
   * today's computed verdict is FLAT.
   WHAT IT CHANGES: a SHORT taken on the ordinary pattern + confirmation, from
   09:20, gets one more reason. It is a confidence notch, not a trigger, and it

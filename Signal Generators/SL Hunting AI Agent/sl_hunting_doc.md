@@ -16597,7 +16597,7 @@ The uptrend adds little to the plain follow-the-selling default (v5f), which alr
 says this; the 09:25 and 09:30 entries do not hold. No new rule. The same numbers
 again leave WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x)
 without support: the 09:20 long on these days is about zero, the short positive in
-both halves. v5x stays on the operator's call.
+both halves. v5x was retired on the operator's call the same evening (below).
 
 ### Already in the corpus
 
@@ -16605,6 +16605,23 @@ both halves. v5x stays on the operator's call.
   (v4f).
 - **The extra quantity on the expiring index:** the `BNF_SPECIFIC` section's
   expiry-day priority.
+
+### Retired: v5x, the buy-side exception after a one-way selling day
+
+Operator's call, 17 Dec. WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE
+TARGET (v5x, adopted 22 Oct on the operator's call) allowed the BUY side on a FLAT open
+after a one-way selling day while NIFTY and BankNIFTY held their next 500 below the open.
+Why it goes:
+- it was adopted against its own measurement (-0.156 / -0.175 / -0.038R at 09:18 /
+  09:20 / 09:25 for the long), and the 17 Dec pass over 154 such sessions found the 09:20
+  short +0.20R in both halves with the long about zero;
+- IH's notes for 11 Dec and 17 Dec, both after one-way selling days, said to SELL a flat
+  open, the opposite of v5x, so the agent met a conflict between the note and the rule;
+- the decision journal (`sl_hunting_decisions.jsonl`) holds no decision that cites it.
+The rule text is removed. v5f's pointer now records the retirement ("follow the
+selling"); v5z keeps its own scope and no longer names v5x; v6g's scope line names the
+one-way zone directly. THE STOP FIRES ON A CLOSE, which shares the v5x tag from the same
+22 Oct release, is unchanged. The prompt is about 2,900 characters shorter.
 
 ## December 18 pre-open note
 

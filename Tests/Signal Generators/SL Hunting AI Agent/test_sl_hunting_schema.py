@@ -3794,45 +3794,21 @@ def test_v5w_stall_and_banknifty_candle_wait_and_no_pullback_hold():
     assert "those still exit at once" in rule
 
 
-def test_v5x_round_number_test_narrows_v5f_on_the_operators_call():
-    """v5x (operator's call, 22 Oct): IH's round-number test after a one-way SELLING day.
-
-    Adopted against its measurement, so the test pins the rule as stated: its full
-    scope, what it allows and what ends it, the measurement it was adopted against,
-    and the pointer left inside v5f, which stays the default and is not reworded.
+def test_v5x_round_number_buy_exception_is_retired():
+    """v5x's buy-side exception (operator's call 22 Oct) was RETIRED on the operator's
+    call 17 Dec: it measured against itself, and after a one-way selling day the 09:20
+    FLAT-open short scored +0.20R in both halves while the long was about zero. The rule
+    is gone, v5f's pointer now records the retirement, and the stop rule that shares the
+    v5x tag stays.
     """
     prompt = build_system_prompt()
-    rule = _flat_rule(prompt, "WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x)")
-    assert "ADOPTED ON THE OPERATOR'S CALL (22 Oct), AGAINST ITS MEASUREMENT" in rule
-    assert "v5f stands as the default" in rule
-    # Scope, every arm.
-    assert ("yesterday was a one-way SELLING day: down on the day, and its 3:15 level in "
-            "the bottom third of its range") in rule
-    assert "today's computed verdict is FLAT" in rule
-    assert ("neither index has CLOSED a 1-minute candle below its next major round number "
-            "under the open") in rule
-    assert "BankNIFTY's next 500 (IH's 54,500 on 22 Oct) and NIFTY's next 500 (22,500 that day)" in rule
-    assert "A wick does not count" in rule
-    # What it allows, and that it allows nothing more.
-    assert ("the BUY side, hunting those sellers, is the side your normal "
-            "pattern+confirmation entries may take") in rule
-    assert "It creates NO entry by itself, and it relaxes no RISK rule, gate or stop" in rule
-    # What ends it, and the cases it does not cover.
-    assert "the first 1-minute CLOSE below either number" in rule
-    assert "v5f governs: follow the selling" in rule
-    assert "NOT v5u" in rule
-    assert "after a one-way BUYING day nothing here applies" in rule
-    # The measurement it was adopted against, and the revert condition.
-    assert "-0.156 / -0.175 / -0.038" in rule
-    assert "reverted if live results are negative" in rule
-    # v5f is unchanged and points here; v5x sits between v5f and v5k.
+    assert "WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET" not in prompt
     v5f_rule = _flat_rule(prompt, "A ONE-WAY DAY LEAVES NOBODY SEATED")
     assert "If it ran one way, assume no seated crowd and stop there." in v5f_rule
-    assert "[Narrowed by v5x, next: after a one-way SELLING day that opens FLAT" in v5f_rule
-    v5f = prompt.index("\n- A ONE-WAY DAY LEAVES NOBODY SEATED")
-    v5x = prompt.index("\n- WHILE THE ROUND NUMBER HOLDS")
-    v5k = prompt.index("\n- A GAP THAT CLEARS THE STOPS")
-    assert v5f < v5x < v5k
+    assert "was RETIRED on the operator's call (17 Dec)" in v5f_rule
+    assert "Follow the selling." in v5f_rule
+    assert "THE STOP FIRES ON A CLOSE (also tagged v5x) stays." in v5f_rule
+    assert "- THE STOP FIRES ON A CLOSE, SO PUT IT WHERE A CLOSE MEANS YOU ARE WRONG (v5x," in prompt
 
 
 def test_v5x_stop_fires_on_a_close_and_goes_beyond_the_named_level():
@@ -4035,11 +4011,11 @@ def test_v5z_a_round_number_crossed_against_the_note_seats_the_crowd_it_hunts():
     """v5z (operator's call, 26 Oct, measured): the pre-open note's side outranks a
     round-number cross against it.
 
-    On 26 Oct v5x's test had ended by 09:18 and the agent followed the selling, while
+    On 26 Oct the sellers had won the number by 09:18 and the agent followed the selling, while
     IH bought: the break seats a fresh crowd, and that crowd is the hunt. Pins the
-    scope, the precedence over v5x/v5f and the PRE-OPEN block, the price-action entry,
+    scope, the precedence over v5f and the PRE-OPEN block, the price-action entry,
     what ends it, the one measured-negative case it leaves out, the measurement, what
-    it does not relax, its place between v5x and v5k, and the pointer inside v5x.
+    it does not relax, and its place between v5f and v5k (v5x, which sat between them, was retired).
     """
     prompt = build_system_prompt()
     heading = "A ROUND NUMBER CROSSED AGAINST THE NOTE SEATS THE CROWD IT HUNTS; THE NOTE'S SIDE STANDS"
@@ -4054,7 +4030,8 @@ def test_v5z_a_round_number_crossed_against_the_note_seats_the_crowd_it_hunts():
     assert "it has not traded below yesterday's low (BUY), or above yesterday's high (SELL)" in rule
     # What it changes: precedence, and no trade on the other side of the cross.
     assert "the note's side takes precedence over the cross" in rule
-    assert "It outranks v5x's end clause and v5f's follow" in rule
+    assert "It outranks v5f's follow" in rule
+    assert "v5x" not in rule
     assert "the PRE-OPEN block's \"your read wins\" does not apply to that cross" in rule
     assert "Do not take the opposite side on the cross" in rule
     # The entry is price action, not the cross itself.
@@ -4075,15 +4052,12 @@ def test_v5z_a_round_number_crossed_against_the_note_seats_the_crowd_it_hunts():
     assert "It creates NO entry by itself, and it relaxes nothing" in rule
     assert "v5q, v5k and A STANDING PREMISE IS NOT A SECOND REASON still apply" in rule
     assert "reverted if live results are negative" in rule
-    # Placed between v5x and v5k; v5x's end clause points here.
-    v5x = prompt.index("\n- WHILE THE ROUND NUMBER HOLDS")
+    # Placed right after v5f (v5x, which sat between them, was retired) and before v5k.
+    v5f = prompt.index("\n- A ONE-WAY DAY LEAVES NOBODY SEATED")
     here = prompt.index("\n- " + heading)
     v5k = prompt.index("\n- A GAP THAT CLEARS THE STOPS")
-    assert v5x < here < v5k
-    assert "\n- " not in prompt[v5x + 3:here]
-    v5x_rule = _flat_rule(prompt, "WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET (v5x)")
-    assert ("[Narrowed by v5z, next: when the pre-open note names the BUY side, that close ends this "
-            "test, not the note's side.]") in v5x_rule
+    assert v5f < here < v5k
+    assert "\n- " not in prompt[v5f + 3:here]
 
 
 def test_v6c_the_opening_follow_is_wired_into_every_first_candle_rule():
@@ -4307,10 +4281,10 @@ def test_v6f_a_gap_up_above_yesterdays_high_leans_the_early_long():
 def test_v6g_after_a_selling_day_that_retraced_into_its_middle_a_flat_open_leans_short():
     """v6g (operator's call, 18 Nov, a measured edge): IH's 19 Nov note followed the
     selling after a down day that retraced, with nobody seated to hunt. Pins the
-    scope (the 0.5% fall, the third-to-half band with v5x's zone excluded, the low
+    scope (the 0.5% fall, the third-to-half band with the one-way zone excluded, the low
     before 14:30, a FLAT verdict), that it is a notch for pattern entries from
     09:20 and not a trigger, the measurement, the review clause, its place after
-    v6e's note-reading rule, and the pointer left in v5x.
+    v6e's note-reading rule. (v5x, which pointed here, was retired on 17 Dec.)
     """
     prompt = build_system_prompt()
     heading = "AFTER A SELLING DAY THAT RETRACED INTO ITS MIDDLE, A FLAT OPEN LEANS SHORT"
@@ -4319,7 +4293,7 @@ def test_v6g_after_a_selling_day_that_retraced_into_its_middle_a_flat_open_leans
     assert "yesterday fell at least 0.5% (3:15 level to 3:15 level)" in rule
     assert "its 3:15 level sits between ONE THIRD and ONE HALF of its pre-15:15 range" in rule
     assert "its low came before 14:30" in rule
-    assert "Below a third is v5x's one-way selling day, not this" in rule
+    assert "Below a third is a one-way selling day (v5f), not this" in rule
     assert "today's computed verdict is FLAT" in rule
     assert "a SHORT taken on the ordinary pattern + confirmation, from 09:20, gets one more reason" in rule
     assert "It is a confidence notch, not a trigger, and it creates no entry by itself." in rule
@@ -4331,9 +4305,6 @@ def test_v6g_after_a_selling_day_that_retraced_into_its_middle_a_flat_open_leans
     here = prompt.index("\n- " + heading)
     assert previous < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[previous + 3:here]
-    v5x = _flat_rule(prompt, "WHILE THE ROUND NUMBER HOLDS, YESTERDAY'S SELLERS ARE STILL THE TARGET")
-    assert ("[A down day whose 3:15 level sits HIGHER, between a third and a half of its range, "
-            "is v6g's, not this rule's.]") in v5x
 
 
 def test_v6h_on_a_nifty_expiry_day_an_opening_gap_fades_and_v6f_steps_aside():
