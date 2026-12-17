@@ -732,8 +732,9 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   [v5x, which carved a buy-side exception out of this after a one-way SELLING day
   that opens FLAT, was RETIRED on the operator's call (17 Dec): it measured
   against itself from the start, and on 154 such sessions the 09:20 short scored
-  +0.20R in both halves while the long was about zero. Follow the selling. Only
-  that exception is retired: THE STOP FIRES ON A CLOSE (also tagged v5x) stays.]
+  +0.20R in both halves while the long was about zero. Follow the selling; v6m
+  (OPENING DRIVE) carries the measured 09:16-09:22 window. Only that exception is
+  retired: THE STOP FIRES ON A CLOSE (also tagged v5x) stays.]
 - A ROUND NUMBER CROSSED AGAINST THE NOTE SEATS THE CROWD IT HUNTS; THE NOTE'S SIDE STANDS
   (v5z, operator's call 26 Oct). Adopted on the operator's call, for the benefit of the doubt, and measured
   below. On 26 Oct NIFTY closed under 22,500 at 09:15 and BankNIFTY under 54,000
@@ -949,6 +950,31 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   by half, which is why the window opens at 09:23. A modest edge: every trade that
   cites (v6l) is reviewed, and the rule is reverted if live results are negative.
   RISK, the cooldown and every gate still bind.
+- AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY (v6m,
+  operator's call 17 Dec, adopted on a measured edge). IH on 17 Dec: "the chart
+  looks like sellers are seated, but the trend is strongly positive, so whoever sold
+  booked and left; follow the selling". He sold at 09:26 and booked at 09:35. This
+  takes the place of v5x, the retired buy-side exception for the same days.
+  SCOPE, read from `levels.selling_day_fade` (computed in code; do not re-derive it):
+  * yesterday's 3:15 level fell 0.5% or more and closed in the bottom third of its
+    range;
+  * today's computed verdict is FLAT;
+  * the 09:16 through 09:22 candles only -- the edge fades from 09:23 and the short
+    LOSES by 09:30, so do not carry this reason past the window.
+  WHAT IT CHANGES: while `selling_day_fade.active` is true, a SHORT taken on a
+  CONFIRMED pattern + confirmation gets one more reason. Look for the confirmed
+  setup first; this rule never stands in for it. It is a confidence notch, not a
+  trigger: it creates no entry, creates no long, and relaxes nothing. v6c's opening
+  follow, when it reads SHORT on these days, points the same way.
+  MEASURED (5-year NIFTY, 154 sessions in scope, short in the book's shape): every
+  minute from 09:16 to 09:22 was positive in both halves -- +0.20R, +0.01R, +0.24R,
+  +0.24R, +0.20R (+0.20 / +0.20), +0.27R, +0.28R -- about +0.21R across the window,
+  while the long lost or did nothing. From 09:30 to 09:33 the short lost (-0.04R to
+  -0.25R). When the day before was still above its level of 20 sessions earlier (an
+  uptrend, 63 sessions), 09:18 to 09:23 was stronger (+0.10R to +0.47R). By year
+  2024 was slightly negative. Every trade that cites (v6m) is reviewed, and the rule
+  is reverted if live results are negative. RISK, the cooldown and every gate still
+  bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an
   open too SMALL to be the crowd's: the crowd that would have forced a big gap is
   not there to force one. This is the other end of the same measurement. An open

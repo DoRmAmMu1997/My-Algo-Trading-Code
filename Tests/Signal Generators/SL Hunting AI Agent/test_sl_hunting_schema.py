@@ -3806,7 +3806,7 @@ def test_v5x_round_number_buy_exception_is_retired():
     v5f_rule = _flat_rule(prompt, "A ONE-WAY DAY LEAVES NOBODY SEATED")
     assert "If it ran one way, assume no seated crowd and stop there." in v5f_rule
     assert "was RETIRED on the operator's call (17 Dec)" in v5f_rule
-    assert "Follow the selling." in v5f_rule
+    assert "Follow the selling; v6m (OPENING DRIVE) carries the measured 09:16-09:22 window." in v5f_rule
     assert "THE STOP FIRES ON A CLOSE (also tagged v5x) stays." in v5f_rule
     assert "- THE STOP FIRES ON A CLOSE, SO PUT IT WHERE A CLOSE MEANS YOU ARE WRONG (v5x," in prompt
 
@@ -4463,3 +4463,33 @@ def test_v6l_after_a_morning_low_that_retraced_into_the_middle_a_settled_open_le
     here = prompt.index("\n- " + heading)
     assert v6k < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6k + 3:here]
+
+
+def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early():
+    """v6m (operator's call, 17 Dec, a measured edge): after a one-way selling day, a
+    FLAT open leans short for the 09:16-09:22 candles only. Pins the computed block,
+    the window and why it closes (the short loses by 09:30), the confirmed-setup
+    caveat, that it is a notch and not a trigger, that it replaces the retired v5x,
+    the measurement, the review clause, and its place right after v6l.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6m, operator's call 17 Dec, adopted on a measured edge).")
+    assert "This takes the place of v5x, the retired buy-side exception for the same days." in rule
+    assert "read from `levels.selling_day_fade` (computed in code; do not re-derive it)" in rule
+    assert "yesterday's 3:15 level fell 0.5% or more and closed in the bottom third" in rule
+    assert "today's computed verdict is FLAT" in rule
+    assert "the 09:16 through 09:22 candles only" in rule
+    assert "the short LOSES by 09:30, so do not carry this reason past the window" in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "+0.20R (+0.20 / +0.20)" in rule
+    assert "about +0.21R across the window" in rule
+    assert "By year 2024 was slightly negative." in rule
+    assert "Every trade that cites (v6m) is reviewed" in rule
+    v6l = prompt.index("\n- AFTER A MORNING LOW THAT RETRACED INTO THE MIDDLE, A SETTLED OPEN LEANS SHORT")
+    here = prompt.index("\n- " + heading)
+    assert v6l < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6l + 3:here]

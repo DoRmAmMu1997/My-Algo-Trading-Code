@@ -147,6 +147,38 @@ def test_v6l_retrace_fade_needs_a_morning_low_and_a_middle_close():
     assert "middle" in block["reason"]
 
 
+def _v6m_frame(today_rows):
+    """Wednesday flat, Thursday down 1.5% and closing at its low, then today's 1-min bars."""
+    wed = _ohlc([(100, 100.5, 99.5, 100)], start="2026-06-24 09:15")
+    thu = _ohlc([(100, 100.2, 99.5, 99.6), (99.6, 99.7, 98.5, 98.5)], start="2026-06-25 09:15")
+    ts = pd.date_range(start="2026-06-26 09:15", periods=len(today_rows), freq="1min")
+    today = pd.DataFrame({
+        "timestamp": ts,
+        "open": [r[0] for r in today_rows], "high": [r[1] for r in today_rows],
+        "low": [r[2] for r in today_rows], "close": [r[3] for r in today_rows],
+        "volume": [100] * len(today_rows),
+    })
+    return pd.concat([wed, thu, today], ignore_index=True)
+
+
+def test_v6m_selling_day_fade_is_active_from_0916_to_0922_on_a_flat_open():
+    bar = (98.4, 98.6, 98.2, 98.4)  # FLAT against Thursday's 98.5 3:15 level
+    assert pivot_and_levels(_v6m_frame([bar]))["selling_day_fade"]["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6m_frame([bar] * 2))["selling_day_fade"]  # ends 09:16
+    assert block["active"] is True
+    assert block["yesterday_change_pct"] == -1.5
+    assert block["yesterday_close_position"] == 0.0
+    assert pivot_and_levels(_v6m_frame([bar] * 8))["selling_day_fade"]["active"] is True  # 09:22
+    late = pivot_and_levels(_v6m_frame([bar] * 9))["selling_day_fade"]  # 09:23
+    assert late["reason"].startswith("expired")
+
+
+def test_v6m_selling_day_fade_needs_a_flat_open():
+    gap_down = pivot_and_levels(_v6m_frame([(97.5, 97.6, 97.3, 97.4)] * 3))["selling_day_fade"]
+    assert gap_down["active"] is False
+    assert gap_down["reason"] == "today's open is GAP_DOWN, not FLAT"
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115

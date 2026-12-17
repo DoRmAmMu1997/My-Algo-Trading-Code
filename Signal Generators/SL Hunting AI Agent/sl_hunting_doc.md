@@ -16623,6 +16623,38 @@ selling"); v5z keeps its own scope and no longer names v5x; v6g's scope line nam
 one-way zone directly. THE STOP FIRES ON A CLOSE, which shares the v5x tag from the same
 22 Oct release, is unchanged. The prompt is about 2,900 characters shorter.
 
+### Encoded: v6m, after a one-way selling day a flat open follows the selling early
+
+The operator asked for the same minute-by-minute pass that produced v6l, on the
+selling-day short above (the 09:20 entry held in both halves; 09:25 and 09:30 did not).
+5-year NIFTY, 154 FLAT opens after a day whose 3:15 level fell 0.5% or more and closed
+in the bottom third of its range; short in the book's shape.
+
+| Short at | Mean | 2021-23 / 2024-26 | Long |
+|---|---|---|---|
+| 09:16 | +0.20R | +0.24 / +0.17 | -0.13R |
+| 09:17 | +0.01R | +0.02 / +0.01 | -0.16R |
+| 09:18 | +0.24R | +0.23 / +0.25 | -0.22R |
+| 09:19 | +0.24R | +0.35 / +0.17 | -0.19R |
+| 09:20 | +0.20R | +0.20 / +0.20 | -0.05R |
+| 09:21 | +0.27R | +0.32 / +0.23 | -0.03R |
+| 09:22 | +0.28R | +0.07 / +0.41 | +0.01R |
+| 09:23-09:28 | +0.02 to +0.17R | negative in 2021-23 | about 0 |
+| 09:30-09:33 | -0.04 to -0.25R | negative in both | about 0 |
+
+Every 09:16-09:22 cell is positive in both halves; the window averages about +0.21R. In
+an uptrend (the day before above its level 20 sessions earlier, 63 sessions) 09:18 to
+09:23 was stronger, +0.10R to +0.47R, the long negative throughout. By year 2024 was
+slightly negative (-0.14R over 09:17-09:20) and 2021 strongly so on a handful of
+sessions; 2022, 2023, 2025 and 2026 were positive.
+
+Encoded as v6m (operator's call): a confidence notch for a short on a CONFIRMED pattern
++ confirmation, active only for the 09:16-09:22 candles, on exactly the days v5x used to
+give to the buy side. A new computed block, `levels.selling_day_fade`, reports
+yesterday's change and close position and reads active only inside the window; v5f's
+retirement note points to it. Every trade that cites (v6m) is reviewed, and the rule is
+reverted if live results are negative. 17 Dec itself was in scope.
+
 ## December 18 pre-open note
 
 [Prediction For 18 DEC 2026](https://www.youtube.com/watch?v=-s_0rQnjK7U), uploaded
