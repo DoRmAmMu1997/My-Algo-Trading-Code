@@ -109,6 +109,17 @@ RETRACE_FADE_MAX_POSITION = 0.65
 RETRACE_FADE_FIRST_CANDLE = dt_time(9, 23)
 RETRACE_FADE_LAST_CANDLE = dt_time(9, 28)
 
+# v6m (2026-12-17): after a one-way SELLING day (the 3:15 level fell 0.5% or more and
+# closed in the bottom third of its range), a FLAT open leans SHORT in the first
+# minutes -- follow the selling. Five years of NIFTY, 154 such sessions: the short at
+# every minute from 09:16 to 09:22 was positive in both halves (about +0.21R across
+# the window), while the long lost or did nothing; from 09:30 the short turned
+# negative. It took the place of v5x, the retired buy-side exception for these days.
+SELLING_DAY_FADE_MAX_CHANGE_PCT = -0.5
+SELLING_DAY_FADE_MAX_POSITION = 1 / 3
+SELLING_DAY_FADE_FIRST_CANDLE = dt_time(9, 16)
+SELLING_DAY_FADE_LAST_CANDLE = dt_time(9, 22)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -592,6 +603,56 @@ def _retrace_fade(
     }
 
 
+def _selling_day_fade(
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    up_run: dict[str, Any],
+    opening_follow: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """v6m: after a one-way selling day, does a FLAT open lean short at 09:16-09:22?
+
+    Worked example (17 Dec 2026): 16 Dec's 3:15 level fell 0.99% and closed at 0.03
+    of its range. 17 Dec opened FLAT (-0.23%), so the block read active for the
+    09:16 through 09:22 candles. It reads yesterday's change from `up_run` and the
+    close position from v6c's prior-session read, so all three blocks agree.
+    Deterministic: the model reads it, it does not re-derive it.
+    """
+    window = "the 09:16 through 09:22 candles only"
+    prior = (opening_follow or {}).get("prior_session") or {}
+    position = prior.get("close_position_in_range")
+    if not up_run.get("available") or not open_classification.get("available") or position is None:
+        return {"available": False, "active": False,
+                "reason": "no previous session (or no up-run read) to measure against"}
+    change = cast(float, up_run.get("yesterday_change_pct"))
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if change > SELLING_DAY_FADE_MAX_CHANGE_PCT:
+        reason = f"yesterday's 3:15 level changed {change:+.2f}%, not a fall of 0.5% or more"
+    elif position > SELLING_DAY_FADE_MAX_POSITION:
+        reason = "yesterday's 3:15 level did not close in the bottom third of its range"
+    elif verdict != "FLAT":
+        reason = f"today's open is {verdict}, not FLAT"
+    elif last_time < SELLING_DAY_FADE_FIRST_CANDLE:
+        reason = "not yet: the window opens with the 09:16 candle"
+    elif last_time > SELLING_DAY_FADE_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:22 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "yesterday_change_pct": change,
+        "yesterday_close_position": position,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6m: while active, a SHORT on a CONFIRMED pattern + confirmation gets one "
+            "more reason. A notch, not a trigger: it creates no entry and no long."
+        ),
+    }
+
+
 def pivot_and_levels(
     candles: pd.DataFrame,
     cfg: SLHuntingIndicatorConfig | None = None,
@@ -761,6 +822,10 @@ def pivot_and_levels(
     ) | (
         # v6l: NIFTY's payload only (the same flag as v6e and v6k marks it).
         {"retrace_fade": _retrace_fade(prev_df, level_315, open_classification, today_df)}
+        if up_run is not None else {}
+    ) | (
+        # v6m: NIFTY's payload only; it reads v6e's change and v6c's close position.
+        {"selling_day_fade": _selling_day_fade(open_classification, today_df, up_run, opening_follow)}
         if up_run is not None else {}
     )
 
