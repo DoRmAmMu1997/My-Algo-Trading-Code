@@ -975,6 +975,33 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   2024 was slightly negative. Every trade that cites (v6m) is reviewed, and the rule
   is reverted if live results are negative. RISK, the cooldown and every gate still
   bind.
+- A SHARP RED FIRST CANDLE ON A FLAT OR GAP-UP OPEN LEANS SHORT EARLY (v6n,
+  operator's call 20 Dec, adopted on a measured edge). IH on 18 Dec: "it rejected as
+  soon as it opened; after the positive move only buyers are seated, so we can
+  target them". He bought puts at about 09:22 and was stopped out by the rally.
+  His own caution was to wait, because "the market makes as big a green candle as
+  the red one". Measured, waiting is what loses: the edge sits in the first
+  minutes.
+  SCOPE, read from `levels.opening_rejection` (computed in code; do not re-derive it):
+  * today's computed verdict is FLAT or GAP_UP;
+  * today's 09:15 candle closed 0.3% or more below its own open;
+  * the 09:16 through 09:19 candles only -- from 09:20 the two halves of the data
+    disagree, so do not carry this reason past the window.
+  WHAT IT CHANGES: while `opening_rejection.active` is true, a SHORT taken on a
+  CONFIRMED pattern + confirmation gets one more reason. Look for the confirmed
+  setup first; this rule never stands in for it. It is a confidence notch, not a
+  trigger: it creates no entry, creates no long, and relaxes nothing. On a gap-up
+  the same red candle has already killed the OPENING DRIVE long.
+  MEASURED (5-year NIFTY, 57 sessions in scope, short in the book's shape): every
+  minute from 09:16 to 09:19 was positive in both halves -- +0.64R (+0.27 / +0.85),
+  +0.17R, +0.23R, +0.27R (+0.52 / +0.13) -- about +0.33R across the window (+0.31 /
+  +0.34 by half), while the long lost. The edge grew with the candle: about +0.20R
+  at a 0.25% body, +0.66R at 0.35%, +1.0R at 0.4%. It also held without v6m's
+  selling days (48 sessions, +0.17R). It was strongest on NIFTY's expiry day (10
+  sessions); away from expiry the 09:17 candle was about zero. By year 2022 and
+  2025 were negative. The sample is small: every trade that cites (v6n) is
+  reviewed, and the rule is reverted if live results are negative. RISK, the
+  cooldown and every gate still bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an
   open too SMALL to be the crowd's: the crowd that would have forced a big gap is
   not there to force one. This is the other end of the same measurement. An open

@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-12-18",
-  "source": "Intraday Hunter, 'Prediction For 18 DEC 2026' (-s_0rQnjK7U, uploaded 2026-12-17)",
-  "context": "December 17 recovered with continuous positive momentum, so buyers are seated and there are no seller stops above to hunt. A flat or gap-up open targets them; IH keeps the same selling plan on a small gap down.",
+  "for_date": "2026-12-21",
+  "source": "Intraday Hunter, 'Prediction For 21 DEC 2026' (IniJBwQVh3c, uploaded 2026-12-20)",
+  "context": "All three indices showed continuous positive momentum. Few bought on the way up, and a flat or gap-down open leaves no distance to target the seated buyers, so IH moves with the market; a gap up gives that distance.",
   "plan": [
-    "FLAT TO GAP UP -> SELL: target the seated buyers; identify selling-side setups.",
-    "SMALL GAP DOWN -> SELL, MORE RISK: IH keeps the same selling plan on a small gap down, with more risk."
+    "FLAT TO GAP DOWN -> BUY: move with the market; the seated buyers cannot be targeted without distance; identify buying-side setups.",
+    "GAP UP -> SELL: the gap gives the distance to target the buyers, with no seller stops above; identify selling-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25780,
-        25875
+        26000,
+        26120
       ],
       "support": [
-        25500,
-        25400
+        25720,
+        25560
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64000,
-        64200
+        64250,
+        64500
       ],
       "support": [
-        63200,
-        62800
+        63660,
+        63400
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        84000,
-        84320
+        84400,
+        84800
       ],
       "support": [
-        83000,
-        82400
+        83625,
+        83380
       ]
     }
   ]
