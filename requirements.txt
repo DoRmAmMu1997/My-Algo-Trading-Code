@@ -56,8 +56,8 @@ TA-Lib==0.6.8
 # `test_precommit_ruff_rev_matches_the_requirements_dev_pin` fails the build if
 # they separate.
 pytest==9.2.0
-ruff==0.17.7
-mypy==2.4.1
+ruff==0.17.8
+mypy==2.5.0
 bandit==1.9.4
 pre-commit==4.7.0
 coverage==7.18.0
