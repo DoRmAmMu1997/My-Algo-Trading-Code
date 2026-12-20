@@ -120,6 +120,15 @@ SELLING_DAY_FADE_MAX_POSITION = 1 / 3
 SELLING_DAY_FADE_FIRST_CANDLE = dt_time(9, 16)
 SELLING_DAY_FADE_LAST_CANDLE = dt_time(9, 22)
 
+# v6n (2026-12-18): a FLAT or GAP_UP open whose first candle closes 0.3% or more
+# below its open is a sharp opening rejection; follow it SHORT early. Five years of
+# NIFTY, 57 such sessions: the short at every minute from 09:16 to 09:19 was
+# positive in both halves (about +0.33R across the window, +0.31 / +0.34 by half),
+# and the edge grew with the size of the red candle. From 09:20 the halves split.
+OPENING_REJECTION_MAX_BODY_PCT = -0.3
+OPENING_REJECTION_FIRST_CANDLE = dt_time(9, 16)
+OPENING_REJECTION_LAST_CANDLE = dt_time(9, 19)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -653,6 +662,57 @@ def _selling_day_fade(
     }
 
 
+def _opening_rejection(
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+) -> dict[str, Any]:
+    """v6n: did a FLAT or GAP_UP open print a red first candle of 0.3% or more?
+
+    Worked example (18 Dec 2026): NIFTY opened FLAT (+0.27%) at 25,709.60 and its
+    09:15 candle closed at 25,589.00, a body of -0.47%. The block read active for
+    the 09:16 through 09:19 candles; the short at the 09:16 candle's close was
+    paid. Only the first candle's own open and close are read, so the block cannot
+    drift from the open verdict. Deterministic: the model reads it.
+    """
+    window = "the 09:16 through 09:19 candles only"
+    if not open_classification.get("available") or today_df.empty:
+        return {"available": False, "active": False,
+                "reason": "no open verdict to measure against"}
+    first = today_df.iloc[0]
+    if first["timestamp"].time() != SESSION_FIRST_CANDLE:
+        return {"available": False, "active": False,
+                "reason": "today's first candle is not the 09:15 candle"}
+    first_open, first_close = float(first["open"]), float(first["close"])
+    if first_open <= 0:
+        return {"available": False, "active": False,
+                "reason": "today's first candle has no usable open"}
+    body_pct = round((first_close / first_open - 1) * 100, 3)
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if verdict not in ("FLAT", "GAP_UP"):
+        reason = f"today's open is {verdict}, not FLAT or GAP_UP"
+    elif body_pct > OPENING_REJECTION_MAX_BODY_PCT:
+        reason = f"the first candle's body was {body_pct:+.2f}%, not a fall of 0.3% or more"
+    elif last_time < OPENING_REJECTION_FIRST_CANDLE:
+        reason = "not yet: the window opens with the 09:16 candle"
+    elif last_time > OPENING_REJECTION_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:19 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "first_candle_body_pct": body_pct,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6n: while active, a SHORT on a CONFIRMED pattern + confirmation gets one "
+            "more reason. A notch, not a trigger: it creates no entry and no long."
+        ),
+    }
+
+
 def pivot_and_levels(
     candles: pd.DataFrame,
     cfg: SLHuntingIndicatorConfig | None = None,
@@ -826,6 +886,10 @@ def pivot_and_levels(
     ) | (
         # v6m: NIFTY's payload only; it reads v6e's change and v6c's close position.
         {"selling_day_fade": _selling_day_fade(open_classification, today_df, up_run, opening_follow)}
+        if up_run is not None else {}
+    ) | (
+        # v6n: NIFTY's payload only; it reads the open verdict and the 09:15 candle.
+        {"opening_rejection": _opening_rejection(open_classification, today_df)}
         if up_run is not None else {}
     )
 

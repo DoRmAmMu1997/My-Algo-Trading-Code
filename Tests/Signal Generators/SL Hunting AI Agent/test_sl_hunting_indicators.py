@@ -179,6 +179,41 @@ def test_v6m_selling_day_fade_needs_a_flat_open():
     assert gap_down["reason"] == "today's open is GAP_DOWN, not FLAT"
 
 
+# v6n: a FLAT open (98.6 against Thursday's 98.5 3:15 level) whose 09:15 candle closes
+# 0.41% below its own open, followed by quiet bars.
+_V6N_RED = (98.6, 98.7, 98.1, 98.2)
+_V6N_QUIET = (98.2, 98.3, 98.1, 98.2)
+
+
+def test_v6n_opening_rejection_is_active_from_0916_to_0919_after_a_sharp_red_candle():
+    first = pivot_and_levels(_v6m_frame([_V6N_RED]))["opening_rejection"]
+    assert first["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6m_frame([_V6N_RED, _V6N_QUIET]))["opening_rejection"]  # ends 09:16
+    assert block["active"] is True
+    assert block["first_candle_body_pct"] == -0.406
+    assert block["open_verdict"] == "FLAT"
+    assert pivot_and_levels(_v6m_frame([_V6N_RED] + [_V6N_QUIET] * 4))["opening_rejection"]["active"] is True  # 09:19
+    late = pivot_and_levels(_v6m_frame([_V6N_RED] + [_V6N_QUIET] * 5))["opening_rejection"]  # 09:20
+    assert late["reason"].startswith("expired")
+
+
+def test_v6n_opening_rejection_needs_a_red_body_of_0_3_pct_and_no_gap_down():
+    small = pivot_and_levels(_v6m_frame([(98.6, 98.7, 98.3, 98.4), _V6N_QUIET]))["opening_rejection"]
+    assert small["active"] is False
+    assert small["reason"].startswith("the first candle's body was -0.20%")
+    gap_down = pivot_and_levels(_v6m_frame([(97.5, 97.6, 97.0, 97.1), _V6N_QUIET]))["opening_rejection"]
+    assert gap_down["active"] is False
+    assert gap_down["reason"] == "today's open is GAP_DOWN, not FLAT or GAP_UP"
+
+
+def test_v6n_opening_rejection_is_unavailable_without_a_0915_candle():
+    frame = _v6m_frame([_V6N_RED, _V6N_QUIET])
+    frame = frame.drop(index=len(frame) - 2).reset_index(drop=True)  # today starts 09:16
+    block = pivot_and_levels(frame)["opening_rejection"]
+    assert block["available"] is False
+    assert block["reason"] == "today's first candle is not the 09:15 candle"
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115

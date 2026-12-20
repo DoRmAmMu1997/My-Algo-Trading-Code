@@ -4493,3 +4493,34 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     here = prompt.index("\n- " + heading)
     assert v6l < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6l + 3:here]
+
+
+def test_v6n_a_sharp_red_first_candle_on_a_flat_or_gap_up_open_leans_short_early():
+    """v6n (operator's call, 20 Dec, a measured edge): a FLAT or GAP_UP open whose 09:15
+    candle closes 0.3% or more below its open leans short for the 09:16-09:19 candles
+    only. Pins the computed block, the scope, the window and why it closes, the
+    confirmed-setup caveat, that it is a notch and not a trigger, that IH's "wait"
+    was measured and lost, the measurement, the review clause, and its place right
+    after v6m.
+    """
+    prompt = build_system_prompt()
+    heading = "A SHARP RED FIRST CANDLE ON A FLAT OR GAP-UP OPEN LEANS SHORT EARLY"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6n, operator's call 20 Dec, adopted on a measured edge).")
+    assert "Measured, waiting is what loses: the edge sits in the first minutes." in rule
+    assert "read from `levels.opening_rejection` (computed in code; do not re-derive it)" in rule
+    assert "today's computed verdict is FLAT or GAP_UP" in rule
+    assert "today's 09:15 candle closed 0.3% or more below its own open" in rule
+    assert "the 09:16 through 09:19 candles only" in rule
+    assert "from 09:20 the two halves of the data disagree" in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "+0.64R (+0.27 / +0.85)" in rule
+    assert "about +0.33R across the window (+0.31 / +0.34 by half)" in rule
+    assert "By year 2022 and 2025 were negative." in rule
+    assert "every trade that cites (v6n) is reviewed" in rule
+    v6m = prompt.index("\n- AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY")
+    here = prompt.index("\n- " + heading)
+    assert v6m < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6m + 3:here]
