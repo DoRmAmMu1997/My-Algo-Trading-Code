@@ -16811,3 +16811,104 @@ SHORT through the 09:25 candle -- the opposite of the note's flat-open BUY. Both
 and neither is a trigger: the agent still needs a confirmed pattern. On a gap up the
 note's SELL and v6n (if the first candle is a sharp red one) point the same way.
 21 Dec is not an expiry day (NIFTY's next is 22 Dec).
+
+## December 21 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=YaVh_xZA0sM), 21 Dec,
+9:31. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (-0.26% off 18 Dec's 3:15 level of 25,798.35, at
+25,730.15) and its 09:15 candle closed at 25,628.90, a body of -0.39%. It chopped
+25,580-25,650 until about 09:40, then sold all day: low 25,532.85 at 14:29, 3:15 level
+25,544.10 (-0.99%), the close at 0.05 of the range. BankNIFTY opened -0.29% with a
+-0.54% first candle and closed -1.65%. The note said BUY on a flat to gap-down open.
+v6k (a strong Friday, then the weekend) and v6n (the sharp red first candle) were both
+active and both leaned SHORT.
+
+**The agent: one short against the note, -2,574.75 (paper).**
+- 09:25 a confirmed shooting star and inside bar under the 25,648-25,653 double top:
+  the honest stop (25,653) risked 2,951 against the 2,500 budget, so the sizing
+  refused it.
+- 09:27 on a confirmed bearish doji: entry 25,588.60, stop 25,625, target 25,545. At
+  09:31 the agent cut both legs early, judging the reason for the trade gone, because
+  BankNIFTY's confirmed hammer had traded through its high. NIFTY -1,335.75, the
+  BankNIFTY mirror -1,239.00.
+- The journal holds 75 decisions (73 HOLD, 1 ENTER_SHORT, 1 EXIT). The note is cited
+  28 times, v6k 9 times and v6n 3 times. The agent read v6n correctly as a notch: it
+  held at 09:16-09:19 because no confirmed pattern had printed.
+
+**IH: one long with his note, +26,480.90.** He bought calls at about 09:45: BankNIFTY
+(63,300 CE and 63,400 CE), Sensex (900 qty) and NIFTY (1,430 qty). His reason: "a fast
+rejection on a small gap-down took the buyers out in a minute or two; few have bought
+since, so there is nothing left to hunt below and no further breakdown". He expected
+sideways to up and "the chart will not repeat". He booked a small profit by about
+10:55, as the move stalled.
+
+**Comparison.** Opposite sides. IH bought the bounce off the morning range and booked
+before the afternoon selling; the agent sold the same range with v6k and v6n, was cut
+on BankNIFTY's reversal at the range's low, and the day then fell 230 points.
+
+### Measured, not encoded
+
+**"After a sharp rejection on a small gap-down the buyers are out, so the morning
+leans up."** 5-year NIFTY, opens between -0.5% and 0% whose 09:15 candle fell 0.3% or
+more (20 sessions; 13 after an up day). Long at a fixed minute in the book's shape:
+
+| Long at | Small gap-down (20) | ... after an up day (13) |
+|---|---|---|
+| 09:30 | -0.00R (-0.27 / +0.11) | +0.12R (-0.49 / +0.30) |
+| 09:45 | +0.35R (+0.72 / +0.19) | +0.29R (-0.00 / +0.38) |
+| 09:50 | -0.33R | -0.17R |
+| 09:55 | -0.58R | -0.67R |
+| 10:00 | -0.54R | -0.60R |
+| 10:05 | +0.49R (-0.05 / +0.72) | +0.50R (-0.19 / +0.70) |
+
+The sign flips from minute to minute on a few sessions, so there is no window. Across
+v6n's full scope (58 sessions) the SHORT at 09:30, 09:35 and 09:50 was positive in
+both halves (+0.32R, +0.37R, +0.41R), and the long negative. No new rule.
+
+**v6n's first live session.** In the book's shape the 09:16-09:19 shorts gave -1.5R,
++2.81R, -1.13R and -1.5R. With 21 Dec added the window is 58 sessions, +0.32R (+0.31 /
++0.32 by half), with every minute still positive in both halves. Unchanged.
+
+### Already in the corpus
+
+- **"The chart will not repeat":** THE CHART DOES NOT REPEAT TWO DAYS RUNNING (v4f).
+- **"Book a small profit when the move stalls in a range":** BOOK WHEN THE PROFIT STOPS
+  GROWING (v4f).
+- **The refused 09:25 short:** if the honest stop does not fit the budget, HOLD (SLH-025).
+
+## December 22 pre-open note
+
+[Prediction For 22 DEC 2026](https://www.youtube.com/watch?v=2HR1V67fzXI), uploaded
+2026-12-21, 1:34; the Hindi auto-caption track read in full.
+
+**Read.** All three indices sold continuously, so sellers are seated. On a flat or
+gap-up open IH targets them with buying-side setups; a gap down gives no distance to
+target them directly, so he moves with the market and looks for selling-side setups.
+22 Dec is NIFTY's weekly expiry, which IH mentions.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY |
+| GAP DOWN | SELL, with the market |
+
+**Levels.** Every level was spoken clearly. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,700 / 25,780 | 25,500 / 25,400 |
+| BankNIFTY | 63,200 / 63,400 | 62,700 / 62,400 |
+| Sensex | 83,620 / 83,900 | 82,920 / 82,700 |
+
+**How it meets the corpus.** The agent's level code, run on a simulated 22 Dec open,
+reports `straight_up_days` 0 and yesterday's change -0.99%, with no v6c follow, v6k, v6l
+or v6n. Two conflicts with the note, both advisory:
+- On a FLAT open v6m (after a one-way selling day) reads ACTIVE and leans SHORT for the
+  09:16-09:22 candles, against the note's flat-open BUY. IH's notes after the selling
+  days of 11 and 17 Dec said SELL; this one says BUY.
+- 22 Dec is NIFTY's expiry and the run is 0, so v6h applies to a gap: it leans AGAINST
+  the gap (a short on a gap-up, a long on a gap-down) until 09:30, the opposite of the
+  note in both gap branches.
+Neither notch is a trigger; the agent still needs a confirmed pattern.

@@ -1,43 +1,43 @@
 {
-  "for_date": "2026-12-21",
-  "source": "Intraday Hunter, 'Prediction For 21 DEC 2026' (IniJBwQVh3c, uploaded 2026-12-20)",
-  "context": "All three indices showed continuous positive momentum. Few bought on the way up, and a flat or gap-down open leaves no distance to target the seated buyers, so IH moves with the market; a gap up gives that distance.",
+  "for_date": "2026-12-22",
+  "source": "Intraday Hunter, 'Prediction For 22 DEC 2026' (2HR1V67fzXI, uploaded 2026-12-21)",
+  "context": "December 21 was continuous selling in all three indices, so sellers are seated. A flat or gap-up open targets them from the buy side; a gap down gives no distance, so IH moves with the market there. NIFTY's weekly expiry.",
   "plan": [
-    "FLAT TO GAP DOWN -> BUY: move with the market; the seated buyers cannot be targeted without distance; identify buying-side setups.",
-    "GAP UP -> SELL: the gap gives the distance to target the buyers, with no seller stops above; identify selling-side setups."
+    "FLAT TO GAP UP -> BUY: target the seated sellers; identify buying-side setups.",
+    "GAP DOWN -> SELL: move with the market; the sellers cannot be targeted directly; identify selling-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        26000,
-        26120
+        25700,
+        25780
       ],
       "support": [
-        25720,
-        25560
+        25500,
+        25400
       ]
     },
     {
       "index": "BANKNIFTY",
       "resistance": [
-        64250,
-        64500
+        63200,
+        63400
       ],
       "support": [
-        63660,
-        63400
+        62700,
+        62400
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        84400,
-        84800
+        83620,
+        83900
       ],
       "support": [
-        83625,
-        83380
+        82920,
+        82700
       ]
     }
   ]
