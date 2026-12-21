@@ -129,6 +129,10 @@ class LongStrangleWorker(BasePaperStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Set up the two independent legs (CE and PE), their trailing-stop high-water marks, the
+        one-time initial-entry guards and the momentum re-entry watch. The base class's single
+        ``self.pos`` stays flat and unused.
+        """
         super().__init__(store, stop_event, broker)
         # Two independent single-leg BUY positions. The base self.pos stays
         # flat and unused (see class docstring).
@@ -184,6 +188,7 @@ class LongStrangleWorker(BasePaperStrategyWorker):
     # Per-side state accessor (keeps the per-leg helpers readable)
     # ------------------------------------------------------------------
     def _leg_pos(self, side: str) -> PaperPosition:
+        """Return the position for ``side`` ("CE" or "PE"). Any other value is a programming error."""
         if side == "CE":
             return self.ce_pos
         if side == "PE":
@@ -265,6 +270,9 @@ class LongStrangleWorker(BasePaperStrategyWorker):
         super().handle_square_off_and_stop()
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: entry, re-entry and exit counts plus realized P&L
+        (base-class hook).
+        """
         return (
             f"Entries={self.entry_submit_count} | Re-entries={self.reentry_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | "

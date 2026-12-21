@@ -1023,10 +1023,14 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Renko worker and its stateful signal engine. The engine remembers the last
+        trade's direction, which its re-entry rule needs, so each worker owns exactly one.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = RENKO_LOGIC.RenkoSignalEngine()
 
     def minimum_strategy_rows(self) -> int:
+        """Renko rows needed before a signal is evaluated (base-class hook)."""
         # Need enough Renko history for stable indicator behaviour.
         return 60
 
@@ -1048,11 +1052,13 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         return no_trade_start <= now < no_trade_end
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Tell the signal engine the direction of the trade that just closed (base-class hook)."""
         # Renko's re-entry rules depend on the most recent closed trade
         # direction, so we keep that memory in the signal engine.
         self.signal_engine.update_previous_trade_direction(closed_position.direction)
 
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+        """Turn the 1-minute candles into Renko bricks with the strategy's indicators (base-class hook)."""
         return RENKO_LOGIC.build_renko_with_indicators(ohlc)
 
     def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
@@ -1128,6 +1134,9 @@ class EMATrendStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the EMA Trend worker: its stateful signal engine plus the signal, entry and
+        exit counters that the end-of-day summary line reports.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = EMA_LOGIC.EMATrendSignalEngine(EMA_STRATEGY_CONFIG)
         self.signal_count = 0
@@ -1135,12 +1144,14 @@ class EMATrendStrategyWorker(AtmSingleLegStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
@@ -1215,13 +1226,16 @@ class HeikinAshiStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Heikin-Ashi worker and its signal engine."""
         super().__init__(store, stop_event, broker)
         self.signal_engine = HEIKIN_LOGIC.HeikinAshiSignalEngine()
 
     def minimum_strategy_rows(self) -> int:
+        """Rows needed before a signal is evaluated: the Bollinger period plus two, at least 30."""
         return max(HEIKIN_BOLL_PERIOD + 2, 30)
 
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+        """Turn the 1-minute candles into Heikin-Ashi candles with Bollinger Bands (base-class hook)."""
         return HEIKIN_LOGIC.build_heikin_ashi_with_bollinger(
             ohlc,
             boll_period=HEIKIN_BOLL_PERIOD,
@@ -1307,6 +1321,9 @@ class ProfitShooterStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Profit Shooter worker: its stateful signal engine plus the signal, entry and
+        exit counters that the end-of-day summary line reports.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = PROFIT_SHOOTER_LOGIC.ProfitShooterSignalEngine(PROFIT_SHOOTER_STRATEGY_CONFIG)
         self.signal_count = 0
@@ -1314,15 +1331,20 @@ class ProfitShooterStrategyWorker(AtmSingleLegStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def minimum_strategy_rows(self) -> int:
+        """Rows needed before a candle is evaluated. With a trade open one candle is enough to
+        manage the hard stop; while flat the full warm-up (``PROFIT_SHOOTER_MIN_BARS``) is required.
+        """
         # A restored/open trade needs only the latest candle for hard-stop
         # handling.  The full warm-up remains mandatory while flat.
         return 1 if self.pos.active else PROFIT_SHOOTER_MIN_BARS
@@ -1369,6 +1391,12 @@ class ProfitShooterStrategyWorker(AtmSingleLegStrategyWorker):
         return PROFIT_SHOOTER_LOGIC.build_profit_shooter_with_indicators(ohlc_5m, PROFIT_SHOOTER_STRATEGY_CONFIG)
 
     def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
+        """Act on the newest candle (base-class hook).
+
+        With a trade open, the engine's decision first updates the target and trailing-stop
+        state (even a HOLD can change them) and may then exit. While flat, a LONG or SHORT setup
+        is entered only up to the last-setup cutoff; later setups are logged and skipped.
+        """
         latest_candle_time = pd.to_datetime(strategy_frame.iloc[-1]["timestamp"]).time()
 
         position_ctx = None
@@ -1447,6 +1475,9 @@ class NextOpenAtmStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ) -> None:
+        """Start with no queued setup. A setup found on a completed candle is held here and
+        entered at the NEXT candle's open.
+        """
         super().__init__(store, stop_event, broker)
         self._pending_next_open: PendingNextOpenEntry | None = None
 
@@ -1597,6 +1628,9 @@ class GoldmineStrategyWorker(NextOpenAtmStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Goldmine worker: its stateful signal engine plus the signal, entry and
+        exit counters that the end-of-day summary line reports.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = GOLDMINE_LOGIC.GoldmineSignalEngine(GOLDMINE_STRATEGY_CONFIG)
         self.signal_count = 0
@@ -1604,15 +1638,18 @@ class GoldmineStrategyWorker(NextOpenAtmStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def minimum_strategy_rows(self) -> int:
+        """Rows needed before a signal is evaluated; the engine reports its own SMA200 warm-up."""
         # Goldmine needs SMA200 warm-up; the engine reports its own minimum.
         return self.signal_engine.minimum_history_bars()
 
@@ -1738,6 +1775,9 @@ class MoneyMachineStrategyWorker(NextOpenAtmStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Money Machine worker: its stateful signal engine plus the signal, entry and
+        exit counters that the end-of-day summary line reports.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = MONEY_MACHINE_LOGIC.MoneyMachineSignalEngine(MONEY_MACHINE_STRATEGY_CONFIG)
         self.signal_count = 0
@@ -1745,15 +1785,18 @@ class MoneyMachineStrategyWorker(NextOpenAtmStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def minimum_strategy_rows(self) -> int:
+        """Rows needed before a signal is evaluated; the engine reports its own SMA200 warm-up."""
         # Money Machine needs SMA200 warm-up; the engine reports its own minimum.
         return self.signal_engine.minimum_history_bars()
 
@@ -2012,6 +2055,9 @@ class OpeningStrikePCRVWAPATRWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Opening Strike worker: its stateful signal engine, the summary counters, and
+        the option-chain state (the session's open-interest baseline and refresh bookkeeping).
+        """
         # Standard worker plumbing: shared data store, the supervisor's
         # stop-event for Ctrl+C handling, and the authenticated broker
         # client. The parent class hooks these into the run loop.
@@ -2576,6 +2622,9 @@ class CPRStrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the CPR worker: its stateful signal engine plus the signal, entry and
+        exit counters that the end-of-day summary line reports.
+        """
         super().__init__(store, stop_event, broker)
         self.signal_engine = CPR_LOGIC.CPRSignalEngine(CPR_STRATEGY_CONFIG)
         self.signal_count = 0
@@ -2583,15 +2632,20 @@ class CPRStrategyWorker(AtmSingleLegStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def minimum_strategy_rows(self) -> int:
+        """Rows needed before a signal is evaluated: the engine's own warm-up, but never fewer
+        than 40, so a single sparse session is never used.
+        """
         # The engine needs indicator + swing warm-up AND a prior session for
         # the previous-day CPR levels. Its own minimum covers the indicators;
         # we floor it so we never run on a single sparse session.
@@ -2695,6 +2749,10 @@ class CPRAlgo3StrategyWorker(AtmSingleLegStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the CPR Algo 3 worker. Its ITM CE / ITM PE observation legs (and their expiry)
+        are picked once per session by ``_ensure_observation_strikes``; they are watched,
+        never traded.
+        """
         super().__init__(store, stop_event, broker)
         self.config = CPR_ALGO3_CONFIG
         # Observation legs, chosen once per session by `_ensure_observation_strikes`.
@@ -2706,15 +2764,20 @@ class CPRAlgo3StrategyWorker(AtmSingleLegStrategyWorker):
         self.exit_count = 0
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | RealizedPnL={self.realized_pnl:.2f}"
         )
 
     def after_exit(self, closed_position: PaperPosition, reason: str) -> None:
+        """Count the exit for the end-of-day summary line (base-class hook)."""
         self.exit_count += 1
 
     def minimum_strategy_rows(self) -> int:
+        """5-minute rows needed before a signal is evaluated: enough for the indicator warm-up
+        plus the previous session's CPR levels.
+        """
         # 5-minute rows after the internal resample: enough for the indicator
         # warm-up AND a prior session for the previous-day CPR levels.
         return 40
@@ -2921,6 +2984,12 @@ class CPRAlgo4StrategyWorker(AtmSingleLegStrategyWorker):
         *,
         config: Any = None,
     ) -> None:
+        """Create the CPR Algo 4 worker around its broker-free engine.
+
+        ``config`` lets a test inject settings; production uses ``CPR_ALGO4_CONFIG``. A rejected
+        ``.env`` configuration is logged here: paper falls back to the defaults and
+        ``_live_config_errors`` refuses live.
+        """
         super().__init__(store, stop_event, broker)
         self.config = config if config is not None else CPR_ALGO4_CONFIG
         self.engine = CPR_ALGO4_LOGIC.CPRAlgo4Engine(self.config)
@@ -2957,6 +3026,9 @@ class CPRAlgo4StrategyWorker(AtmSingleLegStrategyWorker):
         )
 
     def minimum_strategy_rows(self) -> int:
+        """Any non-empty frame may be inspected, because the engine fails closed by itself (no
+        previous session, or no warmed Stochastic RSI, means no entry).
+        """
         # The engine fails closed on its own (no previous session -> NO_TRADE,
         # no warmed Stochastic RSI -> no sideways entry), so any non-empty
         # frame may be inspected.

@@ -138,6 +138,9 @@ class SupertrendBullishWorker(BasePaperStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Supertrend Bullish worker: a two-leg (sold + hedge) position, the post-exit
+        cool-off timer, and the summary counters.
+        """
         super().__init__(store, stop_event, broker)
         # Two-leg position shape replaces the default single-leg PaperPosition.
         self.pos = HedgedPaperPosition()
@@ -152,9 +155,11 @@ class SupertrendBullishWorker(BasePaperStrategyWorker):
         self._cooldown_log_bar_signature: tuple[Any, ...] | None = None
 
     def minimum_strategy_rows(self) -> int:
+        """Resampled rows needed before a signal is evaluated (``min_strategy_rows``)."""
         return int(self.min_strategy_rows)
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | "
@@ -165,6 +170,11 @@ class SupertrendBullishWorker(BasePaperStrategyWorker):
     # Strategy-frame plumbing
     # ------------------------------------------------------------------
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+        """Resample to the strategy timeframe and add the Supertrend signals (base-class hook).
+
+        With too few rows it returns the bare resampled frame, so the change-signature still
+        moves forward as bars complete.
+        """
         ohlc_3m = resample_ohlc_from_1m(ohlc, self.derived_timeframe_minutes)
         if ohlc_3m is None or ohlc_3m.empty:
             return pd.DataFrame()
@@ -225,6 +235,7 @@ class SupertrendBullishWorker(BasePaperStrategyWorker):
             self._enter_hedged_bullish_position(close_price, latest_candle_ts)
 
     def _is_in_post_exit_cooldown(self) -> bool:
+        """True while less than the post-exit cool-off has passed since the last paper exit."""
         if self.last_exit_datetime is None:
             return False
         return (datetime.now() - self.last_exit_datetime) < self.post_exit_cooldown
@@ -815,6 +826,9 @@ class DonchianBearishWorker(BasePaperStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the Donchian Bearish worker: a two-leg (sold + hedge) position and the summary
+        counters.
+        """
         super().__init__(store, stop_event, broker)
         # Two-leg shape replaces the default single-leg PaperPosition.
         self.pos = HedgedPaperPosition()
@@ -826,9 +840,11 @@ class DonchianBearishWorker(BasePaperStrategyWorker):
         self._cutoff_log_candle = None
 
     def minimum_strategy_rows(self) -> int:
+        """Resampled rows needed before a signal is evaluated (``min_strategy_rows``)."""
         return int(self.min_strategy_rows)
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | "
@@ -839,6 +855,11 @@ class DonchianBearishWorker(BasePaperStrategyWorker):
     # Strategy-frame plumbing
     # ------------------------------------------------------------------
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+        """Resample to the strategy timeframe and add the Donchian signals (base-class hook).
+
+        With too few rows it returns the bare resampled frame, so the change-signature still
+        moves forward as bars complete.
+        """
         ohlc_5m = resample_ohlc_from_1m(ohlc, self.derived_timeframe_minutes)
         if ohlc_5m is None or ohlc_5m.empty:
             return pd.DataFrame()
@@ -1650,6 +1671,9 @@ class Delta20HedgedSpreadWorker(BasePaperStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Set up two independent hedged positions (the CE side and the PE side) and the 09:20
+        reference-capture state. The base class's single ``self.pos`` stays flat and unused.
+        """
         super().__init__(store, stop_event, broker)
 
         # ----- Position state (per side) --------------------------------
@@ -1803,6 +1827,7 @@ class Delta20HedgedSpreadWorker(BasePaperStrategyWorker):
         super().handle_square_off_and_stop()
 
     def summary_text(self) -> str:
+        """One-line end-of-day summary: signal, entry and exit counts plus realized P&L (base-class hook)."""
         return (
             f"Signals={self.signal_count} | Entries={self.entry_submit_count} | "
             f"Exits={self.exit_count} | Trades={self.completed_trades} | "

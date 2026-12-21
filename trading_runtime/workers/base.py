@@ -160,6 +160,14 @@ class BasePaperStrategyWorker(threading.Thread):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Set up the state every strategy thread shares. Subclasses call this first.
+
+        That state is: the thread name, the shared store, stop event and market-data client;
+        a per-strategy logger; a flat default paper position; the live-order product type; the
+        frame-change signature that skips unchanged candles; P&L counters; a contract resolver;
+        the optional Telegram / session-state / dashboard sinks that ``main()`` injects later;
+        and the live-mode flag (paper until ``main()`` arms it) with its dashboard toggle mailbox.
+        """
         super().__init__(name=f"{self.strategy_name}Thread", daemon=True)
         self.store = store
         self.stop_event = stop_event
@@ -2452,9 +2460,13 @@ class BasePaperStrategyWorker(threading.Thread):
     # Subclass contract (must be implemented by every concrete worker)
     # ------------------------------------------------------------------
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+        """Turn the shared 1-minute candles into this strategy's frame. Every concrete worker
+        overrides this.
+        """
         raise NotImplementedError
 
     def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
+        """Decide and act on the newest strategy frame. Every concrete worker overrides this."""
         raise NotImplementedError
 
     def exit_position(self, reason: str) -> None:

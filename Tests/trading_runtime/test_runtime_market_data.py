@@ -1809,6 +1809,7 @@ class TestOptionChainQuoteParsing(unittest.TestCase):
 
 
 class TestRelativeSpreadPct(unittest.TestCase):
+    """`_relative_spread_pct`: the bid/ask spread as a percentage of the mid price."""
     def test_spread_is_measured_against_the_mid(self):
         # bid 99 / ask 101 -> mid 100 -> 2 wide -> 2%.
         self.assertAlmostEqual(master_file._relative_spread_pct(99.0, 101.0), 2.0)

@@ -23,6 +23,9 @@ tearDownModule = _support.tearDownModule
 
 
 class TestSpreadGateDefaults(unittest.TestCase):
+    """The spread and liquidity gates ship ARMED for Regime Adaptive and OFF for every other
+    strategy, even when the `.env` line is missing.
+    """
     def test_regime_adaptive_ships_with_the_gate_armed(self):
         """A deleted .env line must not silently disarm it."""
         with patch.dict(os.environ, {}, clear=False):

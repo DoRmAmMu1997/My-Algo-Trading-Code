@@ -328,6 +328,7 @@ class ExecutionSafetyCoordinator:
     """
 
     def __init__(self) -> None:
+        """Start with live entries allowed, no freeze reason and no reconciliation running."""
         self._lock = threading.Lock()
         # One live entry owns this lease from the shared-freeze check through
         # broker outcome classification.  An RLock lets a future multi-leg
@@ -425,6 +426,13 @@ class SharedMarketDataStore:
     """
 
     def __init__(self) -> None:
+        """Create the one store every thread shares, empty until the fetcher publishes.
+
+        It holds the candles and LTPs, the option-quote subscriptions (with their owners), the
+        feed-health gate, the execution-safety coordinator and order ledger, and the sets of
+        carried legs the account audit may excuse. The comment on each field says which lock
+        guards it.
+        """
         self._lock = threading.Lock()
         self._snapshots: dict[tuple[str, str], MarketSnapshot] = {}
         self._ltp_snapshots: dict[tuple[str, int], LTPSnapshot] = {}
@@ -1040,6 +1048,11 @@ class DhanBrokerClient:
     """
 
     def __init__(self, client_code: str, access_token: str):
+        """Open the Dhan MARKET-DATA session and cap its HTTP timeout.
+
+        This session only reads candles, LTPs and option chains. Live orders go through the
+        separate ``execution_client`` chosen in ``trading_runtime/config.py``.
+        """
         # In dhanhq >= 2.1, the SDK constructor takes a `DhanContext` object
         # instead of raw (client_id, access_token) positional arguments.
         # Building the context up front lets us reuse the same authenticated
@@ -1277,6 +1290,11 @@ class OptionsContractResolver:
     """
 
     def __init__(self, underlying: str, instrument_master_glob: str, log: logging.Logger):
+        """Prepare a resolver for one underlying (NIFTY or BANKNIFTY).
+
+        The instrument-master CSV matching ``instrument_master_glob`` is read on first use and
+        cached for the day, so a resolver never re-reads the file on every lookup.
+        """
         self.underlying = str(underlying).upper().strip()
         self.instrument_master_glob = instrument_master_glob
         self.log = log
@@ -2042,6 +2060,11 @@ class SecondaryIndexPublisher:
         enabled: bool = DASHBOARD_BANKNIFTY_ENABLED,
         refresh_seconds: float = DASHBOARD_BANKNIFTY_REFRESH_SECONDS,
     ) -> None:
+        """Configure the BankNIFTY feed for the dashboard chart.
+
+        ``enabled`` and ``refresh_seconds`` default to the dashboard settings; when disabled
+        the publisher does nothing at all.
+        """
         self.store = store
         self.broker = broker
         self.log = log
@@ -2128,6 +2151,9 @@ class CentralMarketDataFetcher(threading.Thread):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the REST producer thread (a daemon named ``MarketDataFetcher``) and its BankNIFTY
+        chart publisher.
+        """
         super().__init__(name="MarketDataFetcher", daemon=True)
         self.store = store
         self.stop_event = stop_event
@@ -2192,6 +2218,12 @@ class CentralMarketDataFetcher(threading.Thread):
         return required_keys
 
     def run(self) -> None:
+        """Thread body: the REST polling loop, until ``stop_event`` is set.
+
+        Each cycle fetches and validates the 1-minute candles, refreshes the index and option
+        LTPs, records feed health (which drives the liquidation clock), and only THEN publishes
+        the secondary index, so that chart feed can never affect a trading decision.
+        """
         self.log.info("Starting central market data fetcher (dhanhq backend).")
         self.store.begin_market_data_monitoring()
         while not self.stop_event.is_set():
@@ -2304,6 +2336,10 @@ class WebSocketMarketDataFetcher(threading.Thread):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the websocket producer thread: the tick-bar aggregator, the REST history used
+        for warm-up and the once-a-minute true-up, and the connection state its helper threads
+        share.
+        """
         # Same thread name as the REST producer so logs/joins stay uniform.
         super().__init__(name="MarketDataFetcher", daemon=True)
         self.store = store
@@ -2355,6 +2391,9 @@ class WebSocketMarketDataFetcher(threading.Thread):
     # Supervisor side
     # ------------------------------------------------------------------
     def run(self) -> None:
+        """Thread body: warm up from REST history, start the tick pump and true-up threads, then
+        supervise them until ``stop_event`` is set and close the feed.
+        """
         self.log.info("Starting websocket market data fetcher (dhanhq marketfeed backend).")
         self.store.begin_market_data_monitoring()
         if not self._warmup_official_history():

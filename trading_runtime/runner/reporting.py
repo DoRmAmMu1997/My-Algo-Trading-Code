@@ -279,6 +279,9 @@ class TelegramMessageWorker(threading.Thread):
         bot_token: str,
         chat_id: str,
     ):
+        """Create the notifier thread. A missing bot token or chat id is allowed: messages are
+        then dropped, with one warning when the thread starts.
+        """
         super().__init__(name="TelegramThread", daemon=True)
         self.event_queue = event_queue
         self.stop_event = stop_event
@@ -290,6 +293,9 @@ class TelegramMessageWorker(threading.Thread):
         self.failed_count = 0
 
     def run(self) -> None:
+        """Thread body: send queued trade events until ``stop_event`` is set, then flush what is
+        left so the end-of-day exits still go out.
+        """
         if not self.bot_token or not self.chat_id:
             self.log.warning(
                 "Telegram notifier started without a bot token / chat id; messages "
@@ -308,6 +314,7 @@ class TelegramMessageWorker(threading.Thread):
         self.log.info("Telegram notifier exited. Sent=%d Failed=%d.", self.sent_count, self.failed_count)
 
     def _drain_remaining(self) -> None:
+        """Send every event still on the queue, without waiting for more."""
         while True:
             try:
                 event = self.event_queue.get_nowait()
@@ -316,6 +323,9 @@ class TelegramMessageWorker(threading.Thread):
             self._handle_event(event)
 
     def _handle_event(self, event: dict) -> None:
+        """Format one trade event and send it. An event that cannot be formatted is counted as
+        failed and skipped; it never stops the notifier.
+        """
         try:
             text = format_trade_message(event)
         except Exception as exc:
@@ -325,6 +335,12 @@ class TelegramMessageWorker(threading.Thread):
         self._send(text)
 
     def _send(self, text: str) -> None:
+        """POST one message to the Telegram Bot API, trying up to three times.
+
+        The waits between tries are 1.5 s and then 3 s. The bot token is redacted from any
+        logged error, and a failure is only counted and logged -- it never raises, because an
+        alert must never disturb trading.
+        """
         if not self.bot_token or not self.chat_id:
             return
         payload = {

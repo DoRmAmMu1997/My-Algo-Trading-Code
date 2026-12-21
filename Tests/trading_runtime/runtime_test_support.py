@@ -171,6 +171,7 @@ def setUpModule():
 
 
 def tearDownModule():
+    """Undo ``setUpModule``: restore the real first-tick LTP wait."""
     if _LTP_WAIT_PATCHER is not None:
         _LTP_WAIT_PATCHER.stop()
 
@@ -232,6 +233,9 @@ class _FakeShoonya:
         result_status=OrderStatus.FILLED,
         fill_prices=None,
     ):
+        """A fake broker for order-path tests. ``fill_prices`` are handed out one per filled order;
+        ``fail_on(symbol, side)`` makes chosen orders fail; ``result_status`` forces an outcome.
+        """
         self.calls = []      # (shoonya_symbol, side, quantity)
         self.order_tags = []
         self.resolved = []   # (underlying, option_type, strike)
@@ -242,6 +246,7 @@ class _FakeShoonya:
 
     def resolve_option_symbol(self, underlying, expiry, option_type, strike,
                               exchange_segment="NFO"):
+        """Map the runner's option leg to a fake broker symbol."""
         self.resolved.append((underlying, option_type, float(strike)))
         if self._resolve_returns is not None:
             return self._resolve_returns
@@ -250,6 +255,7 @@ class _FakeShoonya:
     def place_market_order(self, symbol, side, quantity,
                            exchange_segment="NFO", product_type="INTRADAY",
                            *, order_tag=""):
+        """Record the order and answer like a real adapter would (a filled, failed or forced result)."""
         self.calls.append((symbol, side, quantity))
         self.order_tags.append(order_tag)
         status = (
@@ -281,6 +287,7 @@ class _FakeShoonya:
         )
 
     def extract_order_id(self, resp):
+        """Return the order id carried in a placement result."""
         return resp.order_id if isinstance(resp, OrderResult) else ""
 
 
@@ -308,26 +315,32 @@ class _LoggingTestResult(unittest.TextTestResult):
     """
 
     def __init__(self, *args, **kwargs):
+        """Start an empty list of per-test outcomes."""
         super().__init__(*args, **kwargs)
         # Each entry: {"name": "TestClass.test_method", "status": "PASS" | "FAIL" | "ERROR" | "SKIP"}
         self.outcomes: list[dict] = []
 
     def _record(self, test, status: str) -> None:
+        """Remember one test's id and its PASS/FAIL/ERROR/SKIP status."""
         self.outcomes.append({"name": test.id(), "status": status})
 
     def addSuccess(self, test):
+        """Record a pass (after the normal verbose output)."""
         super().addSuccess(test)
         self._record(test, "PASS")
 
     def addFailure(self, test, err):
+        """Record a failure (after the normal verbose output)."""
         super().addFailure(test, err)
         self._record(test, "FAIL")
 
     def addError(self, test, err):
+        """Record an error (after the normal verbose output)."""
         super().addError(test, err)
         self._record(test, "ERROR")
 
     def addSkip(self, test, reason):
+        """Record a skip (after the normal verbose output)."""
         super().addSkip(test, reason)
         self._record(test, "SKIP")
 
@@ -387,6 +400,11 @@ _TREND_DAY_CANDIDATE = {
 # (e.g. `TestStartupLiveExposureWiring._Worker`) as aliases.
 
 class _LiveGateWorker:
+    """A minimal worker for the live-gate tests: just the attributes those checks read.
+
+    It starts with ``live_trading=True`` on purpose, so a test proves the startup helper
+    clears it first instead of trusting a constructor default.
+    """
     def __init__(self, strategy_name: str) -> None:
         self.strategy_name = strategy_name
         # Starting true makes the test prove that the startup helper first
@@ -401,6 +419,10 @@ class _LiveGateWorker:
 
 
 class _LiveGateClient:
+    """A fake broker for startup-arming tests. It records every READ (login, preload, orders,
+    positions), fails the test if a read happens after any worker went live, and fails it
+    outright if startup tries to place, cancel or recover anything.
+    """
     def __init__(
         self,
         workers,
@@ -419,6 +441,7 @@ class _LiveGateClient:
         self.mutations = []
 
     def _record_read(self, name: str) -> None:
+        """Log a read, and fail if any worker is already live when it happens."""
         # Login, preload and both reconciliation reads must all happen while
         # every strategy is still paper-only.
         if any(worker.live_trading for worker in self.workers):
@@ -426,30 +449,37 @@ class _LiveGateClient:
         self.calls.append(name)
 
     def ensure_logged_in(self):
+        """Pretend to log in; returns ``login_ok``."""
         self._record_read("login")
         return self.login_ok
 
     def preload_scrip_master(self):
+        """Pretend to load the scrip master; returns ``preload_ok``."""
         self._record_read("preload")
         return self.preload_ok
 
     def list_open_orders(self):
+        """Return the canned open-orders answer."""
         self._record_read("orders")
         return self.orders
 
     def list_open_positions(self):
+        """Return the canned open-positions answer."""
         self._record_read("positions")
         return self.positions
 
     def place_market_order(self, *args, **kwargs):
+        """Startup must never place an order: fail the test."""
         self.mutations.append("place_market_order")
         raise AssertionError("startup must not place orders")
 
     def cancel_order(self, *args, **kwargs):
+        """Startup must never cancel an order: fail the test."""
         self.mutations.append("cancel_order")
         raise AssertionError("startup must not cancel orders")
 
     def recover(self, *args, **kwargs):
+        """Startup must never recover broker state: fail the test."""
         self.mutations.append("recover")
         raise AssertionError("startup must not recover broker state")
 
@@ -460,13 +490,16 @@ class _FixedBrokerBooks:
     is_logged_in = True
 
     def __init__(self, positions=(), orders=()):
+        """Fix the broker's open positions and open orders for the whole test."""
         self._positions = tuple(positions)
         self._orders = tuple(orders)
 
     def list_open_orders(self):
+        """Return the fixed open orders as a successful broker read."""
         return BrokerQueryResult.success(self._orders)
 
     def list_open_positions(self):
+        """Return the fixed open positions as a successful broker read."""
         return BrokerQueryResult.success(self._positions)
 
 

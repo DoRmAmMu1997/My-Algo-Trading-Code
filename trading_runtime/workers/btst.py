@@ -219,6 +219,12 @@ class BTSTWorker(BasePaperStrategyWorker):
         stop_event: threading.Event,
         broker: DhanBrokerClient,
     ):
+        """Create the BTST worker with an empty day.
+
+        Its live orders use the overnight carry product (``NORMAL``, the broker's NRML) for the
+        entry AND the exit. Legs carried from a previous session are added later by
+        ``restore_carried_legs`` from the overnight book; today's sides appear at the 09:20 scan.
+        """
         super().__init__(store, stop_event, broker)
         # Overnight carry product for this worker's live orders (entry and exit).
         self.order_product_type = "NORMAL"

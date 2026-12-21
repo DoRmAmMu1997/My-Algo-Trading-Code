@@ -932,6 +932,11 @@ class TestSpreadGate(unittest.TestCase):
 
 
 class TestLiquidityGate(unittest.TestCase):
+    """`_liquidity_gate_allows_entry`: the opt-in whole-chain liquidity floor in front of an ATM entry.
+
+    Each test feeds a canned `/optionchain` response through a mocked broker; the shared quote
+    cache is cleared around every test so one test's chain cannot answer another's.
+    """
     def setUp(self):
         master_file._option_chain_quote_cache.clear()
         self.addCleanup(master_file._option_chain_quote_cache.clear)

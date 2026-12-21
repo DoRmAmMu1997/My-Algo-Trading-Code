@@ -341,6 +341,10 @@ class _CompatibilityFacade(types.ModuleType):
     """
 
     def __getattribute__(self, name: str) -> Any:
+        """Return ``name``'s CURRENT value from the runtime module that holds it.
+
+        Dunder names and the module list itself are this file's own and are read normally.
+        """
         # Dunder names (`__file__`, `__dict__`, ...) are this file's own. For
         # everything else, answer with the CURRENT value held by a runtime
         # module, so a value patched there is what a reader of this facade sees.
@@ -352,6 +356,7 @@ class _CompatibilityFacade(types.ModuleType):
         return types.ModuleType.__getattribute__(self, name)
 
     def __setattr__(self, name: str, value: Any) -> None:
+        """Set ``name`` here AND in every runtime module that holds it, so the code sees the change."""
         # Copy the write into EVERY runtime module that holds the name. A
         # setting such as `LIVE_BROKER` is imported by value into several
         # modules, so changing only its defining module would leave the others

@@ -159,6 +159,11 @@ class _DashboardChartCache:
     """
 
     def __init__(self, max_bars: int) -> None:
+        """Create an empty chart cache that keeps at most ``max_bars`` 1-minute bars.
+
+        The 5-minute view covers the same span of time, every indicator column stays aligned
+        to its bars, and CPR is computed once per session rather than on every refresh.
+        """
         self.max_bars = max(1, int(max_bars))
         # Same span in both views, so switching timeframe does not change the
         # window the operator is looking at.

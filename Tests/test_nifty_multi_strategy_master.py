@@ -109,6 +109,7 @@ class TestCompatibilityFacade(unittest.TestCase):
     ROOT = Path(__file__).resolve().parents[1]
 
     def test_legacy_symbols_are_reexported(self):
+        """Old names still resolve through the root module, to the objects that now live in the package."""
         master = importlib.import_module("nifty_multi_strategy_master")
         self.assertEqual(master.SharedMarketDataStore.__module__, "trading_runtime.market_data")
         self.assertEqual(master.BasePaperStrategyWorker.__module__, "trading_runtime.workers.base")
@@ -116,6 +117,9 @@ class TestCompatibilityFacade(unittest.TestCase):
         self.assertEqual(master.main.__module__, "trading_runtime.runner.main")
 
     def test_master_is_a_small_compatibility_entrypoint(self):
+        """The root file stays a thin entry point: it imports `main` from the package and runs it
+        only under `__main__`, and it never grows back into a monolith (500-line cap).
+        """
         master = self.ROOT / "nifty_multi_strategy_master.py"
         self.assertLessEqual(len(master.read_text(encoding="utf-8").splitlines()), 500)
         source = master.read_text(encoding="utf-8")
