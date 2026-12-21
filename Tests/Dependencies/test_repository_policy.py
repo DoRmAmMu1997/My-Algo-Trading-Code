@@ -1009,7 +1009,6 @@ def test_current_architecture_docs_distinguish_core_from_optional_agents():
         ROOT / "Signal Generators/Readme.md",
         ROOT / "AGENTS.md",
         ROOT / "CLAUDE.md",
-        ROOT / "nifty_multi_strategy_master.py",
         # The committed HLD is a whole-system overview, so the same rule applies:
         # a reader must be able to see both optional agents and must not mistake
         # the core count for the enabled total (docs/adr/0011 follow-up).

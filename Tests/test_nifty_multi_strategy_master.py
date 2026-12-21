@@ -33,6 +33,7 @@ from Dependencies.execution_ledger import OrderAttempt
 # This suite lives under "Tests/", so every path below is anchored on the
 # REPOSITORY ROOT rather than on this file's own folder.
 REPO_ROOT = Path(__file__).resolve().parents[1]
+RUNTIME_DIR = REPO_ROOT / "trading_runtime"
 file_path = REPO_ROOT / "nifty_multi_strategy_master.py"
 spec = importlib.util.spec_from_file_location("master_file", file_path)
 master_file = importlib.util.module_from_spec(spec)
@@ -5063,7 +5064,7 @@ class TestSlHuntingWorkerActuallyLoads(unittest.TestCase):
     def test_production_default_stays_off(self):
         """The fix is in the TEST loader. Flipping the runtime default instead would
         make an opt-in, LLM-driven, live-capable strategy opt-OUT on every box."""
-        source = file_path.read_text(encoding="utf-8")
+        source = (RUNTIME_DIR / "config.py").read_text(encoding="utf-8")
         self.assertIn('SL_HUNTING_ENABLED = _env_bool("SL_HUNTING_ENABLED", False)', source)
 
 
@@ -5245,7 +5246,7 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
 
         Structural check because main() needs a full live environment to run.
         """
-        source = file_path.read_text(encoding="utf-8")
+        source = (RUNTIME_DIR / "runner" / "main.py").read_text(encoding="utf-8")
         marker = "workers.append(SLHuntingAIWorker(store, stop_event, broker))"
         self.assertIn(marker, source)
         window = "\n".join(source[: source.index(marker)].split("\n")[-6:])
@@ -5982,7 +5983,7 @@ class TestSLHuntingBnfMirror(unittest.TestCase):
         """The kill switch defaults ON and reaches the config the agent's tools read;
         the master builds that config from SL_HUNTING_OPENING_FOLLOW_ENABLED."""
         self.assertTrue(master_file.SL_HUNTING_INDICATOR_CONFIG.opening_follow_enabled)
-        source = Path(master_file.__file__).read_text(encoding="utf-8")
+        source = (RUNTIME_DIR / "config.py").read_text(encoding="utf-8")
         self.assertIn('opening_follow_enabled=_env_bool("SL_HUNTING_OPENING_FOLLOW_ENABLED", True)', source)
 
     @staticmethod
@@ -10982,7 +10983,8 @@ class TestStrategySizeMultiplier(unittest.TestCase):
         absolute cap already scales via LOTS) and *_STARTING_CAPITAL /
         *_DAILY_MAX_LOSS_PCT (their PRODUCT carries the multiplier instead).
         """
-        source = file_path.read_text(encoding="utf-8")
+        source_paths = [RUNTIME_DIR / "config.py", *sorted((RUNTIME_DIR / "workers").glob("*.py"))]
+        source = "\n".join(path.read_text(encoding="utf-8") for path in source_paths)
         unscaled = re.findall(
             r"^[A-Z][A-Z0-9_]*_(?:LOTS|MAX_LOTS|RISK_BUDGET|MAX_LOSS) = _env_(?:int|float)\(.*$",
             source,
@@ -13023,8 +13025,7 @@ class TestSessionStatePersistence(unittest.TestCase):
     def test_main_removes_session_state_only_after_marking_it_clean(self):
         """Read as source, like the dashboard ordering test: the cleanup must
         follow the final snapshot and mark_clean_shutdown, never precede them."""
-        source = (REPO_ROOT / "nifty_multi_strategy_master.py").read_text(encoding="utf-8")
-        main_source = source[source.index("def main() -> None:"):]
+        main_source = (RUNTIME_DIR / "runner" / "main.py").read_text(encoding="utf-8")
         self.assertLess(
             main_source.index("session_state.mark_clean_shutdown("),
             main_source.index("_remove_published_session_state("),
@@ -14402,7 +14403,7 @@ class TestDashboardConfiguration(unittest.TestCase):
         # this machine's .env has already bound the module constant, so the
         # call site is the only place the code's OWN default can be pinned.
         # Whitespace is stripped so reformatting cannot silently void it.
-        source = (REPO_ROOT / "nifty_multi_strategy_master.py").read_text(encoding="utf-8")
+        source = (RUNTIME_DIR / "config.py").read_text(encoding="utf-8")
         self.assertIn(
             'DASHBOARD_ENABLED=_env_bool("DASHBOARD_ENABLED",False)',
             "".join(source.split()),
@@ -14430,7 +14431,7 @@ class TestDashboardConfiguration(unittest.TestCase):
         running a whole session. The ORDER is the safety property: flatten,
         confirm flat, finalize, publish results, mark clean -- and only then
         stop the monitor, so it can never delay any of them."""
-        source = (REPO_ROOT / "nifty_multi_strategy_master.py").read_text(encoding="utf-8")
+        source = (RUNTIME_DIR / "runner" / "main.py").read_text(encoding="utf-8")
         stop_at = source.index("dashboard.stop(timeout=DASHBOARD_SHUTDOWN_TIMEOUT_SECONDS)")
         self.assertLess(source.index("mark_clean_shutdown("), stop_at)
         self.assertLess(stop_at, source.index("# Only a fully finalized flat session"))
@@ -15729,7 +15730,8 @@ class TestOvernightBookExcusal(unittest.TestCase):
         # neither the groups-file symbol nor BTST's new one is lost.
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position()])
-        real = master_file._declared_carried_legs
+        safety = importlib.import_module("trading_runtime.runner.safety")
+        real = safety._declared_carried_legs
 
         def read_then_btst_adds(passed_store):
             """Run the real read, then simulate BTST adding another leg before the audit writes its symbols.
@@ -15740,7 +15742,7 @@ class TestOvernightBookExcusal(unittest.TestCase):
             }
             return result
 
-        with self._live(), patch.object(master_file, "_declared_carried_legs", read_then_btst_adds):
+        with self._live(), patch.object(safety, "_declared_carried_legs", read_then_btst_adds):
             master_file._audit_live_account(client, store)
         self.assertEqual(store.declared_carried_symbols, frozenset({self.SYMBOL, "NEWBTSTLEG"}))
         self.assertIsInstance(store.declared_symbols_lock, type(threading.Lock()))
@@ -15762,8 +15764,9 @@ class TestOvernightBookExcusal(unittest.TestCase):
         verdict = master_file.StartupExposureAudit(
             safe_to_enable_live=True, reasons=(), evidence=()
         )
+        safety = importlib.import_module("trading_runtime.runner.safety")
         with self._live(), patch.object(
-            master_file, "audit_startup_exposure", return_value=verdict
+            safety, "audit_startup_exposure", return_value=verdict
         ) as audit:
             self.assertEqual(master_file._declared_carried_legs(store), (None, ""))
             master_file._audit_live_account(client, store)
@@ -15929,7 +15932,7 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
 
     def test_the_switch_ships_off(self):
         root = Path(master_file.ROOT_DIR)
-        source = (root / "nifty_multi_strategy_master.py").read_text(encoding="utf-8")
+        source = (root / "trading_runtime" / "config.py").read_text(encoding="utf-8")
         self.assertIn('_env_bool("LIVE_TOLERATE_DECLARED_CARRIED_LEGS", False)', source)
         template = (root / "Dependencies" / "env.example").read_text(encoding="utf-8")
         self.assertEqual(
@@ -16044,9 +16047,13 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
         import ast
 
         root = Path(master_file.ROOT_DIR)
-        tree = ast.parse((root / "nifty_multi_strategy_master.py").read_text(encoding="utf-8"))
+        trees = [
+            ast.parse(path.read_text(encoding="utf-8"))
+            for package_dir in (root / "trading_runtime" / "runner", root / "trading_runtime" / "workers")
+            for path in package_dir.glob("*.py")
+        ]
         found = {}
-        for function in ast.walk(tree):
+        for function in (node for tree in trees for node in ast.walk(tree)):
             if not isinstance(function, ast.FunctionDef):
                 continue
             for node in ast.walk(function):

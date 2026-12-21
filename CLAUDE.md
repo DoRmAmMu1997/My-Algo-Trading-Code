@@ -229,7 +229,8 @@ One process, cooperating threads:
 
 ## Repository layout
 ```
-nifty_multi_strategy_master.py   # the multithreaded paper/live runner (the "big one")
+nifty_multi_strategy_master.py   # compatibility façade and paper/live runner entrypoint
+trading_runtime/                  # focused config, market-data, worker, and runner modules
 algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
 Tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
   test_nifty_multi_strategy_master.py              #   unittest suite for the master
