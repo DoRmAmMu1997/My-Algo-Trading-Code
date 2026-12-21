@@ -105,7 +105,15 @@ The full changelog of features is under [Recent additions](#recent-additions) at
 # Repository structure
 ```
 .
-├── nifty_multi_strategy_master.py   # ~28 core strategies + independently opt-in agents
+├── nifty_multi_strategy_master.py                     # runner entry point (`algo.py run`) + compatibility façade
+├── trading_runtime/                                   # the runner: ~28 core strategies + independently opt-in agents
+│   ├── config.py                                      # .env load, `_env_*` helpers, settings, broker client selection
+│   ├── market_data.py                                 # shared data store, contract resolver, REST/websocket fetchers
+│   ├── live_safety.py / alerts.py                     # broker login + flat-account audit; runner alerts
+│   ├── workers/                                       # base.py (run loop, live orders), atm.py, signal_gen.py,
+│   │                                                  #   hedged.py, strangle.py, btst.py
+│   └── runner/                                        # live.py (live gates), session.py, dashboard.py,
+│                                                      #   reporting.py, supervisor.py, main.py
 ├── Data Extractors/                                   # 1m OHLC downloaders + shared helper
 ├── My Backtest Files (For Reference)/                 # backtesting.py-based backtests
 ├── Signal Generators/                                 # strategy / signal logic modules
@@ -219,10 +227,11 @@ The `Backtest Outputs/` folder is `.gitignore`-d, so generated CSVs/logs stay lo
 # Tests
 **Every test in this repository lives under `Tests/`, mirroring the source tree** — the tests for `Signal Generators/SL Hunting AI Agent/` are at `Tests/Signal Generators/SL Hunting AI Agent/`, and so on. Runtime folders contain only runtime code.
 
-The front-test master has a unittest suite — env toggles, broker paper/live routing and the fail-closed `LIVE_BROKER` switch, order fill-confirmation, and symbol resolution. Run it from the repo root:
+The front-test runner's suites cover env toggles, broker paper/live routing and the fail-closed `LIVE_BROKER` switch, order fill-confirmation, symbol resolution and every strategy worker. They mirror the `trading_runtime/` package — the tests for `trading_runtime/workers/btst.py` are in `Tests/trading_runtime/workers/test_runtime_worker_btst.py` — and the façade's own tests stay in `Tests/test_nifty_multi_strategy_master.py`. All of them share one copy of the runner, loaded once by `Tests/trading_runtime/runtime_test_support.py` with the DhanHQ SDK mocked and `Dependencies/.env` kept out. Run them from the repo root, in a process of their own:
 ```
-python -m unittest Tests.test_nifty_multi_strategy_master
+python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q
 ```
+A single file also runs on its own, e.g. `python -m unittest Tests.trading_runtime.workers.test_runtime_worker_btst`.
 Broker/SDK-specific cases skip automatically when optional dependencies are absent, and all broker HTTP/browser/order behaviour is mocked. Signal generators, execution/reconciliation primitives, data extractors, and repository-policy checks have focused suites at their mirrored paths. CI runs the whole quality gate on every push/PR — see "Quality gates & CI" below.
 
 Adding a test? Put it at the mirrored path, and give it a filename that is unique across the repository — pytest keys modules by basename (there are no `__init__.py` files). Where a `Tests/` folder mirrors a source folder whose name contains spaces, it carries a `conftest.py` that puts the **source** folder on `sys.path`, so tests resolve imports exactly the way the runner does. The reasoning is in [`docs/adr/0010-tests-in-a-mirrored-tests-tree.md`](docs/adr/0010-tests-in-a-mirrored-tests-tree.md).
@@ -232,11 +241,11 @@ A GitHub Actions workflow (`.github/workflows/quality-and-security.yml`) runs on
 ```
 pip install -r requirements.txt
 pip install -r requirements-ai.txt
-python -m unittest Tests.test_nifty_multi_strategy_master
+python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q
 python -m unittest Tests.test_market_data_health
 python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
 python -m coverage erase
-python -m coverage run -m unittest Tests.test_nifty_multi_strategy_master
+python -m coverage run -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q
 python -m coverage run --append -m unittest Tests.test_market_data_health
 python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
 python -m coverage json -o coverage.json
@@ -246,8 +255,10 @@ python -m pip_audit -r requirements-ai.txt --no-deps --progress-spinner off
 python -m compileall -q .
 python -m ruff check .
 python -m mypy
+python -m mypy nifty_multi_strategy_master.py
+python -m bandit -r . -q -x "./Backtest Outputs,./My Backtest Files (For Reference),./Dependencies/Shoonya API/NorenApi.py" --skip B101,B105,B110
 ```
-Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. `pyproject.toml` holds the coverage, Ruff, and mypy config (mypy is scoped to the identifier-named modules — the spaced-name master file is covered by `compileall` + the unittest suite instead). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
+Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. `pyproject.toml` holds the coverage, Ruff, and mypy config (the plain `mypy` run covers the modules listed in `[tool.mypy] files`; the runner gets its own `mypy nifty_multi_strategy_master.py` run, which follows the façade's imports into `trading_runtime/`). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
 
 # License
 Released under the MIT License — see [LICENSE](LICENSE).

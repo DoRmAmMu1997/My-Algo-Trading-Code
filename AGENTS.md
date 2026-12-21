@@ -118,8 +118,8 @@ One process, cooperating threads:
   three. `DASHBOARD_BIND_HOST` is a module constant with deliberately NO `.env` knob.
   Stopped LAST, after the session is flat and results are published. Pure shaping in
   `Dependencies/dashboard_snapshot.py`, chart indicators in `dashboard_indicators.py`,
-  transport in `dashboard_server.py`, the collector in the master beside
-  `_worker_session_state_snapshot`; see `docs/adr/0016`.
+  transport in `dashboard_server.py`, the collector in `trading_runtime/runner/dashboard.py` (its
+  inputs come from `_worker_session_state_snapshot` in `runner/session.py`); see `docs/adr/0016`.
   **One opt-in exception to read-only:** `DASHBOARD_LIVE_TOGGLE_ENABLED` (default
   false) adds a per-strategy LIVE/PAPER button and exactly one POST,
   `/api/live-mode`. That POST is guarded by Origin, a per-process token and a
@@ -229,11 +229,29 @@ One process, cooperating threads:
 
 ## Repository layout
 ```
-nifty_multi_strategy_master.py   # compatibility façade and paper/live runner entrypoint
-trading_runtime/                  # focused config, market-data, worker, and runner modules
+nifty_multi_strategy_master.py                     # runner ENTRY POINT (`algo.py run` starts it) + compatibility
+                                                   #   façade: re-exports trading_runtime under the old names and
+                                                   #   forwards writes/patches to the owning module; holds the
+                                                   #   runner's architecture overview docstring
+trading_runtime/                                   # the runner itself, one module per job; imports only point
+                                                   #   "down" this list (a test keeps workers off runner/):
+  config.py                                        #   .env load, `_env_*`/`_scaled_*` helpers, every env constant,
+                                                   #   load_module() + strategy-logic loads, broker execution_client
+  market_data.py                                   #   SharedMarketDataStore, positions, DhanBrokerClient (data),
+                                                   #   OptionsContractResolver, REST + websocket fetchers, quotes
+  live_safety.py / alerts.py                       #   broker login + flat-account audit; non-blocking runner alerts
+  workers/base.py                                  #   BasePaperStrategyWorker: run loop, ONE live order path
+  workers/atm.py                                   #   ATM single-leg family, CPR / CPR Algo 3 / Algo 4, CPR AI
+  workers/signal_gen.py                            #   TradingBot/Regime factory, STRATEGY_ENV_PREFIX, SL Hunting
+  workers/hedged.py / strangle.py / btst.py        #   hedged spreads + Delta-0.2; Long Strangle; overnight BTST
+  runner/live.py                                   #   live gates: _live_config_errors, startup arming, toggle
+  runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
+  runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
 algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
 Tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
-  test_nifty_multi_strategy_master.py              #   unittest suite for the master
+  test_nifty_multi_strategy_master.py              #   the façade's own tests + the shared loader's .env guards
+  trading_runtime/                                 #   mirrors trading_runtime/: test_runtime_<module>.py per module
+    runtime_test_support.py                        #   loads the runner ONCE (importlib + dhanhq mock + .env isolation)
   test_market_data_health.py                       #   unittest suite for the shared feed-health gates
 requirements.txt                                   # exact core runtime + dev/CI tooling
 requirements-brokers.txt                           # exact Kotak/Shoonya optional live set
@@ -282,7 +300,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
 
 ## Conventions
 - **Config:** one `.env` (gitignored) is the single source of truth, copied from `Dependencies/env.example`.
-  Read values through the `_env_str` / `_env_bool` / `_env_int` / `_env_float` helpers (master ~L352-406),
+  Read values through the `_env_str` / `_env_bool` / `_env_int` / `_env_float` helpers (`trading_runtime/config.py`),
   not ad-hoc `os.getenv`; size-bearing knobs go through `_scaled_int` / `_scaled_float` instead (see
   size multiplier below). Per-strategy knobs are namespaced `<PREFIX>_*` (e.g. `RENKO_*`, `CPR_*`); the
   name→prefix map is `STRATEGY_ENV_PREFIX`. **Never commit secrets** — `env.example` holds blank placeholders.
@@ -305,7 +323,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   ceiling `MAX_SIZE_MULTIPLIER`) scales that strategy's whole size/risk set together — `_LOTS`,
   `_MAX_LOTS`, `_RISK_BUDGET` and the absolute `_MAX_LOSS` — so size can grow with the account by
   editing one number. Applied at env-read time via `_scaled_int` / `_scaled_float` /
-  `_strategy_size_multiplier` (master ~L409-467), so `Dependencies/risk_sizing.py` is untouched and
+  `_strategy_size_multiplier` (`trading_runtime/config.py`), so `Dependencies/risk_sizing.py` is untouched and
   scaled values flow through sizing, the kill-switch, Telegram and the Sheet unchanged. Deliberately
   **per-strategy only** (no global switch) and it applies to **paper and live alike**. Malformed
   values fall back to 1 for paper but are **blocked from live** by `_live_config_errors`. Two things
@@ -367,7 +385,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   comments — match the existing density. Type hints where practical. `snake_case` functions/modules,
   `PascalCase` classes, `UPPER_SNAKE` constants and env keys. In library code use a module
   `logging.getLogger(__name__)` logger, **not `print()`**. Strategy FOLDERS still have spaces, so
-  their modules are imported via `load_module()` (master ~L1024), not regular imports; the
+  their modules are imported via `load_module()` (`trading_runtime/config.py`), not regular imports; the
   filenames themselves were renamed to identifiers by ADR-0014.
 - **CLI:** prefer `python algo.py <command>` (`fetch-data` / `fetch-expired-options` / `backtest` /
   `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
@@ -382,22 +400,31 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   value out of `.env` — so its output is safe to share. `Tests/Dependencies/test_repository_policy.py` imports the same
   helpers so CI fails when a new `_env_*` key lands without an `env.example` entry.
 - **Tests:** EVERY suite lives under `Tests/`, mirroring the source tree — the test for
-  `Signal Generators/<X>` sits at `Tests/Signal Generators/<X>`. Run the master suite with
-  `python -m unittest Tests.test_nifty_multi_strategy_master` (loads the master via `importlib`,
-  mocks `dhanhq`, and switches `SL_HUNTING_ENABLED` on for the load only, so the SL Hunting worker
-  tests run wherever `pydantic` is installed -- a guard test fails rather than let them skip
-  silently again; broker/SDK-specific cases skip when those deps are absent). Two rules when adding
+  `Signal Generators/<X>` sits at `Tests/Signal Generators/<X>`, and the test for
+  `trading_runtime/<module>.py` at `Tests/trading_runtime/test_runtime_<module>.py` (big modules
+  have more than one, e.g. `workers/test_runtime_worker_atm_cpr.py`). Run the runner's suites with
+  `python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q`, in a
+  process of their own: they share ONE runner that
+  `Tests/trading_runtime/runtime_test_support.py` loads via `importlib` (as `master_file`, the
+  façade), with `dhanhq` mocked, `Dependencies/.env` kept out, and `SL_HUNTING_ENABLED` switched on
+  for the load only, so the SL Hunting worker tests run wherever `pydantic` is installed -- a guard
+  test fails rather than let them skip silently again; broker/SDK-specific cases skip when those
+  deps are absent. Each file also runs alone (`python -m unittest Tests.trading_runtime.<...>`).
+  Patch runtime values through `master_file` (the façade forwards the write to every module that
+  holds the name); a fixture shared by several files goes in `runtime_test_support.py`, never
+  imported from another test file (pytest would collect its tests twice). Two rules when adding
   a test: put it at the mirrored path, and keep its FILENAME unique repository-wide (pytest keys
   modules by basename — there are no `__init__.py` files). A `Tests/` folder mirroring a
   spaced-name source folder carries a `conftest.py` that puts the SOURCE folder on `sys.path`,
   never the test folder, so tests exercise the same import resolution production uses.
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
-  `python -m unittest Tests.test_nifty_multi_strategy_master`,
+  `python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q`,
   `python -m unittest Tests.test_market_data_health`,
   `python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment,
-  Ruff, mypy, compileall,
+  Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
+  the façade's imports into `trading_runtime/`), compileall,
   Bandit, and pre-commit. Coverage floors are 77% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the
