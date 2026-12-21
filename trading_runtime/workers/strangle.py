@@ -1,3 +1,11 @@
+"""The Long Strangle worker.
+
+`LongStrangleWorker` BUYS the OTM1 weekly CE and PE together at a fixed time.
+Each leg has its own trailing stop, and the strangle can re-enter on momentum.
+It owns its two legs itself, outside `worker.pos`, so it reports them to the
+session state through `_owned_open_positions()`.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -936,4 +944,7 @@ class LongStrangleWorker(BasePaperStrategyWorker):
 # instead of fourteen copy-pasted classes. Each is fully namespaced by its own env
 # prefix (like Goldmine), so every operational knob is independently tunable.
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

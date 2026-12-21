@@ -1,3 +1,14 @@
+"""Thread supervision, coordinated shutdown and the position-group monitor.
+
+`_start_and_supervise_runtime_threads` starts the fetcher, the workers and the
+notifier, watches them, and writes the periodic session-state snapshot. At the
+end of the session `_wait_for_shutdown_account_flat` and `_finalize_flat_session`
+make sure the account is broker-confirmed flat before results are published,
+and `_remove_published_session_state` deletes the state files only after a
+natural end of day whose Sheet write succeeded. The optional position-group
+target monitor (ADR-0022) is built and waited for here too.
+"""
+
 from __future__ import annotations
 
 from ..alerts import (
@@ -726,4 +737,7 @@ def _remove_published_session_state(
 # MAIN ENTRY POINT
 # =============================================================================
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

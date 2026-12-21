@@ -1,3 +1,16 @@
+"""Factory-built ATM workers, and the optional SL Hunting AI worker.
+
+`_build_signal_gen_worker_class` turns a signal module into an ATM single-leg
+worker class without a hand-written subclass per strategy. `SIGNAL_GEN_WORKERS`
+lists the 13 TradingBot ports plus Regime Adaptive, and `STRATEGY_ENV_PREFIX`
+maps every strategy name to its `<PREFIX>_*` env namespace.
+
+`SLHuntingAIWorker` is the optional, LLM-driven Claude agent. It and its
+`SL_HUNTING_*` settings exist only when `SL_HUNTING_ENABLED` loaded its
+modules; otherwise the name is `None`, which is why the live gate looks those
+settings up by name (see `runner/live.py::_runtime_setting`).
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -2189,4 +2202,7 @@ if SL_HUNTING_AVAILABLE:
 # END-OF-DAY HELPERS
 # =============================================================================
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

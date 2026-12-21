@@ -1,3 +1,22 @@
+"""The live-trading gates: who may place REAL orders, and when.
+
+A strategy trades live only when `LIVE_TRADING_ENABLED` AND its own
+`<PREFIX>_LIVE_TRADING` are true, its configuration passes
+`_live_config_errors`, the broker logs in, and the account audit in
+`live_safety` finds it flat. This module holds:
+
+* `_strategy_virtual_trading_enabled` -- the per-strategy on/off gate;
+* `_live_config_errors` -- refuses live for any malformed or out-of-range
+  setting that paper would quietly replace with a default;
+* `_configure_startup_live_trading` -- arms live at startup, all-or-nothing;
+* `_live_promotion_refusal` / `_handle_live_mode_request` -- the runtime twin of
+  that gate, used by the dashboard's optional LIVE/PAPER toggle;
+* the BTST overnight-book reconciliation run at startup.
+
+Every check fails CLOSED: anything unreadable or missing keeps the strategy
+on paper.
+"""
+
 from __future__ import annotations
 
 from typing import Any
@@ -1115,4 +1134,7 @@ def _request_worker_shutdown(
     return requested
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

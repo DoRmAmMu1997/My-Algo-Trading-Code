@@ -1,3 +1,21 @@
+"""The read-only dashboard's collector and chart data, plus session resume.
+
+`_dashboard_document` builds the JSON the optional dashboard serves, and
+`_DashboardChartCache` / `_dashboard_chart_series` build the candle chart (CPR,
+VWAP, stochastic, BankNIFTY when enabled). One builder thread calls them and
+publishes an immutable blob, so no browser request ever touches a worker.
+
+Safety rules (a test checks them): on a refresh tick this code must never
+call `market_data_health.snapshot()` (it MUTATES the liquidation clock's
+state), `_get_open_position_pnl` / `_get_option_ltp` (they can fall back to
+the broker), or `SessionStateStore.snapshot()`. It reads cached values only.
+
+The same module also restores a session's bookkeeping after a restart
+(`_restore_session_bookkeeping`) and, when explicitly enabled, resumes
+same-day PAPER single-leg positions (`_resume_open_positions`). Live exposure
+is never restored from a file; the broker account is the authority.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -1115,4 +1133,7 @@ def _paper_position_from_record(record: dict) -> PaperPosition:
     )
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

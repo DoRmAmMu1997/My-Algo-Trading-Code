@@ -1,3 +1,25 @@
+"""Market data: the shared store, position records, contracts and the fetchers.
+
+Everything a worker READS about the market lives here:
+
+* `SharedMarketDataStore` -- the one lock-guarded store that the single
+  fetcher thread writes and every worker reads (1-min OHLC keyed by
+  `(instrument, timeframe)`, LTPs, and the feed-health gate).
+* `PaperPosition` / `HedgedPaperPosition` / `OptionSubscription` -- the small
+  records workers use to describe what they hold and which LTPs they need.
+* `DhanBrokerClient` -- the Dhan MARKET-DATA session (it never places orders;
+  orders go through the separate `execution_client`).
+* `OptionsContractResolver` -- the explicit expiry and strike rules.
+* `CentralMarketDataFetcher` (REST) and `WebSocketMarketDataFetcher` (ticks),
+  chosen by `_select_market_data_fetcher_class`, plus the BankNIFTY
+  `SecondaryIndexPublisher` used only by the dashboard chart.
+* Option-chain quote helpers behind the opt-in bid/ask spread gate.
+
+Safety note: `SharedMarketDataStore.record_market_data_refresh` reads the
+PRIMARY (NIFTY) frame on purpose. It drives the 30-second liquidation clock,
+so nothing may make it depend on the secondary instrument.
+"""
+
 from __future__ import annotations
 
 from typing import Literal
@@ -3096,4 +3118,7 @@ def _parse_naive_timestamp(value: object) -> datetime | None:
     return parsed.replace(tzinfo=None) if parsed.tzinfo is not None else parsed
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

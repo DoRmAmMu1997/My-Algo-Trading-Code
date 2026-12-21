@@ -1,3 +1,16 @@
+"""`main()`: build, run and cleanly finish one trading session.
+
+`main()` creates the shared store and the single market-data fetcher, builds
+every enabled worker, arms live trading only through the gates in
+`runner/live.py`, starts the optional notifier, dashboard and position-group
+monitor, then hands control to the supervisor until the session ends. Its
+shutdown ORDER is a safety property that tests read from the source: flatten,
+confirm flat, finalize, publish results, mark the session state clean, and
+only then stop the dashboard.
+
+Start it through `python algo.py run` or `python nifty_multi_strategy_master.py`.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -663,4 +676,7 @@ def main() -> None:
 if __name__ == "__main__":
     main()
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

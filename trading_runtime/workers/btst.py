@@ -1,3 +1,13 @@
+"""The optional BTST (buy today, sell tomorrow) worker -- ADR-0024.
+
+`BTSTWorker` is the ONLY worker that holds positions overnight. It buys the
+weekly option nearest Rs 62.5 per side after a 1.5x buy-stop at 09:20, stops
+45% under the fill and sells at 09:25 the next trading day. It carries its
+legs through the 15:15 square-off, a Ctrl+C and a supervisor crash instead of
+flattening them, and it records them in the crash-durable overnight book.
+Live orders use the carry product (`NRML`). It is off unless `BTST_ENABLED`.
+"""
+
 from __future__ import annotations
 
 from ..alerts import (
@@ -1857,4 +1867,7 @@ class BTSTWorker(BasePaperStrategyWorker):
 # SUPERTREND BULLISH WORKER (3-min, hedged PE spread)
 # =============================================================================
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -1,3 +1,13 @@
+"""Snapshots for the crash-durable session state (ADR-0012).
+
+Every 30 seconds the supervisor records each worker's OPEN positions (entry
+fill, stop, target, quantity, contract ids, last cached LTP) so a crash does
+not lose the day's books. Workers report positions through
+`_owned_open_positions()`, which also covers exposure that never lived in
+`worker.pos` (Delta-0.2 CE/PE, the strangle legs, the SL Hunting BankNIFTY
+mirror). The helpers here only READ cached values; they never call a broker.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -248,4 +258,7 @@ def _session_state_snapshots(workers: Sequence[BasePaperStrategyWorker]) -> list
 # =============================================================================
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

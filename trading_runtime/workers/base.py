@@ -1,3 +1,22 @@
+"""`BasePaperStrategyWorker`: the run loop and machinery every strategy shares.
+
+Each strategy is one thread built on this class. The base class gives it:
+
+* the poll loop, trading-window checks and the 15:15 square-off;
+* reading OHLC and LTPs from `SharedMarketDataStore` (never the broker for
+  OHLC), with the feed-health gate that forces a flatten when data stops;
+* the ONE live order path through the shared `execution_client`, the double
+  gate (`LIVE_TRADING_ENABLED` + `<PREFIX>_LIVE_TRADING`) and fill
+  confirmation (`REJECTED` falls back to paper; `PARTIAL`/`UNKNOWN` freezes
+  new live entries);
+* `publish_trade_event`, the single choke point that feeds Telegram, the
+  dashboard and the crash-durable session state;
+* the daily max-loss kill switch and the session bookkeeping.
+
+Subclasses (in the other `workers/` modules) decide WHAT to trade; this class
+decides HOW an order is placed and accounted for.
+"""
+
 from __future__ import annotations
 
 from ..alerts import (
@@ -2558,4 +2577,7 @@ class BasePaperStrategyWorker(threading.Thread):
         self.log.info("%s strategy worker exited.", self.strategy_name)
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

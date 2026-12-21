@@ -1,3 +1,16 @@
+"""Broker login and the flat-account audit that gate live trading.
+
+Before ANY strategy may place a real order, the runner logs in to the selected
+broker and checks the account is flat: no open orders, and no NIFTY/BANKNIFTY
+positions except legs the operator explicitly declared (the position-groups
+file, ADR-0023) or that the BTST overnight book manages (ADR-0024).
+
+Safety rule: `_audit_live_account` is the ONLY caller of
+`Dependencies.startup_exposure.audit_startup_exposure`. Startup, dashboard
+promotion, resume-after-freeze and the shutdown warning all go through it, and
+a repository test enforces that, so every path applies the same excusals.
+"""
+
 from __future__ import annotations
 
 from .config import (
@@ -133,4 +146,7 @@ def _audit_live_account(client: ExecutionClient, store: SharedMarketDataStore | 
     return audit
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

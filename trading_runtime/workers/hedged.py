@@ -1,3 +1,16 @@
+"""The hedged option-selling workers.
+
+* `SupertrendBullishWorker` -- SELL a ~Rs 160 PE and BUY a ~Rs 10 PE hedge.
+* `DonchianBearishWorker` -- the CE mirror image.
+* `Delta20HedgedSpreadWorker` -- two independent hedged spreads at once (one
+  CE side, one PE side), picked by option delta (~0.20) at 09:20 and
+  triggered by option-leg LTPs, not OHLC.
+
+Each implements its own enter/exit because a two-leg position's shape and P&L
+differ from the ATM family's: the sold leg earns `entry - exit`, the hedge
+earns `exit - entry`.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -2886,4 +2899,7 @@ class Delta20HedgedSpreadWorker(BasePaperStrategyWorker):
 # LONG STRANGLE WORKER (AlgoTest port; time-based, dual-leg, BUY-only)
 # =============================================================================
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

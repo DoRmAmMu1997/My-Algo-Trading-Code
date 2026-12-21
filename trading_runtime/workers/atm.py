@@ -1,3 +1,18 @@
+"""The ATM single-leg strategy family.
+
+`AtmSingleLegStrategyWorker` owns the shared `enter_position` /
+`exit_position` flow: a LONG signal BUYS the ATM CE, a SHORT signal BUYS the
+ATM PE, and P&L is always `(exit - entry) * qty`. Most subclasses here only
+turn their signal module's output into those two calls: Renko, EMA Trend,
+Heikin-Ashi, Profit Shooter, Goldmine, Money Machine, Opening Strike, CPR,
+CPR Algo 3 (spot + ITM CE + ITM PE) and CPR Algo 4 (Intraday SRSI VWAP).
+
+It also holds the optional, opt-in `CPRAIWorker` (the CPR Codex AI Trend-Day
+Rider, ADR-0019). Unlike its siblings it SELLS the opposite current-week ATM
+option. The TradingBot ports and SL Hunting reuse this family from
+`workers/signal_gen.py`.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -1927,7 +1942,7 @@ class OpeningStrikePCRVWAPATRWorker(AtmSingleLegStrategyWorker):
     Every numeric / boolean parameter the strategy uses -- sizing, the
     trading window, PCR thresholds, ATR/RSI periods, the SL points, the
     derived timeframe, the option-chain refresh budget -- is loaded via
-    `_env_*` calls at the top of this file. So you never need to edit
+    `_env_*` calls in `trading_runtime/config.py`. So you never need to edit
     this class to tune behaviour; just change the corresponding key in
     `Multithreading/Dependencies/.env` and restart the runner.
     """
@@ -4324,4 +4339,7 @@ class CPRAIWorker(AtmSingleLegStrategyWorker):
         self.log.info("%s strategy worker exited.", self.strategy_name)
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

@@ -1,3 +1,13 @@
+"""Non-blocking runner alerts (not trades) for the Telegram notifier queue.
+
+The runner sometimes needs to tell the operator something that is not a trade:
+a startup block, or a dashboard live/paper toggle. These two helpers put such
+an alert on the notifier queue with `put_nowait`, so a full or broken queue
+can never stall the trading thread. They deliberately do NOT go through
+`publish_trade_event`: a toggle or a startup warning must not appear in the
+session-state trade list, the dashboard's closed-trade ledger, or a Sheet row.
+"""
+
 from __future__ import annotations
 
 from .config import (
@@ -45,4 +55,7 @@ def _enqueue_live_mode_alert(
     _put_runner_alert(event_queue, event, f"the live toggle alert for {strategy}")
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]

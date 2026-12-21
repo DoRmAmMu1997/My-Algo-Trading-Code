@@ -1,3 +1,15 @@
+"""Reporting: Telegram alerts, the end-of-day summary and the Google Sheet.
+
+* `TelegramMessageWorker` -- the single consumer of the trade-event queue.
+  It is best-effort: an alert that fails is logged, and trading never waits.
+* `_publish_eod_summary` -- the end-of-day per-strategy summary message.
+* `_update_pnl_google_sheet` -- writes each strategy's day P&L (PAPER / LIVE /
+  MIXED rows) into the tracker sheet after a clean end of day, parsing the
+  append-mode log; `_diagnose_empty_sheet_update` says WHY nothing was written.
+* `_refresh_instrument_master_for_next_day` -- downloads tomorrow's Dhan
+  instrument master after the session.
+"""
+
 from __future__ import annotations
 
 from ..config import (
@@ -884,4 +896,7 @@ def _update_pnl_google_sheet() -> bool:
     return False
 
 
+# Export EVERY name, underscored helpers and imports included, so the root
+# facade's `from trading_runtime.<module> import *` recreates the old
+# single-module namespace (see nifty_multi_strategy_master.py).
 __all__ = [name for name in globals() if not name.startswith("__")]
