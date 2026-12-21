@@ -385,7 +385,24 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # _bundled/claude.exe (`--version` = 2.1.341 on Windows). Same standing
     # check: on the next session decisions return and "SLHuntingAgent decision
     # latency" has not crept up. If either fails, revert this pin first.
-    assert "claude-agent-sdk==0.2.191" in ai
+    # 0.2.191 -> 0.2.199 (2026-12-21, PR #282), bundled CLI 2.1.341 -> 2.1.352.
+    # The largest Python change in a while: query.py reworks how a run decides
+    # it is over (prompt and background-agent bookkeeping, session-state
+    # frames), can_use_tool handling moves into a new permissions.py (inert
+    # without can_use_tool, which neither agent sets), and the transport now
+    # stops the CLI 5 s after a cancelled close instead of possibly leaving it
+    # running -- the right direction for SL Hunting's 90 s deadline. The
+    # 10-minute run-end ceiling is unchanged from 0.2.191. Checked by running
+    # a real query() with SL Hunting's options (tools=[], dontAsk,
+    # setting_sources=[], file system prompt, an in-process SDK MCP server)
+    # signed out (empty CLAUDE_CONFIG_DIR, no API key, nothing billed), twice
+    # on each version: both expose only the MCP tool, report dontAsk, and end
+    # the iterator ~0.5 s after the CLI's result with the same ResultError.
+    # Not covered there: a real model turn with tool calls. The win_amd64 wheel
+    # ships _bundled/claude.exe (`--version` = 2.1.352 on Windows). Same
+    # standing check: on the next session decisions return and "SLHuntingAgent
+    # decision latency" has not crept up. If either fails, revert this pin first.
+    assert "claude-agent-sdk==0.2.199" in ai
     # 2.13.4 -> 2.13.5 (2026-09-02, PR #151). Patch. Still inside every window
     # that matters: mcp 1.29.1 wants pydantic>=2.11.0,<3.0.0 and openai-codex
     # wants >=2.12, and the strict models both agents rely on are unaffected.
@@ -541,7 +558,14 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # build_isolated_thread_config switches off as 0.173.0 did. The lockstep
     # CLI ships a win_amd64 wheel (installed and run here). Standing check
     # unchanged.
-    assert "openai-codex==0.175.0" in ai
+    # 0.175.0 -> 0.178.0 (2026-12-21, PR #282). Only generated/v2_all.py moved;
+    # every hand-written module is byte-identical. Same isolated introspection,
+    # all surfaces identical, the four evidence-gate item types unchanged, and
+    # `codex features list` on the 0.178.0 CLI lists the same flags
+    # build_isolated_thread_config switches off as 0.175.0 did. The lockstep
+    # CLI ships a win_amd64 wheel (installed and run here). Standing check
+    # unchanged.
+    assert "openai-codex==0.178.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
@@ -757,7 +781,10 @@ def test_core_requirements_carry_both_the_runtime_and_the_dev_toolchain():
     # mypy 2.4.0 -> 2.4.1 and pytest 9.1.1 -> 9.2.0 (2026-11-02, PR #232): a mypy
     # patch and a pytest minor, tooling-only. Both mypy invocations and every
     # suite pass on a clean install of this PR's pins.
-    for tool_pin in ("pytest==9.2.0", "mypy==2.4.1", "bandit==1.9.4", "pip-audit==2.10.1"):
+    # mypy 2.4.1 -> 2.5.0 (2026-12-21, PR #282): a minor, tooling-only; it
+    # cannot reach the trading path. Both CI invocations pass on a clean
+    # install of this PR's pins with no new findings.
+    for tool_pin in ("pytest==9.2.0", "mypy==2.5.0", "bandit==1.9.4", "pip-audit==2.10.1"):
         assert tool_pin in core
     assert all("==" in line for line in core)
 
