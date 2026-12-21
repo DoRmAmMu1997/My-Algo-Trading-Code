@@ -1,13 +1,18 @@
-"""Architecture checks for the split runtime package and root compatibility API."""
+"""Architecture checks for the ``trading_runtime`` package.
+
+These read the package's SOURCE (no import needed), so they pin the layering
+rules a newcomer could break without any behaviour test noticing: postponed
+annotations everywhere, no runtime module importing the facade, workers never
+importing the runner, and ``.env`` loaded by ``config.py`` alone.
+"""
 
 from __future__ import annotations
 
 import ast
-import importlib
 import unittest
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 RUNTIME = ROOT / "trading_runtime"
 
 
@@ -35,13 +40,6 @@ class TestTradingRuntimePackage(unittest.TestCase):
             if not has_future:
                 missing.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(missing, [])
-
-    def test_master_is_a_small_compatibility_entrypoint(self):
-        master = ROOT / "nifty_multi_strategy_master.py"
-        self.assertLessEqual(len(master.read_text(encoding="utf-8").splitlines()), 500)
-        source = master.read_text(encoding="utf-8")
-        self.assertIn("from trading_runtime.runner.main import main", source)
-        self.assertIn('if __name__ == "__main__":', source)
 
     def test_runtime_modules_do_not_import_the_facade(self):
         offenders = []
@@ -87,13 +85,6 @@ class TestTradingRuntimePackage(unittest.TestCase):
         for path in RUNTIME.rglob("*.py"):
             if path.name != "config.py":
                 self.assertNotIn("load_dotenv()", path.read_text(encoding="utf-8"))
-
-    def test_legacy_symbols_are_reexported(self):
-        master = importlib.import_module("nifty_multi_strategy_master")
-        self.assertEqual(master.SharedMarketDataStore.__module__, "trading_runtime.market_data")
-        self.assertEqual(master.BasePaperStrategyWorker.__module__, "trading_runtime.workers.base")
-        self.assertEqual(master.BTSTWorker.__module__, "trading_runtime.workers.btst")
-        self.assertEqual(master.main.__module__, "trading_runtime.runner.main")
 
 
 if __name__ == "__main__":

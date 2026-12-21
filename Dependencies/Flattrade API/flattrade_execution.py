@@ -76,7 +76,7 @@ from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
 # Kept under the historical private name: three suites construct it as
 # `<module>._RollingWindowRateLimiter` (Tests/Dependencies/<Broker> API/... and
-# Tests/test_nifty_multi_strategy_master.py), and the adapter's own call sites
+# Tests/trading_runtime/test_runtime_config_brokers.py), and the adapter's own call sites
 # read better unchanged. The implementation now lives in broker_rate_limit.
 _RollingWindowRateLimiter = RollingWindowRateLimiter
 
