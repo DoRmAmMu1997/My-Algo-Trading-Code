@@ -64,8 +64,15 @@ class TestTradingRuntimePackage(unittest.TestCase):
             tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
             for node in ast.walk(tree):
                 if isinstance(node, ast.ImportFrom):
-                    imported_module = node.module or ""
-                    if imported_module.startswith("runner.") or imported_module == "runner":
+                    names = [node.module or ""]
+                elif isinstance(node, ast.Import):
+                    names = [alias.name for alias in node.names]
+                else:
+                    continue
+                for name in names:
+                    # `from ..runner.x import y` (relative) and
+                    # `import trading_runtime.runner.x` (absolute) alike.
+                    if name == "runner" or name.startswith("runner.") or name.startswith("trading_runtime.runner"):
                         offenders.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [])
 

@@ -995,10 +995,12 @@ def test_cpr_ai_documentation_rejects_obsolete_arbiter_and_worker_disable_guidan
     assert "strict allowlist" in focused_readme
     assert "trading and api secrets" in focused_readme.lower()
 
-    master = (ROOT / "nifty_multi_strategy_master.py").read_text(
-        encoding="utf-8"
-    )
-    assert "optional CPR arbiter" not in master
+    # The runner is the façade plus the trading_runtime package it re-exports,
+    # so the stale wording must stay out of all of them, not just the 66-line
+    # entry point.
+    runner_sources = [ROOT / "nifty_multi_strategy_master.py", *sorted((ROOT / "trading_runtime").rglob("*.py"))]
+    for source in runner_sources:
+        assert "optional CPR arbiter" not in source.read_text(encoding="utf-8"), source
 
 
 def test_current_architecture_docs_distinguish_core_from_optional_agents():
@@ -1009,6 +1011,8 @@ def test_current_architecture_docs_distinguish_core_from_optional_agents():
         ROOT / "Signal Generators/Readme.md",
         ROOT / "AGENTS.md",
         ROOT / "CLAUDE.md",
+        # The runner's architecture overview is the entry point's module docstring.
+        ROOT / "nifty_multi_strategy_master.py",
         # The committed HLD is a whole-system overview, so the same rule applies:
         # a reader must be able to see both optional agents and must not mistake
         # the core count for the enabled total (docs/adr/0011 follow-up).
