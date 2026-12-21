@@ -2558,40 +2558,4 @@ class BasePaperStrategyWorker(threading.Thread):
         self.log.info("%s strategy worker exited.", self.strategy_name)
 
 
-# =============================================================================
-# BID/ASK SPREAD GATE (shared; opt-in per strategy)
-# =============================================================================
-# A wide or thin option is a trade you cannot get out of at the price your stop
-# assumes. Every strategy here BUYS options, so a 2%-of-mid spread is a 2% loss
-# taken at the moment of entry before the thesis has done anything.
-#
-# WHERE THE QUOTE COMES FROM. Not the tick feed -- we subscribe
-# `MarketFeed.Ticker` only and `tick_bar_builder.py` drops depth packets, so
-# there is no bid/ask in the tick path. It comes from the `/optionchain` REST
-# response, which carries `top_bid_price` / `top_ask_price` (plus quantities)
-# per CE/PE node. `DhanBrokerClient.fetch_option_chain` has always returned that
-# payload; until now the runner parsed only OI and Greeks out of it and dropped
-# the rest.
-#
-# Default OFF for every strategy (`<PREFIX>_MAX_SPREAD_PCT=0`), so adding this
-# changes NO existing strategy's behaviour. Only prefixes listed below ship with
-# it on.
-_DEFAULT_MAX_SPREAD_PCT = {
-    # Regime Adaptive is the first user: it is a new, unproven port and the
-    # source project it came from gated on spread, so shipping it without one
-    # would be strictly weaker than the strategy we copied.
-    "REGIME_ADAPTIVE": 2.0,
-}
-
-# Same shape for the whole-chain liquidity floor (upstream vetoes below 30).
-_DEFAULT_MIN_LIQUIDITY_SCORE = {
-    "REGIME_ADAPTIVE": 30.0,
-}
-
-# Dhan allows one unique /optionchain request per 3 seconds per
-# (underlying, expiry). Entries are rare, but two workers deciding in the same
-# second on the same expiry would collide, so one short shared cache serves
-# them all. This is a rate-limit guard, not a performance cache -- the TTL is
-# deliberately the smallest value the API permits.
-
 __all__ = [name for name in globals() if not name.startswith("__")]

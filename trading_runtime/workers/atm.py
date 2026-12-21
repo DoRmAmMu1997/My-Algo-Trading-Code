@@ -4324,12 +4324,4 @@ class CPRAIWorker(AtmSingleLegStrategyWorker):
         self.log.info("%s strategy worker exited.", self.strategy_name)
 
 
-# =============================================================================
-# BTST WORKER (buy today, sell tomorrow; two independent option-buying sides)
-# =============================================================================
-# Per-side states. A side is born WATCHING (a pending buy-stop), becomes OPEN
-# when the buy-stop fills, and ends DONE -- stopped out, skipped, or past the
-# last entry time. DONE is final for the day: each side enters at most once.
-BTST_WATCHING = "WATCHING"
-
 __all__ = [name for name in globals() if not name.startswith("__")]

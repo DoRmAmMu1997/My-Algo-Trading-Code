@@ -81,13 +81,12 @@ class TestTradingRuntimePackage(unittest.TestCase):
             if path.name != "config.py":
                 self.assertNotIn("load_dotenv()", path.read_text(encoding="utf-8"))
 
-    def test_legacy_symbols_and_runtime_services_are_reexported(self):
+    def test_legacy_symbols_are_reexported(self):
         master = importlib.import_module("nifty_multi_strategy_master")
         self.assertEqual(master.SharedMarketDataStore.__module__, "trading_runtime.market_data")
         self.assertEqual(master.BasePaperStrategyWorker.__module__, "trading_runtime.workers.base")
         self.assertEqual(master.BTSTWorker.__module__, "trading_runtime.workers.btst")
         self.assertEqual(master.main.__module__, "trading_runtime.runner.main")
-        self.assertTrue(hasattr(master, "RuntimeServices"))
 
 
 if __name__ == "__main__":

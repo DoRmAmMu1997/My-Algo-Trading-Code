@@ -2836,11 +2836,6 @@ def _select_market_data_fetcher_class() -> type[MarketDataFetcher]:
 
 
 # =============================================================================
-# BASE PAPER STRATEGY WORKER (abstract)
-# =============================================================================
-
-
-# =============================================================================
 # BID/ASK SPREAD GATE (shared; opt-in per strategy)
 # =============================================================================
 # A wide or thin option is a trade you cannot get out of at the price your stop

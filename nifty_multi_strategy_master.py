@@ -19,7 +19,6 @@ from trading_runtime.runner.main import main
 from trading_runtime.runner.reporting import *  # noqa: F403
 from trading_runtime.runner.session import *  # noqa: F403
 from trading_runtime.runner.supervisor import *  # noqa: F403
-from trading_runtime.services import RuntimeServices as RuntimeServices
 from trading_runtime.workers.atm import *  # noqa: F403
 from trading_runtime.workers.base import *  # noqa: F403
 from trading_runtime.workers.btst import *  # noqa: F403

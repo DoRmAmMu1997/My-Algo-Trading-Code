@@ -49,9 +49,6 @@ from ..market_data import (
     SharedMarketDataStore,
     _select_market_data_fetcher_class,
 )
-from ..services import (
-    RuntimeServices,
-)
 from ..workers.atm import (
     CPRAIWorker,
     CPRAlgo3StrategyWorker,
@@ -134,7 +131,9 @@ def main() -> None:
     The MAIN thread does NOT trade. It is purely a supervisor.
     """
     setup_logging()
-    logger.info("Trading clock pinned to Asia/Kolkata; host timezone cannot shift market cutoffs.")
+    logger.info(
+        "Trading clock pinned to Asia/Kolkata; host timezone cannot shift market cutoffs."
+    )
     os.chdir(ROOT_DIR)
 
     # Credentials must come from `.env` (or the shell env). We never carry
@@ -175,14 +174,9 @@ def main() -> None:
         SIGNAL_GEN_WORKERS[0].derived_timeframe_minutes,
     )
 
-    services = RuntimeServices(
-        broker=DhanBrokerClient(CLIENT_CODE, ACCESS_TOKEN),
-        store=SharedMarketDataStore(),
-        stop_event=threading.Event(),
-    )
-    broker = services.broker
-    store = services.store
-    stop_event = services.stop_event
+    broker = DhanBrokerClient(CLIENT_CODE, ACCESS_TOKEN)
+    store = SharedMarketDataStore()
+    stop_event = threading.Event()
 
     # One producer (fetcher) serves the approximately 28 core consumers plus
     # independently opt-in SL Hunting and CPR Codex AI agents. Per-strategy
@@ -190,9 +184,10 @@ def main() -> None:
     # MARKET_DATA_SOURCE: REST polling (default) or the Dhan websocket feed;
     # unknown values fail closed to REST inside the selector.
     fetcher_cls = _select_market_data_fetcher_class()
-    logger.info("Market data source: %s -> %s", MARKET_DATA_SOURCE, fetcher_cls.__name__)
+    logger.info(
+        "Market data source: %s -> %s", MARKET_DATA_SOURCE, fetcher_cls.__name__
+    )
     fetcher = fetcher_cls(store, stop_event, broker)
-    services.fetcher = fetcher
 
     # ----- ATM single-leg family: each BUYS the ATM CE (LONG) / PE (SHORT) of the
     #       next-next expiry. All of these subclass AtmSingleLegStrategyWorker. -----
@@ -299,11 +294,9 @@ def main() -> None:
     for worker in disabled_workers:
         logger.warning(
             "VIRTUAL TRADING DISABLED for %s (%s_VIRTUAL_TRADING=false); thread will NOT start.",
-            worker.strategy_name,
-            STRATEGY_ENV_PREFIX.get(worker.strategy_name, "?"),
+            worker.strategy_name, STRATEGY_ENV_PREFIX.get(worker.strategy_name, "?"),
         )
     workers = enabled_workers
-    services.workers = workers
     if not workers:
         logger.warning("No strategies enabled for virtual trading; nothing will run this session.")
 
@@ -332,12 +325,12 @@ def main() -> None:
     if master_live:
         logger.warning(
             "LIVE_TRADING_ENABLED=true (broker=%s): %d of %d strategies will place REAL orders.",
-            LIVE_BROKER,
-            live_count,
-            len(workers),
+            LIVE_BROKER, live_count, len(workers),
         )
     else:
-        logger.info("Live trading master switch OFF (LIVE_TRADING_ENABLED=false); all strategies PAPER.")
+        logger.info(
+            "Live trading master switch OFF (LIVE_TRADING_ENABLED=false); all strategies PAPER."
+        )
 
     # Optional Telegram notifier: a queue-based consumer thread that posts a
     # message on every entry/exit from ANY worker. Wired only when the .env
@@ -349,7 +342,9 @@ def main() -> None:
         trade_event_queue = queue.Queue(maxsize=1000)
         for worker in workers:
             worker.trade_event_queue = trade_event_queue
-        telegram_worker = TelegramMessageWorker(trade_event_queue, stop_event, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID)
+        telegram_worker = TelegramMessageWorker(
+            trade_event_queue, stop_event, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
+        )
         logger.info("Telegram notifications ENABLED -> chat_id=%s", TELEGRAM_CHAT_ID)
     elif TELEGRAM_ENABLED:
         logger.warning(
@@ -389,7 +384,8 @@ def main() -> None:
             carried = _restore_session_bookkeeping(workers, previous_state)
             if carried:
                 logger.warning(
-                    "SESSION BOOKKEEPING: carried same-day realized P&L into %d worker(s) before entries were allowed.",
+                    "SESSION BOOKKEEPING: carried same-day realized P&L into %d "
+                    "worker(s) before entries were allowed.",
                     carried,
                 )
             if SESSION_STATE_RESUME_ENABLED and previous_state is not None:
@@ -411,18 +407,16 @@ def main() -> None:
                 # background writing begins.
                 session_state.start_durable_writer()
             logger.info(
-                "Session state persistence ENABLED -> %s (snapshot every %.0fs, resume=%s, async_writes=%s).",
-                SESSION_STATE_FILE,
-                SESSION_STATE_SNAPSHOT_SECONDS,
-                SESSION_STATE_RESUME_ENABLED,
-                SESSION_STATE_ASYNC_WRITES,
+                "Session state persistence ENABLED -> %s (snapshot every %.0fs, "
+                "resume=%s, async_writes=%s).",
+                SESSION_STATE_FILE, SESSION_STATE_SNAPSHOT_SECONDS,
+                SESSION_STATE_RESUME_ENABLED, SESSION_STATE_ASYNC_WRITES,
             )
         except Exception:  # noqa: BLE001 - reporting must never stop a session
             session_state = None
             logger.exception(
                 "Could not start session state persistence at %s; trading continues "
-                "WITHOUT crash recovery for this session.",
-                SESSION_STATE_FILE,
+                "WITHOUT crash recovery for this session.", SESSION_STATE_FILE,
             )
     else:
         logger.info("Session state persistence disabled (SESSION_STATE_ENABLED=false).")
@@ -450,8 +444,8 @@ def main() -> None:
     live_mode_controller: LiveModeController | None = None
     if DASHBOARD_ENABLED and not (1024 <= DASHBOARD_PORT <= 65535):
         logger.warning(
-            "DASHBOARD_PORT=%s is outside 1024-65535; the monitoring dashboard is disabled for this session.",
-            DASHBOARD_PORT,
+            "DASHBOARD_PORT=%s is outside 1024-65535; the monitoring dashboard is "
+            "disabled for this session.", DASHBOARD_PORT,
         )
     elif DASHBOARD_ENABLED:
         try:
@@ -493,7 +487,9 @@ def main() -> None:
                 live_toggle=live_toggle_route,
                 port=DASHBOARD_PORT,
                 refresh_seconds=DASHBOARD_REFRESH_SECONDS,
-                builder=lambda: _dashboard_document(workers, store, dashboard_sink, chart_caches),
+                builder=lambda: _dashboard_document(
+                    workers, store, dashboard_sink, chart_caches
+                ),
                 chart_builder=lambda instrument: _dashboard_chart_series(
                     chart_caches[instrument], instrument=instrument
                 ),
@@ -506,15 +502,13 @@ def main() -> None:
                     "Monitoring dashboard at %s (refresh %.2fs) with the LIVE/PAPER "
                     "TOGGLE ON: one guarded POST can request a strategy mode change. "
                     "It cannot place, cancel or modify an order.",
-                    dashboard.url,
-                    DASHBOARD_REFRESH_SECONDS,
+                    dashboard.url, DASHBOARD_REFRESH_SECONDS,
                 )
             elif dashboard is not None:
                 logger.info(
                     "Monitoring dashboard READ-ONLY at %s (refresh %.2fs). It serves GET "
                     "only and cannot place, cancel or modify an order.",
-                    dashboard.url,
-                    DASHBOARD_REFRESH_SECONDS,
+                    dashboard.url, DASHBOARD_REFRESH_SECONDS,
                 )
             else:
                 for worker in workers:
@@ -529,7 +523,9 @@ def main() -> None:
                 worker.dashboard_event_sink = None
             if live_mode_controller is not None:
                 live_mode_controller.stop()
-            logger.exception("Could not start the monitoring dashboard; trading continues without it.")
+            logger.exception(
+                "Could not start the monitoring dashboard; trading continues without it."
+            )
     else:
         logger.info("Monitoring dashboard disabled (DASHBOARD_ENABLED=false).")
 
@@ -542,11 +538,13 @@ def main() -> None:
     group_monitor = None
     if GROUP_MONITOR_ENABLED:
         try:
-            group_monitor = _build_position_group_monitor(store, trade_event_queue, quote_broker=broker)
+            group_monitor = _build_position_group_monitor(
+                store, trade_event_queue, quote_broker=broker
+            )
             group_monitor.start()
             logger.warning(
-                "Position-group monitor ENABLED (%s): groups reaching their target are squared off with REAL orders.",
-                GROUP_MONITOR_FILE,
+                "Position-group monitor ENABLED (%s): groups reaching their target are "
+                "squared off with REAL orders.", GROUP_MONITOR_FILE,
             )
         except Exception:  # noqa: BLE001 - an optional monitor must never stop a session
             group_monitor = None
@@ -615,7 +613,9 @@ def main() -> None:
         session_state.mark_clean_shutdown(
             results_published=finalization.results_published,
         )
-    _remove_published_session_state(session_state, finalization, natural_eod=natural_eod)
+    _remove_published_session_state(
+        session_state, finalization, natural_eod=natural_eod
+    )
 
     # The position-group monitor outlives the strategies (it watches carried
     # positions until GROUP_MONITOR_STOP_TIME) but needs the fetcher and the
@@ -634,7 +634,9 @@ def main() -> None:
             dashboard.stop(timeout=DASHBOARD_SHUTDOWN_TIMEOUT_SECONDS)
             logger.info("Monitoring dashboard stopped.")
         except Exception:  # noqa: BLE001 - shutdown must not hinge on a monitor
-            logger.exception("Monitoring dashboard did not stop cleanly; the process still exits.")
+            logger.exception(
+                "Monitoring dashboard did not stop cleanly; the process still exits."
+            )
 
     # Only a fully finalized flat session may release the fetcher/notifier.
     stop_event.set()
@@ -645,10 +647,13 @@ def main() -> None:
         telegram_worker.join(timeout=SHUTDOWN_JOIN_SECONDS)
 
     supervised_threads = [fetcher, telegram_worker, group_monitor, *workers]
-    alive_threads = [thread.name for thread in supervised_threads if thread is not None and thread.is_alive()]
+    alive_threads = [
+        thread.name for thread in supervised_threads if thread is not None and thread.is_alive()
+    ]
     if alive_threads:
         logger.warning(
-            "Session was broker-confirmed flat, but some threads did not exit within the terminal shutdown window: %s",
+            "Session was broker-confirmed flat, but some threads did not exit "
+            "within the terminal shutdown window: %s",
             alive_threads,
         )
     else:

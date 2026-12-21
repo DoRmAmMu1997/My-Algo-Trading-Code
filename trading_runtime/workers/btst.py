@@ -60,10 +60,15 @@ from .hedged import (
     Delta20HedgedSpreadWorker,
 )
 
+# =============================================================================
+# BTST WORKER (buy today, sell tomorrow; two independent option-buying sides)
+# =============================================================================
+# Per-side states. A side is born WATCHING (a pending buy-stop), becomes OPEN
+# when the buy-stop fills, and ends DONE -- stopped out, skipped, or past the
+# last entry time. DONE is final for the day: each side enters at most once.
+BTST_WATCHING = "WATCHING"
 BTST_OPEN = "OPEN"
 BTST_DONE = "DONE"
-
-BTST_WATCHING = "WATCHING"
 
 
 @dataclass
