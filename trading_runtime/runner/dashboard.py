@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     CPR_LOGIC,
     DASHBOARD_BANKNIFTY_ENABLED,

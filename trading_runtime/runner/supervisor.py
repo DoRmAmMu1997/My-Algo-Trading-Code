@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..alerts import (
     _put_runner_alert,
 )

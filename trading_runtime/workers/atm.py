@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     ATM_STRIKE_STEP,
     CPR_AI_AGENT_LOGIC,

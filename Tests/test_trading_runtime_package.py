@@ -12,6 +12,30 @@ RUNTIME = ROOT / "trading_runtime"
 
 
 class TestTradingRuntimePackage(unittest.TestCase):
+    def test_every_runtime_module_postpones_annotation_evaluation(self):
+        """Python 3.12/3.13 evaluate annotations at definition time.
+
+        The monolithic runner had ``from __future__ import annotations`` at the
+        top, so every annotation was a plain string. A module split out of it
+        without that line breaks only on 3.12/3.13 (``pd.Series[...]`` raises
+        ``TypeError`` at import), while 3.14's lazy annotations hide it locally.
+        """
+        missing = []
+        for path in sorted(RUNTIME.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            code = [node for node in tree.body if not isinstance(node, ast.Expr)]
+            if not code:
+                continue  # docstring-only package marker
+            has_future = any(
+                isinstance(node, ast.ImportFrom)
+                and node.module == "__future__"
+                and any(alias.name == "annotations" for alias in node.names)
+                for node in tree.body
+            )
+            if not has_future:
+                missing.append(path.relative_to(ROOT).as_posix())
+        self.assertEqual(missing, [])
+
     def test_master_is_a_small_compatibility_entrypoint(self):
         master = ROOT / "nifty_multi_strategy_master.py"
         self.assertLessEqual(len(master.read_text(encoding="utf-8").splitlines()), 500)

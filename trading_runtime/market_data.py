@@ -1,3 +1,7 @@
+from __future__ import annotations
+
+from typing import Literal
+
 from Dependencies.tick_bar_builder import (
     SEGMENT_NAME_TO_FEED_CODE,
     SESSION_END,
@@ -37,7 +41,6 @@ from .config import (
     DhanContext,
     ExecutionLedger,
     Iterable,
-    Literal,
     LiveLegState,
     MarketDataHealth,
     MarketDataValidationError,
@@ -792,7 +795,7 @@ def _first_existing_col(df: pd.DataFrame, names) -> str | None:
     return None
 
 
-def _infer_epoch_unit(values: pd.Series) -> Literal["s", "ms", "us", "ns"]:  # noqa: F821
+def _infer_epoch_unit(values: pd.Series) -> Literal["s", "ms", "us", "ns"]:
     """
     Guess whether a numeric timestamp series is in seconds, milliseconds,
     or microseconds based on the magnitude of its largest value.

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     DHAN_SCRIP_MASTER_URL,
     LOG_FILE,

@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     ATM_STRIKE_STEP,
     BEARISH_ENTRY_CUTOFF_HOUR,

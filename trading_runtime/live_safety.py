@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from .config import (
     GROUP_MONITOR_FILE,
     LIVE_BROKER,

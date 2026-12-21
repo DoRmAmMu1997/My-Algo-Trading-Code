@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     BANKNIFTY_INDEX_EXCHANGE_SEGMENT,
     BANKNIFTY_INDEX_INSTRUMENT_TYPE,

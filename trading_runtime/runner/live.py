@@ -1,4 +1,6 @@
 # ruff: noqa: F401
+from __future__ import annotations
+
 from ..alerts import (
     _enqueue_live_mode_alert,
     _put_runner_alert,

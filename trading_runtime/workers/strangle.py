@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from ..config import (
     STRANGLE_ENTRY_HOUR,
     STRANGLE_ENTRY_MINUTE,
