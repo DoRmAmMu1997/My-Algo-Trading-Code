@@ -15730,7 +15730,7 @@ class TestOvernightBookExcusal(unittest.TestCase):
         # neither the groups-file symbol nor BTST's new one is lost.
         store = self._store({(self.SYMBOL, "NRML"): 75})
         client = TestDeclaredCarriedLegs._Books([self._position()])
-        safety = importlib.import_module("trading_runtime.runner.safety")
+        safety = importlib.import_module("trading_runtime.live_safety")
         real = safety._declared_carried_legs
 
         def read_then_btst_adds(passed_store):
@@ -15764,7 +15764,7 @@ class TestOvernightBookExcusal(unittest.TestCase):
         verdict = master_file.StartupExposureAudit(
             safe_to_enable_live=True, reasons=(), evidence=()
         )
-        safety = importlib.import_module("trading_runtime.runner.safety")
+        safety = importlib.import_module("trading_runtime.live_safety")
         with self._live(), patch.object(
             safety, "audit_startup_exposure", return_value=verdict
         ) as audit:
@@ -16049,7 +16049,11 @@ class TestDeclaredCarriedLegs(unittest.TestCase):
         root = Path(master_file.ROOT_DIR)
         trees = [
             ast.parse(path.read_text(encoding="utf-8"))
-            for package_dir in (root / "trading_runtime" / "runner", root / "trading_runtime" / "workers")
+            for package_dir in (
+                root / "trading_runtime",
+                root / "trading_runtime" / "runner",
+                root / "trading_runtime" / "workers",
+            )
             for path in package_dir.glob("*.py")
         ]
         found = {}

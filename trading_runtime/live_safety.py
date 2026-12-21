@@ -1,4 +1,4 @@
-from ..config import (
+from .config import (
     GROUP_MONITOR_FILE,
     LIVE_BROKER,
     LIVE_PRODUCT_TYPE,
@@ -11,7 +11,7 @@ from ..config import (
     logger,
     replace,
 )
-from ..market_data import (
+from .market_data import (
     SharedMarketDataStore,
 )
 

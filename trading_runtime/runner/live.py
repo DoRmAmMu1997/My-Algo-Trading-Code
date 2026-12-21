@@ -1,4 +1,8 @@
 # ruff: noqa: F401
+from ..alerts import (
+    _enqueue_live_mode_alert,
+    _put_runner_alert,
+)
 from ..config import (
     BTST_CONFIG,
     BTST_CONFIG_ERROR,
@@ -37,11 +41,16 @@ from ..config import (
     queue,
     threading,
 )
+from ..live_safety import (
+    _audit_live_account,
+    _live_broker_login_ok,
+)
 from ..market_data import (
     DhanBrokerClient,
     SharedMarketDataStore,
     _ist_now,
 )
+from ..workers import signal_gen as signal_gen_module
 from ..workers.base import (
     BasePaperStrategyWorker,
 )
@@ -49,16 +58,7 @@ from ..workers.btst import (
     BTSTWorker,
 )
 from ..workers.signal_gen import (
-    SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES,
     STRATEGY_ENV_PREFIX,
-)
-from .alerts import (
-    _enqueue_live_mode_alert,
-    _put_runner_alert,
-)
-from .safety import (
-    _audit_live_account,
-    _live_broker_login_ok,
 )
 
 
@@ -339,7 +339,7 @@ def _live_config_errors(
             errors.append(f"resolved {max_lots_name} must be a positive integer")
 
     if normalized_prefix == "SL_HUNTING":
-        cooldown = globals().get("SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES")
+        cooldown = getattr(signal_gen_module, "SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES", None)
         if isinstance(cooldown, bool) or not isinstance(cooldown, int) or cooldown < 0:
             errors.append("resolved SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES must be a non-negative integer")
 

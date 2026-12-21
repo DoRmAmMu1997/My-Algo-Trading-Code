@@ -34,6 +34,17 @@ class TestTradingRuntimePackage(unittest.TestCase):
                     offenders.append(path.relative_to(ROOT).as_posix())
         self.assertEqual(offenders, [])
 
+    def test_workers_do_not_import_runner_modules(self):
+        offenders = []
+        for path in (RUNTIME / "workers").rglob("*.py"):
+            tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom):
+                    imported_module = node.module or ""
+                    if imported_module.startswith("runner.") or imported_module == "runner":
+                        offenders.append(path.relative_to(ROOT).as_posix())
+        self.assertEqual(offenders, [])
+
     def test_configuration_loading_has_one_owner(self):
         config = (RUNTIME / "config.py").read_text(encoding="utf-8")
         calls = sum(

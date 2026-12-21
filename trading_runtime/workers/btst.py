@@ -1,3 +1,6 @@
+from ..alerts import (
+    _put_runner_alert,
+)
 from ..config import (
     BTST_CARRY_REASONS,
     BTST_CONFIG,
@@ -48,9 +51,6 @@ from ..market_data import (
     _parse_naive_timestamp,
     _to_int_safe,
 )
-from ..runner.alerts import (
-    _put_runner_alert,
-)
 from .base import (
     BasePaperStrategyWorker,
 )
@@ -61,10 +61,7 @@ from .hedged import (
 BTST_OPEN = "OPEN"
 BTST_DONE = "DONE"
 
-
 BTST_WATCHING = "WATCHING"
-BTST_OPEN = "OPEN"
-BTST_DONE = "DONE"
 
 
 @dataclass
