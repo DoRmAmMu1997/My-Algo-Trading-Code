@@ -1,24 +1,19 @@
-# ruff: noqa: F401
 from __future__ import annotations
 
+from typing import Any
+
+from .. import config as config_module
 from ..alerts import (
     _enqueue_live_mode_alert,
     _put_runner_alert,
 )
 from ..config import (
-    BTST_CONFIG,
-    BTST_CONFIG_ERROR,
     BTST_LIVE_BROKERS,
     CPR_AI_AVAILABLE,
     CPR_AI_IMPORT_ERROR,
-    CPR_ALGO4_CONFIG_ERROR,
-    CPR_ALGO4_ENTRY_CUTOFF_HOUR,
-    CPR_ALGO4_ENTRY_CUTOFF_MINUTE,
-    CPR_ALGO4_EXIT_MODE_RAW,
     CPR_ALGO4_LOGIC,
     LIVE_BROKER,
     LIVE_PRODUCT_TYPE,
-    MARKET_DATA_MAX_LTP_AGE_SECONDS,
     MAX_SIZE_MULTIPLIER,
     TARGET_LIVE,
     BookLoad,
@@ -141,6 +136,37 @@ def _cpr_ai_startup_errors() -> tuple[str, ...]:
 _RISK_BUDGET_PREFIXES = frozenset({"PROFIT_SHOOTER", "GOLDMINE", "MONEY_MACHINE", "SL_HUNTING"})
 
 
+def _runtime_setting(name: str) -> Any:
+    """Return the resolved module-level setting called ``name``, or ``None``.
+
+    Why this helper exists (beginner note): ``_live_config_errors`` below looks
+    some settings up by a NAME it builds at run time, e.g.
+    ``f"{prefix}_RISK_BUDGET"``. In the old single-file runner that lookup was
+    ``globals().get(name)``, which worked because every setting lived in that
+    one file. After the split, ``globals()`` here is only THIS module, so a
+    name defined elsewhere silently came back ``None`` and the live gate
+    refused the strategy.
+
+    The settings live in exactly two places, so look there explicitly:
+
+    * ``trading_runtime.config`` -- every ``.env``-resolved knob
+      (``PROFIT_SHOOTER_RISK_BUDGET``, ``CPR_ALGO4_*``, ``BTST_CONFIG``, ...);
+    * ``trading_runtime.workers.signal_gen`` -- the SL Hunting knobs, which
+      only exist when ``SL_HUNTING_ENABLED`` loaded that worker.
+
+    ``vars(module)`` reads the module's current binding, so a test that patches
+    ``nifty_multi_strategy_master.X`` (the facade forwards the write to the
+    owning module) is seen here too. A missing name returns ``None``, which the
+    callers treat as invalid -- live stays refused (fails closed).
+    """
+
+    for module in (config_module, signal_gen_module):
+        namespace = vars(module)
+        if name in namespace:
+            return namespace[name]
+    return None
+
+
 def _live_config_errors(
     worker: BasePaperStrategyWorker,
     prefix: str,
@@ -158,8 +184,14 @@ def _live_config_errors(
     # The two legacy hedged workers share Supertrend's session cutoff.  Their
     # live-gate prefixes still own lots/max-loss, so validate the env names the
     # worker actually resolved rather than plausible-but-unused aliases.
-    start_clock_prefix = "SUPERTREND" if normalized_prefix == "BULLISH" else normalized_prefix
-    cutoff_clock_prefix = "SUPERTREND" if normalized_prefix in {"BULLISH", "BEARISH"} else normalized_prefix
+    start_clock_prefix = (
+        "SUPERTREND" if normalized_prefix == "BULLISH" else normalized_prefix
+    )
+    cutoff_clock_prefix = (
+        "SUPERTREND"
+        if normalized_prefix in {"BULLISH", "BEARISH"}
+        else normalized_prefix
+    )
 
     raw_rules = {
         "MARKET_DATA_MAX_LTP_AGE_SECONDS": ("positive", None),
@@ -201,48 +233,44 @@ def _live_config_errors(
             None,
         )
     if normalized_prefix == "SL_HUNTING":
-        raw_rules.update(
-            {
-                "SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES": (
-                    "nonnegative_integer",
-                    None,
-                ),
-                "SL_HUNTING_NO_NEW_ENTRY_HOUR": (
-                    "integer_range",
-                    (0, 23),
-                ),
-                "SL_HUNTING_NO_NEW_ENTRY_MINUTE": (
-                    "integer_range",
-                    (0, 59),
-                ),
-                # SLH-027: the backstop bounds how far one candle can run past
-                # the stop, so live refuses a value the paper path had to replace.
-                "SL_HUNTING_STOP_BACKSTOP_MULTIPLE": (
-                    "float_range",
-                    (1, 3),
-                ),
-                # SLH-031: a typo (negative or non-numeric) would quietly switch
-                # the entry-drift guard off, so live refuses it; 0 is the
-                # explicit off switch.
-                "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS": (
-                    "float_range",
-                    (0, 100),
-                ),
-                # SLH-032: same reasoning; 0 is the explicit off switch.
-                "SL_HUNTING_MIN_STOP_ROOM_POINTS": (
-                    "float_range",
-                    (0, 100),
-                ),
-            }
-        )
+        raw_rules.update({
+            "SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES": (
+                "nonnegative_integer",
+                None,
+            ),
+            "SL_HUNTING_NO_NEW_ENTRY_HOUR": (
+                "integer_range",
+                (0, 23),
+            ),
+            "SL_HUNTING_NO_NEW_ENTRY_MINUTE": (
+                "integer_range",
+                (0, 59),
+            ),
+            # SLH-027: the backstop bounds how far one candle can run past
+            # the stop, so live refuses a value the paper path had to replace.
+            "SL_HUNTING_STOP_BACKSTOP_MULTIPLE": (
+                "float_range",
+                (1, 3),
+            ),
+            # SLH-031: a typo (negative or non-numeric) would quietly switch
+            # the entry-drift guard off, so live refuses it; 0 is the
+            # explicit off switch.
+            "SL_HUNTING_MAX_ENTRY_DRIFT_POINTS": (
+                "float_range",
+                (0, 100),
+            ),
+            # SLH-032: same reasoning; 0 is the explicit off switch.
+            "SL_HUNTING_MIN_STOP_ROOM_POINTS": (
+                "float_range",
+                (0, 100),
+            ),
+        })
 
     if normalized_prefix == "CPR_ALGO4":
-        raw_rules.update(
-            {
-                "CPR_ALGO4_ENTRY_CUTOFF_HOUR": ("integer_range", (0, 23)),
-                "CPR_ALGO4_ENTRY_CUTOFF_MINUTE": ("integer_range", (0, 59)),
-            }
-        )
+        raw_rules.update({
+            "CPR_ALGO4_ENTRY_CUTOFF_HOUR": ("integer_range", (0, 23)),
+            "CPR_ALGO4_ENTRY_CUTOFF_MINUTE": ("integer_range", (0, 59)),
+        })
 
     for name, (rule, bounds) in raw_rules.items():
         raw = os.getenv(name)
@@ -258,9 +286,13 @@ def _live_config_errors(
             continue
         if rule == "positive" and value <= 0:
             errors.append(f"{name} must be positive")
-        elif rule == "positive_integer" and (value <= 0 or not value.is_integer()):
+        elif rule == "positive_integer" and (
+            value <= 0 or not value.is_integer()
+        ):
             errors.append(f"{name} must be a positive integer")
-        elif rule == "nonnegative_integer" and (value < 0 or not value.is_integer()):
+        elif rule == "nonnegative_integer" and (
+            value < 0 or not value.is_integer()
+        ):
             errors.append(f"{name} must be a non-negative integer")
         elif rule == "integer_range":
             if bounds is None:  # pragma: no cover - every such rule ships bounds
@@ -288,14 +320,16 @@ def _live_config_errors(
     ):
         errors.append("resolved max-loss must be finite and positive")
 
-    ltp_age_bound = globals().get("MARKET_DATA_MAX_LTP_AGE_SECONDS")
+    ltp_age_bound = _runtime_setting("MARKET_DATA_MAX_LTP_AGE_SECONDS")
     if (
         isinstance(ltp_age_bound, bool)
         or not isinstance(ltp_age_bound, (int, float))
         or not math.isfinite(float(ltp_age_bound))
         or float(ltp_age_bound) <= 0
     ):
-        errors.append("resolved MARKET_DATA_MAX_LTP_AGE_SECONDS must be finite and positive")
+        errors.append(
+            "resolved MARKET_DATA_MAX_LTP_AGE_SECONDS must be finite and positive"
+        )
 
     start_hour = getattr(worker, "trading_start_hour", None)
     start_minute = getattr(worker, "trading_start_minute", None)
@@ -327,7 +361,7 @@ def _live_config_errors(
 
     if normalized_prefix in _RISK_BUDGET_PREFIXES:
         budget_name = f"{normalized_prefix}_RISK_BUDGET"
-        budget = globals().get(budget_name)
+        budget = _runtime_setting(budget_name)
         if (
             isinstance(budget, bool)
             or not isinstance(budget, (int, float))
@@ -336,14 +370,25 @@ def _live_config_errors(
         ):
             errors.append(f"resolved {budget_name} must be finite and positive")
         max_lots_name = f"{normalized_prefix}_MAX_LOTS"
-        max_lots = globals().get(max_lots_name)
-        if isinstance(max_lots, bool) or not isinstance(max_lots, int) or max_lots <= 0:
+        max_lots = _runtime_setting(max_lots_name)
+        if (
+            isinstance(max_lots, bool)
+            or not isinstance(max_lots, int)
+            or max_lots <= 0
+        ):
             errors.append(f"resolved {max_lots_name} must be a positive integer")
 
     if normalized_prefix == "SL_HUNTING":
-        cooldown = getattr(signal_gen_module, "SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES", None)
-        if isinstance(cooldown, bool) or not isinstance(cooldown, int) or cooldown < 0:
-            errors.append("resolved SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES must be a non-negative integer")
+        cooldown = _runtime_setting("SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES")
+        if (
+            isinstance(cooldown, bool)
+            or not isinstance(cooldown, int)
+            or cooldown < 0
+        ):
+            errors.append(
+                "resolved SL_HUNTING_POST_EXIT_COOLDOWN_MINUTES must be a "
+                "non-negative integer"
+            )
 
         no_new_entry_hour = getattr(worker, "no_new_entry_hour", None)
         no_new_entry_minute = getattr(worker, "no_new_entry_minute", None)
@@ -356,19 +401,21 @@ def _live_config_errors(
             and 0 <= no_new_entry_hour <= 23
             and 0 <= no_new_entry_minute <= 59
         ):
-            errors.append("resolved SL Hunting no-new-entry cutoff must be a valid HH:MM value")
+            errors.append(
+                "resolved SL Hunting no-new-entry cutoff must be a valid HH:MM value"
+            )
 
     if normalized_prefix == "CPR_ALGO4":
         # Paper quietly falls back to TARGET / the 15:00 cutoff; live refuses.
-        exit_mode_raw = globals().get("CPR_ALGO4_EXIT_MODE_RAW")
+        exit_mode_raw = _runtime_setting("CPR_ALGO4_EXIT_MODE_RAW")
         if exit_mode_raw not in CPR_ALGO4_LOGIC.EXIT_MODES:
             errors.append("CPR_ALGO4_EXIT_MODE must be TARGET or TRAIL")
-        config_error = globals().get("CPR_ALGO4_CONFIG_ERROR")
+        config_error = _runtime_setting("CPR_ALGO4_CONFIG_ERROR")
         if config_error:
             errors.append(f"CPR Algo 4 configuration was rejected: {config_error}")
         entry_cutoff = (
-            globals().get("CPR_ALGO4_ENTRY_CUTOFF_HOUR"),
-            globals().get("CPR_ALGO4_ENTRY_CUTOFF_MINUTE"),
+            _runtime_setting("CPR_ALGO4_ENTRY_CUTOFF_HOUR"),
+            _runtime_setting("CPR_ALGO4_ENTRY_CUTOFF_MINUTE"),
         )
         start = (getattr(worker, "trading_start_hour", None), getattr(worker, "trading_start_minute", None))
         square_off = (getattr(worker, "square_off_hour", None), getattr(worker, "square_off_minute", None))
@@ -376,18 +423,21 @@ def _live_config_errors(
         if not all(isinstance(value, int) and not isinstance(value, bool) for value in clocks):
             errors.append("resolved CPR Algo 4 entry cutoff must be a valid HH:MM value")
         elif not start < entry_cutoff <= square_off:
-            errors.append("CPR Algo 4 entry cutoff must be after the trading start and no later than the square-off")
+            errors.append(
+                "CPR Algo 4 entry cutoff must be after the trading start and no later "
+                "than the square-off"
+            )
 
     if normalized_prefix == "BTST":
         # A malformed BTST_*_TIME runs PAPER on its default; live refuses.
-        btst_config_error = globals().get("BTST_CONFIG_ERROR")
+        btst_config_error = _runtime_setting("BTST_CONFIG_ERROR")
         if btst_config_error:
             errors.append(f"BTST configuration was rejected: {btst_config_error}")
         # Range checks on the config the worker will actually trade with. Each
         # message is fixed vocabulary (no values), safe for logs and Telegram.
-        btst_config = getattr(worker, "config", None) or globals().get("BTST_CONFIG")
+        btst_config = getattr(worker, "config", None) or _runtime_setting("BTST_CONFIG")
         errors.extend(_btst_config_range_errors(btst_config))
-        last_entry = getattr(globals().get("BTST_CONFIG"), "last_entry_minute", None)
+        last_entry = getattr(_runtime_setting("BTST_CONFIG"), "last_entry_minute", None)
         cutoff_h = getattr(worker, "square_off_hour", None)
         cutoff_m = getattr(worker, "square_off_minute", None)
         if (
@@ -397,7 +447,8 @@ def _live_config_errors(
             and last_entry > cutoff_h * 60 + cutoff_m
         ):
             errors.append(
-                f"BTST_LAST_ENTRY_TIME must not be later than BTST's {cutoff_h:02d}:{cutoff_m:02d} square-off"
+                "BTST_LAST_ENTRY_TIME must not be later than BTST's "
+                f"{cutoff_h:02d}:{cutoff_m:02d} square-off"
             )
         # The account audit matches a carried leg by the broker's product
         # label. Kotak, Zerodha and mStock report "NRML"; the other adapters

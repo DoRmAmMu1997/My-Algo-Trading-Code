@@ -10812,6 +10812,30 @@ class TestStartupLiveExposureWiring(unittest.TestCase):
             errors,
         )
 
+    def test_valid_risk_budget_settings_pass_the_live_gate(self):
+        """A clean config must not be refused for its own risk budget or lot cap.
+
+        The sibling tests only prove an error APPEARS for a bad value, so they
+        stayed green when the split moved `<PREFIX>_RISK_BUDGET` / `_MAX_LOTS`
+        out of the module whose `globals()` the gate read: every risk-budget
+        strategy was then refused live with a "resolved ..." error. This pins
+        the other direction -- the resolved defaults are accepted.
+        """
+        workers = {
+            "PROFIT_SHOOTER": "ProfitShooter",
+            "GOLDMINE": "Goldmine",
+            "MONEY_MACHINE": "MoneyMachine",
+            "SL_HUNTING": "SL Hunting AI",
+        }
+        for prefix, strategy_name in workers.items():
+            worker = self._Worker(strategy_name)
+            worker.no_new_entry_hour = 10
+            worker.no_new_entry_minute = 30
+            with self.subTest(prefix=prefix):
+                errors = master_file._live_config_errors(worker, prefix)
+                resolved = [error for error in errors if error.startswith("resolved ")]
+                self.assertEqual(resolved, [], f"{prefix}: {errors}")
+
     def test_risk_budget_max_lots_must_be_a_positive_integer_for_live(self):
         worker = self._Worker("ProfitShooter")
         with patch.dict(os.environ, {"PROFIT_SHOOTER_MAX_LOTS": "2.5"}):
