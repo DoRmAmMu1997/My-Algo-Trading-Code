@@ -56,7 +56,7 @@ external = ["BLE"]
 # B017: tests intentionally assert on bare Exception for defensive paths.
 # RUF012: test fakes use mutable class attributes as fixtures.
 # Every suite lives under Tests/ (mirroring the source tree); the glob covers
-# them all, and the master suite is named explicitly for discoverability.
+# them all; the runner facade suite is also named explicitly for discoverability.
 "**/test_*.py" = ["B017", "RUF012"]
 "Tests/test_nifty_multi_strategy_master.py" = ["B017", "RUF012"]
 # Reference-only backtests keep the deliberate sys.path-before-import pattern.

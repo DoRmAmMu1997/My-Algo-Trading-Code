@@ -55,13 +55,15 @@ jobs:
         run: python -m pre_commit validate-config .pre-commit-config.yaml
 
       - name: Run branch-enabled test coverage
-        # Every suite lives under Tests/, mirroring the source tree. The master is
-        # importlib-loaded because its filename has spaces. Append every suite into
-        # one branch-enabled runtime report, then enforce the 54.7% repository
-        # baseline plus the stricter per-safety/broker budgets.
+        # Every suite lives under Tests/, mirroring the source tree. The runner's
+        # suites (the facade test plus Tests/trading_runtime/, which mirrors the
+        # trading_runtime package) share one importlib-loaded copy of the runner
+        # with dhanhq patched, so they get their OWN process, ahead of the rest.
+        # Append every suite into one branch-enabled runtime report, then enforce
+        # the overall floor plus the stricter per-safety/broker budgets.
         run: |
           python -m coverage erase
-          python -m coverage run -m unittest Tests.test_nifty_multi_strategy_master
+          python -m coverage run -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q
           python -m coverage run --append -m unittest Tests.test_market_data_health
           python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
           python -m coverage json -o coverage.json
