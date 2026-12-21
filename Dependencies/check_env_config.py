@@ -108,9 +108,14 @@ def env_keys_read_by(path: Path) -> set[str]:
 
 
 def source_files(repo_root: Path) -> list[Path]:
-    """The modules whose `_env_*` calls define the configuration surface."""
+    """The modules whose `_env_*` calls define the configuration surface.
+
+    The runner implementation lives under ``trading_runtime``; scan it
+    recursively so focused runtime modules stay part of this audit.
+    """
     files = [repo_root / "nifty_multi_strategy_master.py"]
     files += sorted((repo_root / "Dependencies").glob("*.py"))
+    files += sorted((repo_root / "trading_runtime").rglob("*.py"))
     return [path for path in files if path.is_file()]
 
 

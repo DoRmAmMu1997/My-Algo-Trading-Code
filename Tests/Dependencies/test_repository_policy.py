@@ -1212,6 +1212,13 @@ def test_every_env_setting_the_code_reads_is_documented_in_env_example():
     )
 
 
+def test_env_source_discovery_includes_the_runtime_package():
+    """The audit must scan code extracted from the root runner."""
+    paths = {path.relative_to(ROOT).as_posix() for path in source_files(ROOT)}
+    assert "trading_runtime/config.py" in paths
+    assert "trading_runtime/workers/atm.py" in paths
+
+
 def test_coverage_threshold_checker_enforces_safety_and_broker_budgets():
     path = ROOT / "scripts/check_coverage_thresholds.py"
     spec = importlib.util.spec_from_file_location("check_coverage_thresholds", path)

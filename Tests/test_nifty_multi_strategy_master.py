@@ -11496,17 +11496,26 @@ class TestCPRAIMasterImportBoundary(unittest.TestCase):
 
     def test_lazy_codex_runner_reuses_the_master_agent_result_types(self):
         """Delayed runner imports must not create a second agent module copy."""
-
-        runner_module = importlib.import_module("cpr_ai_codex_runner")
-
-        self.assertIs(
-            runner_module.CPRAgentRunResult,
-            master_file.CPR_AI_AGENT_LOGIC.CPRAgentRunResult,
-        )
-        self.assertIs(
-            runner_module.CPRToolCallRecord,
-            master_file.CPR_AI_AGENT_LOGIC.CPRToolCallRecord,
-        )
+        # Other CPR tests import this module during pytest collection, before
+        # the master installs its production ``cpr_ai_agent`` alias. Exercise
+        # the delayed import with a fresh runner module so the test checks the
+        # production boundary instead of whichever collection order ran first.
+        cached_runner = sys.modules.pop("cpr_ai_codex_runner", None)
+        try:
+            runner_module = importlib.import_module("cpr_ai_codex_runner")
+            self.assertIs(
+                runner_module.CPRAgentRunResult,
+                master_file.CPR_AI_AGENT_LOGIC.CPRAgentRunResult,
+            )
+            self.assertIs(
+                runner_module.CPRToolCallRecord,
+                master_file.CPR_AI_AGENT_LOGIC.CPRToolCallRecord,
+            )
+        finally:
+            if cached_runner is None:
+                sys.modules.pop("cpr_ai_codex_runner", None)
+            else:
+                sys.modules["cpr_ai_codex_runner"] = cached_runner
 
 
 _TREND_DAY_CANDIDATE = {
