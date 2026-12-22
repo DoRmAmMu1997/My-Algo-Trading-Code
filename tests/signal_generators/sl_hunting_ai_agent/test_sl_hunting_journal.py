@@ -7,6 +7,7 @@ import json
 import pandas as pd
 from sl_hunting_journal import (
     TradeJournal,
+    append_decision,
     build_entry_context,
     followed_method,
     make_entry_record,
@@ -154,7 +155,7 @@ def test_decision_log_records_holds_and_actions(tmp_path):
     trade journal never records (no trade)."""
     from types import SimpleNamespace
 
-    from sl_hunting_journal import append_decision, make_decision_record
+    from sl_hunting_journal import make_decision_record
 
     df = _two_day()
     hold = SimpleNamespace(action="HOLD", confidence=2, setup="none", stop=0, target=0,
@@ -175,3 +176,31 @@ def test_decision_log_records_holds_and_actions(tmp_path):
     assert json.loads(lines[0])["action"] == "HOLD"               # the HOLD is captured
     second = json.loads(lines[1])
     assert second["action"] == "ENTER_LONG" and second["stop"] == 24985.0
+
+
+def test_journal_rows_never_store_a_credential(tmp_path):
+    """The agent's reasons can quote an SDK error; the row must keep its words but not a key."""
+    key = "sk-" + "ant-api03-" + "A" * 24
+    reason = f"first decision of session: flat; SDK said {key} is invalid"
+
+    append_decision(str(tmp_path / "decisions.jsonl"), {"session": "2026-12-22", "reasoning": reason})
+    journal = TradeJournal(str(tmp_path / "journal.jsonl"))
+    journal.close_trade(journal.open_trade({"reasoning": reason, "stop": 1.0}), {"points": 2.0})
+
+    for name in ("decisions.jsonl", "journal.jsonl"):
+        row = json.loads((tmp_path / name).read_text(encoding="utf-8"))
+        assert row["reasoning"] == "first decision of session: flat; SDK said <redacted> is invalid"
+
+
+def test_a_long_reason_is_cleaned_before_it_is_cut():
+    """Cutting at 500 characters first would leave the start of a key that no rule recognises."""
+    from types import SimpleNamespace
+
+    from sl_hunting_journal import make_decision_record, make_entry_record
+
+    reason = "x" * 490 + " sk-" + "ant-api03-" + "A" * 24
+    decision = make_decision_record(SimpleNamespace(action="HOLD", reasoning=reason), _two_day(), None)
+    entry = make_entry_record(direction="LONG", setup="s", confidence=1, stop=1.0, target=2.0, reasoning=reason,
+                              entry_underlying=1.5, lots=1, nifty_df=_two_day())
+    for row in (decision, entry):
+        assert "sk-" not in row["reasoning"] and len(row["reasoning"]) <= 500

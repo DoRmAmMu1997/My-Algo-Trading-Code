@@ -33,6 +33,8 @@ from broker_contract import (
     PositionDetailClient,
 )
 
+from dependencies.secret_redaction import redact_text
+
 INSTRUMENT_CSV = (
     "instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,"
     "tick_size,lot_size,instrument_type,segment,exchange\n"
@@ -187,6 +189,8 @@ def test_interactive_login_uses_password_then_otp_or_totp(
     assert next(call[3] for call in session.calls if call[1] == exchange_path) == expected_form
     shown = caplog.text + capsys.readouterr().out
     assert "hunter2-password" not in shown and "fresh.jwt.token_1" not in shown
+    later = redact_text("a later error: hunter2-password fresh.jwt.token_1")
+    assert "hunter2" not in later and "fresh.jwt" not in later
 
 
 def test_refused_password_login_never_echoes_the_password(monkeypatch, caplog) -> None:

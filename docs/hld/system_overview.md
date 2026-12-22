@@ -182,7 +182,7 @@ repository (90%; see [`../lld/testing_and_ci.md`](../lld/testing_and_ci.md)):
 | `risk_sizing.py` | Fail-closed lot sizing against a rupee budget |
 | `next_open_entry.py` | One-bar lifetime and price rebasing for `NEXT_OPEN` signals |
 | `order_splitting.py` | Split oversized orders into exchange-legal chunks |
-| `secret_redaction.py` | Scrub credentials from every log record |
+| `secret_redaction.py` | Scrub credentials from logs, crash reports, alerts and journals |
 | `diagnostic_preflight.py` | Local checks shared by the four broker diagnostics |
 
 ---
@@ -303,7 +303,7 @@ descending order of how much they can cost:
 | **Feed goes stale** | `MarketDataHealth` (10s LTP / 150s bar / 30s liquidation thresholds) | Refuse new entries; liquidate open positions past the liquidation threshold. |
 | **Malformed candle** | `validate_ohlc_frame` | Reject the snapshot; do not publish it. Strategies see the last good data, never a bad one. |
 | **Exposure present at startup** | `startup_exposure` read-only audit of orders *and* positions | Do not start live workers into a book this process did not create. |
-| **Credentials in a log** | `install_redaction_filter` on the root logger | Scrubbed before the record reaches the console or file, including exception tracebacks and lazy `%s` args. |
+| **Credentials in a log, alert or crash report** | `protect_process_output()` on the root logger and Python's crash hooks; broker reasons clean themselves | Scrubbed before the text reaches the console, a file or Telegram, including exception tracebacks and lazy `%s` args. |
 | **AI agent errors** | any SDK/agent exception | Becomes a safe HOLD. The separate mechanical risk loop keeps checking stop, target, max-loss, stale data and square-off regardless. |
 | **Config typo** | `_live_config_errors` at startup, `algo.py check-env` on demand | Malformed size knobs block that strategy from live (paper falls back to 1). |
 

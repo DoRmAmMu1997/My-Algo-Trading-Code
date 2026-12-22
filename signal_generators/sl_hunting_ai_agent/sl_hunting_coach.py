@@ -30,6 +30,7 @@ import sys
 from collections import deque
 from collections.abc import Awaitable
 from datetime import date, datetime
+from pathlib import Path
 from typing import Any, Literal
 
 from pydantic import ValidationError, field_validator, model_validator
@@ -43,6 +44,14 @@ from sl_hunting_lessons import (
     load_lessons,
     promote,
 )
+
+# The shared redaction helper lives in dependencies/, at the repository root. A script
+# started from this folder does not have that root on its import path, so add it.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from dependencies.secret_redaction import protect_process_output  # noqa: E402
 
 logger = logging.getLogger("sl_hunting_coach")
 
@@ -493,6 +502,7 @@ def main(argv: list[str] | None = None) -> int:
     live store. Returns 0, the "all went well" exit code.
     """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    protect_process_output()
     parser = argparse.ArgumentParser(description="SL Hunting reflection coach (human-gated lessons).")
     parser.add_argument("--reflect", action="store_true", help="Read the journal and propose lessons (default).")
     parser.add_argument("--list", action="store_true", help="List proposed + live lessons and exit.")

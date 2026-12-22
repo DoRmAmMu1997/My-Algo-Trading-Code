@@ -48,6 +48,9 @@ from sl_hunting_indicators import prepare_candles
 from sl_hunting_journal import TradeJournal, make_entry_record
 from sl_hunting_lessons import format_lessons, load_lessons
 
+# Works because importing sl_hunting_journal put the repository root on the path.
+from dependencies.secret_redaction import protect_process_output
+
 logger = logging.getLogger("sl_hunting_runner")
 
 # Default journal path: <repo root>/backtest_outputs/ (gitignored).
@@ -228,6 +231,7 @@ def main(argv: list[str] | None = None) -> int:
     when there were too few bars to start.
     """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    protect_process_output()
 
     parser = argparse.ArgumentParser(description="Standalone PAPER runner for the SL Hunting AI Agent.")
     src = parser.add_mutually_exclusive_group()

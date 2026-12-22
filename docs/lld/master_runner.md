@@ -28,8 +28,8 @@ Everything between those two statements is supervision.
 main()
   │
   1. setup_logging()
-  │     └─ install_redaction_filter(environment_secrets(os.environ)) on the ROOT logger
-  │        ── so every record from here on is scrubbed, including tracebacks
+  │     └─ protect_process_output(): every .env secret, the ROOT logger, crash reports
+  │        ── so everything written from here on is scrubbed, including tracebacks
   │
   2. read + validate configuration
   │     ├─ _env_str / _env_bool / _env_int / _env_float      (plain knobs)

@@ -65,6 +65,8 @@ else:
         validate_ohlc_frame,
     )
 
+from dependencies.secret_redaction import protect_process_output  # noqa: E402
+
 # Credentials live in dependencies/.env like everywhere else in this repo.
 # Without this the extractors could only see variables already exported in the
 # shell, which is why they silently refused to run. `override=False` keeps a
@@ -947,6 +949,8 @@ def run_index_fetcher(defaults: IndexFetchDefaults) -> None:
     3. Download all chunks
     4. Save the final CSV
     """
+    # A failed download ends in a Python crash report, which can quote the request.
+    protect_process_output()
     args = parse_args(defaults)
 
     if not args.client_id or not args.access_token:

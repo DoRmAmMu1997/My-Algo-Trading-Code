@@ -983,8 +983,10 @@ def test_decision_log_and_order_free_smokes_keep_only_sanitized_host_evidence(tm
     outcome = CPRHostPolicy().validate(_context(), _proposal("HOLD", "SIDEWAYS", "NONE"))
     frozen = _context()
     frozen["market_structure"]["trend_day_candidate"]["reason"] = "confluence_too_low"
+    api_key = "sk-" + "A" * 24
     frozen["position_state"] = {
         "is_flat": True,
+        "note": f"rejected {api_key}",  # an innocent field name, but not innocent text
         "access_token": "secret",
         "accessTokens": ["secret-plural"],
         "auth": "secret-auth",
@@ -1004,6 +1006,7 @@ def test_decision_log_and_order_free_smokes_keep_only_sanitized_host_evidence(tm
     raw = path.read_text(encoding="utf-8")
     row = json.loads(raw)
     assert "secret" not in raw
+    assert row["frozen_context"]["position_state"]["note"] == "rejected <redacted>"
     assert row["validation"]["code"] == "accepted_hold"
     assert row["inference_attempts"] == 1
     # The frozen candidate is kept whole so a vetoed or rejected bar can be

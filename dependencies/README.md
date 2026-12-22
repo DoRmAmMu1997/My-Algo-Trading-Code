@@ -20,7 +20,7 @@ dependencies/
 ├── trading_lifecycle.py     # safe live-session stop/square-off state machine
 ├── next_open_entry.py       # "enter at next candle open" pending-entry primitive (Goldmine/Money Machine)
 ├── risk_sizing.py           # shared risk-budget position sizing (whole lots, skip-over-budget)
-├── secret_redaction.py      # strips credentials/tokens from anything headed to logs
+├── secret_redaction.py      # strips credentials/tokens from logs, crash reports, alerts and journals
 ├── diagnostic_preflight.py  # safety checks before a diagnostic test order's typed-YES prompt
 ├── broker_rate_limit.py     # request limiter shared by the broker adapters
 ├── order_splitting.py       # splits an oversized order into chunks the exchange accepts

@@ -359,6 +359,48 @@ class SheetEmptyUpdateDiagnosisTests(unittest.TestCase):
         self.assertIsNone(self._diagnose(values, {"2026-08-31": {"Renko": 1.0}}))
 
 
+class TestTelegramRedaction(unittest.TestCase):
+    """A Telegram message leaves this computer for good, so it must carry no credential."""
+
+    def _send(self, event, response=None):
+        """Handle one event with a fake HTTP call; return what would have been posted."""
+        worker = master_file.TelegramMessageWorker(MagicMock(), MagicMock(), "123:BOT", "42")
+        with patch.object(master_file.requests, "post") as post:
+            post.return_value = response or MagicMock(status_code=200)
+            worker._handle_event(event)
+        return post.call_args.kwargs["json"]["text"]
+
+    def test_a_credential_in_an_error_reason_is_removed_and_the_html_stays_valid(self):
+        jwt = "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJDQU5BUlkifQ.c2lnbmF0dXJl"
+        text = self._send({
+            "action": "EXIT_FAILED", "strategy": "Renko", "mode": "LIVE", "session": "2026-12-22",
+            "reason": f"first exit of session: broker said {jwt} expired",
+        })
+        self.assertNotIn(jwt, text)
+        # Escaped, because Telegram refuses a message containing an unknown <tag>.
+        self.assertIn("first exit of session: broker said &lt;redacted&gt; expired", text)
+
+    def test_an_ordinary_alert_is_sent_unchanged(self):
+        event = {
+            "action": "EXIT", "strategy": "Renko", "mode": "PAPER", "ts": "2026-12-22 15:15:00",
+            "direction": "LONG", "reason": "TARGET", "quantity": 75, "lots": 1, "lot_size": 75, "pnl": 1234.5,
+            "legs": [{"symbol": "NIFTY26D2224150CE", "side": "SELL", "entry_price": 112.55, "exit_price": 129.01}],
+        }
+        self.assertEqual(self._send(dict(event)), master_file.format_trade_message(event))
+
+    def test_a_token_is_not_left_half_visible_when_the_reply_is_cut(self):
+        """The reply is shortened to 300 characters; a token across that border must go too."""
+        token = "123:" + "B" * 40
+        reply = MagicMock(status_code=400, text="x" * 280 + token)
+        worker = master_file.TelegramMessageWorker(MagicMock(), MagicMock(), token, "42")
+        with (
+            patch.object(master_file.requests, "post", return_value=reply),
+            self.assertLogs(worker.log, level="WARNING") as captured,
+        ):
+            worker._send("hello")
+        self.assertNotIn("BBBB", "".join(captured.output))
+
+
 if __name__ == "__main__":
     # `python -m tests.<...>.<this module>` prints one line per test plus a summary.
     sys.exit(0 if _support._run_with_logging(sys.modules[__name__]) else 1)

@@ -1335,7 +1335,7 @@ def run_expired_options_fetcher(defaults: ExpiredOptionsDefaults, argv: Sequence
 
 def install_log_redaction() -> None:
     """
-    Scrub secrets from logs, best-effort.
+    Scrub secrets from logs and crash reports, best-effort.
 
     The repo-wide guard lives in dependencies/. If it cannot be imported (a bare
     checkout, say) the download is still safe to run -- this module never logs a
@@ -1351,4 +1351,4 @@ def install_log_redaction() -> None:
     except Exception:  # noqa: BLE001 - redaction is a hardening layer, not a dependency
         log.debug("secret redaction helper unavailable; continuing without it")
         return
-    redaction.install_redaction_filter(logging.getLogger(), redaction.environment_secrets(os.environ))
+    redaction.protect_process_output()

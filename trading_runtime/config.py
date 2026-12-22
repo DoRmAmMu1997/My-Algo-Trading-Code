@@ -100,11 +100,7 @@ from dependencies.overnight_book import (
     load_overnight_book,
 )
 from dependencies.risk_sizing import SizingDecision
-from dependencies.secret_redaction import (
-    environment_secrets,
-    install_redaction_filter,
-    redact_text,
-)
+from dependencies.secret_redaction import protect_process_output, redact_free_text, redact_text
 from dependencies.session_state import SCHEMA_VERSION as SESSION_STATE_SCHEMA_VERSION
 from dependencies.session_state import (
     SessionStateStore,
@@ -1084,6 +1080,8 @@ def setup_logging() -> logging.Logger:
     """
     configured_logger = logging.getLogger()
     if configured_logger.handlers:
+        # Somebody else set logging up first. Its output needs the guard just as much.
+        protect_process_output()
         return logging.getLogger(LOGGER_NAME)
 
     LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
@@ -1111,7 +1109,9 @@ def setup_logging() -> logging.Logger:
     # and the runner's log is routinely shared when diagnosing a session. Rather
     # than redact the handful of call sites that happen to log such an
     # exception today, the guard covers every call site that will ever exist.
-    install_redaction_filter(configured_logger, environment_secrets(os.environ))
+    # It also covers the crash report of the main program and of every worker
+    # thread, which Python prints without going through logging at all.
+    protect_process_output()
     return logging.getLogger(LOGGER_NAME)
 
 

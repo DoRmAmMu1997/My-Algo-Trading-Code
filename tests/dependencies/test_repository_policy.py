@@ -6,6 +6,7 @@ do not contact package indexes or GitHub; they only validate committed policy.
 
 from __future__ import annotations
 
+import ast
 import importlib.util
 import re
 import shutil
@@ -1190,6 +1191,27 @@ def test_every_committed_design_document_is_linked_from_the_docs_index():
     assert not dangling, (
         "docs/README.md links these documents, which do not exist: " + ", ".join(dangling)
     )
+
+
+def test_every_program_that_sets_up_logging_also_guards_its_output():
+    """Setting up logging without the redaction guard would print credentials unfiltered.
+
+    Nine scripts did exactly that until 2026-12-22. The backtests are left out:
+    they read price files, never log in, and so have no credential to print.
+    """
+    unguarded = []
+    for path in sorted(ROOT.rglob("*.py")):
+        relative = path.relative_to(ROOT)
+        if relative.parts[0] in {"tests", "backtest_files"} or relative.parts[0].startswith((".", "backtest_o")):
+            continue
+        called = {
+            node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+            if isinstance(node, ast.Call)
+        }
+        if called & {"basicConfig", "addHandler"} and "protect_process_output" not in called:
+            unguarded.append(relative.as_posix())
+    assert unguarded == [], "call protect_process_output() after setting up logging in these files"
 
 
 # Names this repository does not get to choose. Everything else is snake_case.

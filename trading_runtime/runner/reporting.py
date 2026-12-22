@@ -31,6 +31,7 @@ from ..config import (
     ROOT_DIR,
     _env_str,
     logger,
+    redact_free_text,
     redact_text,
     requests,
 )
@@ -302,7 +303,7 @@ class TelegramMessageWorker(threading.Thread):
                 "will be dropped. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in "
                 "dependencies/.env to enable."
             )
-        self.log.info("Starting Telegram notifier worker (chat_id=%s).", self.chat_id or "UNSET")
+        self.log.info("Starting Telegram notifier worker (chat id configured: %s).", bool(self.chat_id))
         while not self.stop_event.is_set():
             try:
                 event = self.event_queue.get(timeout=1.0)
@@ -325,9 +326,13 @@ class TelegramMessageWorker(threading.Thread):
     def _handle_event(self, event: dict) -> None:
         """Format one trade event and send it. An event that cannot be formatted is counted as
         failed and skipped; it never stops the notifier.
+
+        The event is cleaned BEFORE formatting. A message leaves this computer for good, so it
+        must not carry a credential from some error text. Cleaning the finished message instead
+        would put "<redacted>" into its HTML, and Telegram rejects a message with an unknown tag.
         """
         try:
-            text = format_trade_message(event)
+            text = format_trade_message(redact_free_text(event))
         except Exception as exc:
             self.failed_count += 1
             self.log.warning("Could not format trade event %s: %s", event, exc)
@@ -359,7 +364,8 @@ class TelegramMessageWorker(threading.Thread):
                     "Telegram API returned HTTP %s on attempt %d: %s",
                     response.status_code,
                     attempt,
-                    redact_text(response.text[:300], (self.bot_token,)),
+                    # Clean first, cut second: cutting first could leave half a token behind.
+                    redact_text(response.text, (self.bot_token,))[:300],
                 )
             except Exception as exc:
                 self.log.warning(

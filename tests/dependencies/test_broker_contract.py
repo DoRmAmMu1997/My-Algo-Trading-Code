@@ -32,6 +32,8 @@ from types import ModuleType
 import pandas as pd
 import pytest
 
+from dependencies.secret_redaction import REDACTED, redact_text
+
 # tests/dependencies/<this file> -> the repository root is two levels up.
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -2886,15 +2888,17 @@ def test_broker_quantity_helpers_require_exact_finite_integers(
 def test_shoonya_login_success_and_missing_credentials_fail_closed(
     shoonya_module: ModuleType,
     monkeypatch,
+    caplog,
 ) -> None:
     """Login accepts only a typed Ok response and never keeps a half-session."""
 
+    caplog.set_level("INFO")
     captured: dict[str, object] = {}
 
     class LoginNoren:
         def login(self, **kwargs):
             captured.update(kwargs)
-            return {"stat": "Ok", "uname": "Test Trader"}
+            return {"stat": "Ok", "uname": "Test Trader", "susertoken": "SHOONYA-SESSION-1"}
 
     for name, value in {
         "SHOONYA_USERID": "USER",
@@ -2912,6 +2916,9 @@ def test_shoonya_login_success_and_missing_credentials_fail_closed(
     assert client.ensure_logged_in() is True
     assert client.is_logged_in is True
     assert captured["twoFA"] == "123456"
+    # Every later log line, alert or crash report must be free of what login produced.
+    assert redact_text("echo SHOONYA-SESSION-1 TOTP-SEED") == f"echo {REDACTED} {REDACTED}"
+    assert "Test Trader" not in caplog.text and "USER" not in caplog.text
 
     for name in (
         "SHOONYA_USERID",
@@ -3033,7 +3040,7 @@ def test_kotak_login_success_normalizes_mobile_and_validates_two_factor(
 
         def totp_login(self, **kwargs):
             captured["login"] = kwargs
-            return {"stat": "Ok"}
+            return {"data": {"token": "KOTAK-VIEW-TOKEN", "sid": "KOTAK-SESSION-ID"}}
 
         def totp_validate(self, **kwargs):
             captured["validate"] = kwargs
@@ -3055,6 +3062,9 @@ def test_kotak_login_success_normalizes_mobile_and_validates_two_factor(
     assert client.ensure_logged_in() is True
     assert captured["login"]["mobile_number"] == "+919876543210"
     assert captured["validate"] == {"mpin": "123456"}
+    assert redact_text("KOTAK-VIEW-TOKEN KOTAK-SESSION-ID") == f"{REDACTED} {REDACTED}"
+    # The 6-digit MPIN and TOTP are not matched by value: they look like quantities.
+    assert redact_text("quantity 123456") == "quantity 123456"
     assert kotak_module.KotakExecutionClient._normalize_mobile("919876543210") == "+919876543210"
     assert kotak_module.KotakExecutionClient._normalize_mobile("+919876543210") == "+919876543210"
     assert kotak_module.KotakExecutionClient._normalize_mobile("unexpected") == "unexpected"
@@ -3247,6 +3257,7 @@ def test_flattrade_browser_token_exchange_is_validated_before_login(
 
     assert client.ensure_logged_in() is True
     assert client._access_token == "DAILY-TOKEN"
+    assert redact_text("DAILY-TOKEN REQUEST-CODE") == f"{REDACTED} {REDACTED}"
     expected_digest = flattrade_module.hashlib.sha256(
         b"API-KEYREQUEST-CODEAPI-SECRET"
     ).hexdigest()

@@ -110,7 +110,7 @@ from broker_contract import (  # noqa: E402
 )
 from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
-from dependencies.secret_redaction import redact_text  # noqa: E402
+from dependencies.secret_redaction import redact_text, register_secrets  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -576,6 +576,8 @@ class MstockExecutionClient:
             log.error("mStock login aborted: no password supplied.")
             return False
         secrets: tuple[str, ...] = (self._api_key, password)
+        # From here on these must not appear in any log, alert or crash report.
+        register_secrets((*secrets, username))
         if not self._login_step(
             "password login",
             "/connect/login",
@@ -605,6 +607,7 @@ class MstockExecutionClient:
                 log.error("mStock login returned no access token.")
             return False
 
+        register_secrets((token,))
         self._access_token = token
         if not self._validate_session_locked():
             self._access_token = ""

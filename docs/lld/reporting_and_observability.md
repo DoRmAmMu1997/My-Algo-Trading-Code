@@ -94,15 +94,15 @@ a safe no-op that never disturbs shutdown.
 `setup_logging()` returns the root logger with two things attached:
 
 1. Console + append-mode file handlers.
-2. **`install_redaction_filter(environment_secrets(os.environ))`** — see
-   [`risk_and_safety.md`](risk_and_safety.md) §8. Every record is scrubbed,
-   including lazy `%s` args and exception tracebacks.
+2. **`protect_process_output()`** — see [`risk_and_safety.md`](risk_and_safety.md)
+   §8. Every record is scrubbed, including lazy `%s` args and exception
+   tracebacks, and so is the report Python prints when a thread crashes.
 
 Conventions:
 
 - Library code uses a module-level `logging.getLogger(__name__)`, **never
   `print()`**.
-- Do not hand-redact new call sites; the root filter covers them.
+- Do not hand-redact new log calls; the root filter covers them.
 - `*.log` is gitignored.
 
 The log is load-bearing, not decorative: the EOD sheet is derived from it (§3),
@@ -227,7 +227,8 @@ gitignored — it holds live position and P&L detail.
 - `tests/test_nifty_multi_strategy_master.py` covers `format_trade_message`,
   the queue worker, `_parse_eod_pnl_by_day`, `_compute_pnl_sheet_updates` and
   the PAPER/LIVE/MIXED labelling.
-- `tests/dependencies/test_secret_redaction.py` covers the redaction filter.
+- `tests/dependencies/test_secret_redaction.py` and `test_secret_redaction_gaps.py`
+  cover the redaction layer.
 - `tests/dependencies/test_session_state.py` covers the state module's own
   rules (atomicity, concurrency, resume eligibility); the runner's half — the
   `publish_trade_event` hook, snapshots and resume — is in

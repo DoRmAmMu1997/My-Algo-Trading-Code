@@ -26,6 +26,8 @@ import kotak_execution as ke  # handles sys.path to the SDK + loads .env
 from broker_contract import OrderResult, OrderStatus
 from diagnostic_preflight import validate_quantity_for_lot
 
+from dependencies.secret_redaction import protect_process_output, redact_text
+
 # Kotak's contract master spells the lot-size column differently across master
 # revisions, so try the known forms rather than hard-coding one. An unknown
 # column yields 0, which makes the shared quantity check a no-op instead of
@@ -102,7 +104,7 @@ def _print_indeterminate(stage, result, symbol, quantity, detail=""):
             f"remaining={result.remaining_quantity} reason={result.reason}"
         )
     else:
-        evidence = f"untyped_result={result!r}"
+        evidence = f"untyped_result={redact_text(repr(result))}"
     if detail:
         evidence = f"{detail}; {evidence}"
     print(f"  !! {stage} EXPOSURE IS INDETERMINATE: {evidence}")
@@ -133,7 +135,7 @@ def place_round_trip_test_order(client, symbol, qty, broker="Kotak"):
     try:
         entry = client.place_market_order(symbol=symbol, side="BUY", quantity=qty, product_type="INTRADAY")
     except Exception as exc:
-        _print_indeterminate("ENTRY", None, symbol, qty, detail=f"client raised {exc}")
+        _print_indeterminate("ENTRY", None, symbol, qty, detail=f"client raised {redact_text(exc)}")
         return False
     if _is_zero_fill_rejection(entry, qty):
         print(f"  ENTRY rejected with zero fill: {entry.reason}\n  No position opened.")
@@ -146,7 +148,7 @@ def place_round_trip_test_order(client, symbol, qty, broker="Kotak"):
     try:
         ex = client.place_market_order(symbol=symbol, side="SELL", quantity=qty, product_type="INTRADAY")
     except Exception as exc:
-        _print_indeterminate("EXIT", None, symbol, qty, detail=f"client raised {exc}")
+        _print_indeterminate("EXIT", None, symbol, qty, detail=f"client raised {redact_text(exc)}")
         return False
     if _is_zero_fill_rejection(ex, qty):
         print(f"  !! EXIT rejected with zero fill: {ex.reason}")
@@ -174,6 +176,7 @@ def main():
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s",
     )
+    protect_process_output()  # This output is meant to be shared when asking for help.
     client = ke.kotak_execution_client
     print("Logging in (you'll be prompted for a TOTP)...")
     if not client.preload_scrip_master():

@@ -35,6 +35,8 @@ import dhan_execution as de
 from broker_contract import OrderResult, OrderStatus
 from diagnostic_preflight import validate_quantity_for_lot
 
+from dependencies.secret_redaction import protect_process_output, redact_text
+
 
 def build_parser() -> argparse.ArgumentParser:
     """Build the parser used directly and through ``algo.py diagnose``.
@@ -206,11 +208,11 @@ def check_entry_margin(
             ),
         )
     except Exception as exc:
-        return (True, f"Margin pre-check could not run ({exc}); continuing.")
+        return (True, f"Margin pre-check could not run ({redact_text(exc)}); continuing.")
 
     outcome, data, reason = de._classify_envelope(envelope)
     if outcome != "ok" or not isinstance(data, dict):
-        return (True, f"Margin pre-check was inconclusive ({outcome}: {reason}); continuing.")
+        return (True, f"Margin pre-check was inconclusive ({outcome}: {redact_text(reason)}); continuing.")
 
     # Affordability is decided by comparing the two balances DIRECTLY.
     #
@@ -282,7 +284,7 @@ def place_round_trip_test_order(client: Any, symbol: str, quantity: int) -> bool
             product_type="INTRADAY",
         )
     except Exception as exc:
-        print(f"  ENTRY EXPOSURE IS INDETERMINATE: client raised {exc}")
+        print(f"  ENTRY EXPOSURE IS INDETERMINATE: client raised {redact_text(exc)}")
         print(
             f"  !! A LIVE long position in {symbol} (qty={quantity}) MAY BE OPEN. "
             "CHECK DHAN BEFORE RETRYING OR PLACING ANOTHER ORDER."
@@ -305,7 +307,7 @@ def place_round_trip_test_order(client: Any, symbol: str, quantity: int) -> bool
             product_type="INTRADAY",
         )
     except Exception as exc:
-        print(f"  !! EXIT EXPOSURE IS INDETERMINATE: client raised {exc}")
+        print(f"  !! EXIT EXPOSURE IS INDETERMINATE: client raised {redact_text(exc)}")
         print(
             f"  !! A LIVE long position in {symbol} (qty={quantity}) MAY BE OPEN. "
             "CHECK DHAN AND SQUARE IT OFF MANUALLY NOW."
@@ -364,7 +366,7 @@ def _print_indeterminate(
             f"remaining={result.remaining_quantity} reason={result.reason}"
         )
     else:
-        evidence = f"untyped_result={result!r}"
+        evidence = f"untyped_result={redact_text(repr(result))}"
     print(f"  !! {stage} EXPOSURE IS INDETERMINATE: {evidence}")
     print(
         f"  !! Check {symbol} qty={quantity} in Dhan before retrying or "
@@ -401,6 +403,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s",
     )
+    protect_process_output()  # This output is meant to be shared when asking for help.
     client = de.dhan_execution_client
     try:
         # ``preload_scrip_master`` authenticates first, then loads the local
@@ -475,7 +478,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return 0 if place_round_trip_test_order(client, resolved, args.qty) else 1
     except Exception as exc:
-        print(f"Dhan diagnostic failed: {exc}", file=sys.stderr)
+        print(f"Dhan diagnostic failed: {redact_text(exc)}", file=sys.stderr)
         return 1
     finally:
         # Also runs on parse/resolution/order exceptions. Dhan documents no

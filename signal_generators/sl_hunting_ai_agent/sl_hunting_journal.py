@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -28,6 +30,15 @@ from sl_hunting_indicators import (
     fibo_levels,
     pivot_and_levels,
 )
+
+# The shared redaction helper lives in dependencies/, at the repository root. The
+# runner already has that root on the import path; a script started from this folder
+# does not, so add it.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from dependencies.secret_redaction import redact_free_text  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -78,6 +89,14 @@ def followed_method(context: dict[str, Any], direction: str) -> bool:
     return any(p.get("direction") == want for p in context.get("confirmed_patterns", []))
 
 
+def _short_reasoning(text: object) -> str:
+    """Return the agent's reasoning, cleaned and at most 500 characters long.
+
+    Clean first, cut second: half of a credential no longer matches any rule.
+    """
+    return str(redact_free_text(str(text)))[:500]
+
+
 def make_entry_record(
     *,
     direction: str,
@@ -101,7 +120,7 @@ def make_entry_record(
         "confidence": confidence,
         "stop": round(float(stop or 0.0), 2),
         "target": round(float(target or 0.0), 2),
-        "reasoning": str(reasoning)[:500],
+        "reasoning": _short_reasoning(reasoning),
         "entry_underlying": round(float(entry_underlying or 0.0), 2),
         "lots": int(lots or 0),
         "context": ctx,
@@ -161,7 +180,7 @@ def make_decision_record(
         "setup": getattr(decision, "setup", ""),
         "stop": round(float(getattr(decision, "stop", 0.0) or 0.0), 2),
         "target": round(float(getattr(decision, "target", 0.0) or 0.0), 2),
-        "reasoning": str(getattr(decision, "reasoning", ""))[:500],
+        "reasoning": _short_reasoning(getattr(decision, "reasoning", "")),
         "model_used": getattr(decision, "model_used", ""),
         "context": ctx,
     }
@@ -178,7 +197,8 @@ def append_decision(path: str, record: dict[str, Any]) -> None:
         if parent:
             os.makedirs(parent, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, default=str) + "\n")
+            # The agent's reasons can quote an error message, so clean the row first.
+            f.write(json.dumps(redact_free_text(record), default=str) + "\n")
     except OSError:
         logger.warning("Could not append to decisions log %s", path, exc_info=True)
 
@@ -234,7 +254,7 @@ class TradeJournal:
         row = {**entry, "outcome": out}
         try:
             with open(self.path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, default=str) + "\n")
+                f.write(json.dumps(redact_free_text(row), default=str) + "\n")
         except OSError:
             logger.warning("Could not append to journal %s", self.path, exc_info=True)
         return row

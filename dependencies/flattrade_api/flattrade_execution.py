@@ -66,11 +66,15 @@ import pandas as pd
 import requests
 
 # The broker helpers are loaded by file path and are also executable as
-# standalone diagnostics.  Add their shared ``dependencies`` parent explicitly
-# so the broker-neutral contract imports the same way in both entry points.
+# standalone diagnostics.  Add the shared ``dependencies`` folder (for the bare
+# ``broker_contract`` / ``broker_rate_limit`` names) and the repository root
+# (for ``dependencies.secret_redaction``) explicitly, so both import styles
+# resolve the same way from the runner and from ``python <diagnostic>``.
 _DEPENDENCIES_DIR = Path(__file__).resolve().parent.parent
-if str(_DEPENDENCIES_DIR) not in sys.path:
-    sys.path.insert(0, str(_DEPENDENCIES_DIR))
+_REPO_ROOT = _DEPENDENCIES_DIR.parent
+for _import_root in (_REPO_ROOT, _DEPENDENCIES_DIR):
+    if str(_import_root) not in sys.path:
+        sys.path.insert(0, str(_import_root))
 
 from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
@@ -90,6 +94,8 @@ from broker_contract import (  # noqa: E402
     exact_int,
     normalize_order_result,
 )
+
+from dependencies.secret_redaction import register_secrets  # noqa: E402
 
 # This module and its tests refer to the helper by its historical private name,
 # so keep that binding rather than editing 8-9 call sites and the suites that
@@ -396,6 +402,8 @@ class FlattradeExecutionClient:
         digest = hashlib.sha256(
             f"{api_key}{request_code}{raw_secret}".encode()
         ).hexdigest()
+        # The digest proves the secret, so it is as sensitive as the secret itself.
+        register_secrets((api_key, raw_secret, request_code, digest))
         try:
             session = self._ensure_session_locked()
             started = time.monotonic()
@@ -449,6 +457,7 @@ class FlattradeExecutionClient:
         if not token:
             log.error("Flattrade token exchange returned no access token.")
             return False
+        register_secrets((token,))
         if returned_client and returned_client.upper() != self._client_id.upper():
             log.error("Flattrade token belongs to a different client id; login rejected.")
             return False

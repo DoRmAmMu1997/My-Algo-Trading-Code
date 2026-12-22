@@ -382,14 +382,21 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   `_audit_live_account` is the ONLY caller of `audit_startup_exposure`
   (startup, dashboard promotion, resume after a freeze, shutdown warning -- a test enforces it),
   and a live entry on a declared contract is refused and falls back to paper.
-- **Credential-safe logging:** `setup_logging()` installs `install_redaction_filter` on the root
-  logger with `environment_secrets(os.environ)` (every `.env` value whose KEY looks sensitive, ≥8
-  chars), so **every** record — lazy `%s` args and exception tracebacks included — is scrubbed before
-  it reaches the console or the append-mode log. This matters concretely: dhanhq's marketfeed puts
-  the live access token in its websocket URL, so a connect error would otherwise write it verbatim
-  into a log operators routinely share. Do not hand-redact new call sites; the guard covers them.
-  Short values (a 4-digit MPIN) are deliberately excluded from exact-match replacement — they would
-  blank strike prices and quantities — and are caught by `redact_text`'s `name=value` pass instead.
+- **Credential-safe output:** `setup_logging()` calls `protect_process_output()`
+  (`dependencies/secret_redaction.py`), which registers every `.env` value whose KEY looks sensitive and
+  guards the root logger AND Python's crash reports (main thread and worker threads), so **every**
+  record — lazy `%s` args and exception tracebacks included — is scrubbed before it reaches the console
+  or the append-mode log. This matters concretely: dhanhq's marketfeed puts the live access token in its
+  websocket URL, so a connect error would otherwise write it verbatim into a log operators routinely
+  share. Do not hand-redact new LOG calls; the guard covers them. Four things it cannot do for you:
+  a new program that sets up logging must call `protect_process_output()` right after (a policy test
+  fails otherwise); a login that receives a NEW secret (session token, typed password) must pass it to
+  `register_secrets` / `register_payload_secrets`; a script that `print()`s an error must wrap it in
+  `redact_text`; and new alerts or journal rows go through `redact_free_text`, which never judges by
+  field name. `OrderResult` and `BrokerQueryResult` clean their own `reason`. Short all-digit values
+  (MPIN, OTP) are deliberately not matched by value — they would blank strike prices and quantities —
+  and are caught by `redact_text`'s `name=value` pass instead. The end-of-day Sheet reads P&L back from
+  the log, so check any new pattern against real log lines before adding it.
 - **Code style:** detailed, beginner-friendly module + function docstrings and plain-English inline
   comments — match the existing density. Type hints where practical. `snake_case` functions/modules,
   `PascalCase` classes, `UPPER_SNAKE` constants and env keys. In library code use a module
