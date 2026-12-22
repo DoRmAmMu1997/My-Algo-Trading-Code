@@ -34,6 +34,7 @@ class NiftyCPRCombinedSignalGenerator(CPRSignalGenerator):
     """Full CPR PDF strategy wrapper."""
 
     def __init__(self, config: CPRStrategyConfig | None = None) -> None:
+        """Set up the shared CPR engine with every single-chart rule switched on."""
         super().__init__(
             config=config,
             enabled_algorithms=("ALGO1", "ALGO2_ZONE", "RSI_DIVERGENCE"),

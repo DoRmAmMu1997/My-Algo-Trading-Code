@@ -24,6 +24,7 @@ class NiftyCPRAlgo2SignalGenerator(CPRSignalGenerator):
     """CPR Algo 2 only: sideways zones plus RSI divergence reversals."""
 
     def __init__(self, config: CPRStrategyConfig | None = None) -> None:
+        """Set up the shared CPR engine with only the zone and RSI-divergence rules switched on."""
         super().__init__(config=config, enabled_algorithms=("ALGO2_ZONE", "RSI_DIVERGENCE"))
 
 

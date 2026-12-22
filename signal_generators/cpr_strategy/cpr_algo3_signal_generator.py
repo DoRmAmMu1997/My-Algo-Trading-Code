@@ -73,6 +73,10 @@ class CPRAlgo3Config:
     indicator_config: CPRStrategyConfig = field(default_factory=CPRStrategyConfig)
 
     def __post_init__(self) -> None:
+        """Refuse ARSI limits that are not real numbers or are the wrong way round.
+
+        Both must lie on RSI's 0-100 scale, with the call minimum below the put maximum.
+        """
         thresholds = (float(self.call_arsi_min), float(self.put_arsi_max))
         if not all(math.isfinite(value) for value in thresholds):
             raise ValueError("CPR Algo 3 configuration values must be finite.")
@@ -121,6 +125,7 @@ class NiftyCPRAlgo3SignalGenerator:
     """Multi-instrument CPR Algo 3 generator (spot + ITM CE + ITM PE)."""
 
     def __init__(self, config: CPRAlgo3Config | None = None) -> None:
+        """Keep the settings to use; without any, the strategy's defaults apply."""
         self.config = config or CPRAlgo3Config()
 
     def _enrich(self, frame: pd.DataFrame) -> pd.DataFrame:
