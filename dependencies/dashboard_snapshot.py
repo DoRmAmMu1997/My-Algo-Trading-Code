@@ -151,6 +151,7 @@ class Notice:
     urgent: bool
 
     def as_dict(self) -> dict[str, object]:
+        """The notice as plain JSON fields, under the names the page reads."""
         return {
             "timestamp": self.timestamp,
             "time": self.time_text,

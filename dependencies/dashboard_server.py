@@ -167,6 +167,7 @@ class DashboardEventSink:
     """
 
     def __init__(self, maxlen: int = 2000) -> None:
+        """Start empty; once ``maxlen`` events are held, the oldest are dropped."""
         self._events: deque[dict[str, Any]] = deque(maxlen=max(1, int(maxlen)))
         self._lock = threading.Lock()
 
@@ -211,6 +212,7 @@ class DashboardPublisher:
     """
 
     def __init__(self) -> None:
+        """Start with nothing to serve; the page says "starting up" until the first build."""
         self._payload: bytes = b""
         self._etag: str = ""
         self._generated_at: str = ""
@@ -230,18 +232,21 @@ class DashboardPublisher:
         self._lock = threading.Lock()
 
     def publish(self, payload: bytes, etag: str, generated_at: str = "") -> None:
+        """Swap in the newest page data. Its ETag lets a browser skip data it already has."""
         with self._lock:
             self._payload = payload
             self._etag = etag
             self._generated_at = generated_at
 
     def current(self) -> tuple[bytes, str]:
+        """Return the newest page data and its ETag (both empty before the first build)."""
         with self._lock:
             return self._payload, self._etag
 
     def publish_chart(
         self, payload: bytes, etag: str, instrument: str = DEFAULT_INSTRUMENT
     ) -> None:
+        """Swap in the newest candles of one instrument, leaving the others alone."""
         with self._lock:
             self._chart_payloads[str(instrument)] = (payload, etag)
 
@@ -267,6 +272,7 @@ class DashboardPublisher:
 
     @property
     def generated_at(self) -> str:
+        """When the data on screen was built, or "" before the first build."""
         with self._lock:
             return self._generated_at
 
@@ -293,6 +299,11 @@ class DashboardBuilderThread(threading.Thread):
         chart_builder: Callable[[str], Mapping[str, Any]] | None = None,
         history_builder: Callable[[], Mapping[str, bytes]] | None = None,
     ) -> None:
+        """Take the functions that build and render the data, and prepare the thread.
+
+        ``chart_builder`` and ``history_builder`` are optional: without them the page simply has no
+        live chart or no scroll-back. The thread is a daemon, so it can never keep the runner alive.
+        """
         super().__init__(name="DashboardBuilder", daemon=True)
         self._builder = builder
         self._renderer = renderer
@@ -314,6 +325,7 @@ class DashboardBuilderThread(threading.Thread):
         self._chart_versions: dict[str, object] = {}
 
     def stop(self) -> None:
+        """Ask the thread to end; it wakes from its wait at once."""
         self._stop_event.set()
 
     def build_once(self) -> bool:
@@ -412,6 +424,7 @@ class DashboardBuilderThread(threading.Thread):
         self._log.info("Monitoring dashboard chart history ready (%d pages).", len(pages))
 
     def run(self) -> None:
+        """Rebuild the page's data on a fixed beat until asked to stop."""
         # Build immediately so the first page load is never empty, then settle
         # into the cadence. `Event.wait` rather than `sleep` so a stop request
         # is honoured at once instead of after a full interval.
@@ -440,6 +453,11 @@ class _LoopbackHTTPServer(ThreadingHTTPServer):
     address_family = socket.AF_INET
 
     def __init__(self, address, handler, *, publisher, log, allowed_hosts):
+        """Attach what the request handlers need, then bind the port.
+
+        Everything is set BEFORE the base class opens the socket, so no request can arrive at a
+        half-built server.
+        """
         self.publisher = publisher
         self.dashboard_log = log
         self.allowed_hosts = allowed_hosts
@@ -486,6 +504,11 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
         )
 
     def _send(self, status: HTTPStatus, body: bytes, content_type: str, **headers: str) -> None:
+        """Write one complete response, always with the security headers.
+
+        Extra headers are passed as keywords, with ``_`` standing in for ``-`` because a Python
+        keyword cannot contain a hyphen (``Cache_Control`` becomes ``Cache-Control``).
+        """
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
@@ -498,6 +521,7 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
             self.wfile.write(body)
 
     def _plain(self, status: HTTPStatus, message: str, **headers: str) -> None:
+        """Send a short plain-text reply, used for refusals and errors."""
         self._send(status, message.encode("utf-8"), "text/plain; charset=utf-8", **headers)
 
     def _host_is_allowed(self) -> bool:
@@ -514,6 +538,13 @@ class DashboardRequestHandler(BaseHTTPRequestHandler):
 
     # -- the only verb ---------------------------------------------------
     def do_GET(self) -> None:
+        """Answer one GET from a fixed list of routes; anything else is a 404.
+
+        The live data, chart and history routes hand out bytes that are already built, and the
+        page's own files were read into memory at startup. So a request never touches a worker, the
+        broker or the disk. When the browser already holds the newest version (same ETag), the
+        answer is a short "304 Not Modified" instead of the data.
+        """
         if not self._host_is_allowed():
             self._plain(HTTPStatus.FORBIDDEN, "This dashboard serves localhost only.\n")
             return
@@ -807,6 +838,7 @@ class DashboardServer:
         builder_thread: DashboardBuilderThread,
         log: logging.Logger,
     ) -> None:
+        """Keep both parts and prepare the serving thread; nothing runs until ``start``."""
         self._httpd = httpd
         self._builder_thread = builder_thread
         self._log = log
@@ -819,13 +851,16 @@ class DashboardServer:
 
     @property
     def port(self) -> int:
+        """The port that is really in use (it matters when port 0 asked for any free one)."""
         return int(self._httpd.server_address[1])
 
     @property
     def url(self) -> str:
+        """The address to open in a browser on this machine."""
         return f"http://{DASHBOARD_BIND_HOST}:{self.port}/"
 
     def start(self) -> None:
+        """Start building data first, then start answering requests."""
         self._builder_thread.start()
         self._serve_thread.start()
 

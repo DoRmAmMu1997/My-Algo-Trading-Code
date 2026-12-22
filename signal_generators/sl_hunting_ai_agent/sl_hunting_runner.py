@@ -197,6 +197,7 @@ class _AlwaysHoldRunner:
     """A built-in fake runner (for --fake): no SDK, no cost, always HOLD."""
 
     async def __call__(self, prompt, *, system_prompt, model, max_turns, tool_context=None):
+        """Answer like Claude would, but always with a valid HOLD decision and no cost."""
         import json
         text = json.dumps(
             {"action": "HOLD", "stop": 0, "target": 0, "confidence": 0,
@@ -220,6 +221,12 @@ def _env(name: str, default: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Replay one session bar by bar on paper and print how the agent did.
+
+    The steps are: load the candles, build the agent and its paper executor, replay every bar after
+    the warm-up, then close whatever is still open and print a summary. Returns 0 when it ran, or 2
+    when there were too few bars to start.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
 
     parser = argparse.ArgumentParser(description="Standalone PAPER runner for the SL Hunting AI Agent.")

@@ -106,6 +106,11 @@ class OptionBook:
     """
 
     def __init__(self, options_dir: Path, sessions: list[date]) -> None:
+        """Load every premium file and sort the closes by strike, session and minute.
+
+        Those three are packed into a single number, so a fast sorted search can follow one contract
+        through the day. Where two files hold the same minute of a strike, one is kept.
+        """
         self._session_index = {session: index for index, session in enumerate(sessions)}
         self._books: dict[str, tuple[np.ndarray, np.ndarray]] = {}
         for right, suffix in (("CE", "CALL"), ("PE", "PUT")):

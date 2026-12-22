@@ -32,6 +32,7 @@ class AIValidationError(RuntimeError):
     """
 
     def __init__(self, *, attempts: int, last_error_type: str) -> None:
+        """Record how many attempts were made and what kind of error ended the last one."""
         self.attempts = max(1, int(attempts))
         self.last_error_type = str(last_error_type)
         noun = "attempt" if self.attempts == 1 else "attempts"

@@ -49,6 +49,11 @@ class RollingWindowRateLimiter:
         sleeper: Callable[[float], None] = time.sleep,
         label: str = "API",
     ) -> None:
+        """Set the two budgets and the longest wait that is still acceptable.
+
+        ``clock`` and ``sleeper`` exist so tests can run without really waiting. ``label`` only
+        names the budget in error messages.
+        """
         self.per_second = int(per_second)
         self.per_minute = int(per_minute)
         self.max_wait_seconds = float(max_wait_seconds)

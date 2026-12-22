@@ -156,10 +156,15 @@ class RedactingFilter(logging.Filter):
     """
 
     def __init__(self, secrets: Iterable[str] = ()) -> None:
+        """Remember the exact secret values to blank out, ignoring empty ones."""
         super().__init__()
         self._secrets = tuple(str(secret) for secret in secrets if str(secret))
 
     def filter(self, record: logging.LogRecord) -> bool:
+        """Scrub one log record in place and let it through.
+
+        Always returns True: this filter cleans records, it never drops one.
+        """
         record.msg = redact_text(record.msg, self._secrets)
         if record.args:
             record.args = redact_payload(record.args, self._secrets)

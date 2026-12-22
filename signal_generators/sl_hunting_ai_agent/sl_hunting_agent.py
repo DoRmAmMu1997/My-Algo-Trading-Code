@@ -86,6 +86,7 @@ class SLHuntingTimeoutError(SLHuntingAgentError):
     """
 
     def __init__(self, timeout_seconds: float, thread: threading.Thread | None = None) -> None:
+        """Record the time limit that was exceeded and the thread that is still running."""
         self.timeout_seconds = float(timeout_seconds)
         # The still-running worker thread we abandoned. decide() keeps a reference
         # so it can gate new calls until this one finishes -- otherwise a CLI that
@@ -110,6 +111,7 @@ class SLHuntingAuthError(SLHuntingAgentError):
     """
 
     def __init__(self, status: int | None = None) -> None:
+        """Build an error message that tells the operator exactly how to log in again."""
         # None = the CLI reported the failure locally (expired/unrefreshable stored
         # OAuth token) with no HTTP status attached.
         self.status = int(status) if status is not None else None
@@ -212,6 +214,10 @@ class SLHuntingDecision(StrictAIModel):
     @field_validator("confidence")
     @classmethod
     def _validate_confidence_range(cls, value: int) -> int:
+        """Accept a confidence from 0 to 10 only.
+
+        The range is checked here because Claude rejects a JSON schema that carries min/max.
+        """
         if not 0 <= value <= 10:
             raise ValueError(f"confidence must be between 0 and 10 inclusive, got {value}")
         return value
@@ -342,6 +348,13 @@ class SLHuntingAgent:
         sdk_timeout_seconds: float = 90.0,
         slow_decision_warn_seconds: float = 60.0,
     ) -> None:
+        """Check the settings and build the system prompt once for the whole session.
+
+        The prompt is the durable method, then the approved lessons, then today's pre-open note,
+        then the output format. It never changes during a session, so the SDK can cache it.
+        ``runner`` lets tests replace the real Claude call. Bad settings raise here, at startup, so
+        a broken configuration never reaches a live bar.
+        """
         if not model:
             raise ValueError("SLHuntingAgent: model is required.")
         self._model = model

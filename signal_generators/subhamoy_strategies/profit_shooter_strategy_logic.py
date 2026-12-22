@@ -81,6 +81,11 @@ class ProfitShooterConfig:
     pin_bar_end_zone_ratio: float = 0.40
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Checking everything once here means the rest of the file never has to ask whether a period,
+        ratio or multiple makes sense.
+        """
         validate_finite_config(self)
         # Validate all "count/period" values up front so the rest of the code
         # can safely assume the config is mathematically valid.
@@ -485,11 +490,13 @@ class ProfitShooterSignalEngine:
     """
 
     def __init__(self, config: ProfitShooterConfig | None = None):
+        """Keep the settings to use; without any, the strategy's defaults apply."""
         # Store config on the engine so every caller shares the same rule set.
         self.config = config or ProfitShooterConfig()
 
     @staticmethod
     def _normalize_direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         # Normalize values like "long", " LONG ", etc.
         return str(direction).strip().upper()
 
@@ -501,6 +508,11 @@ class ProfitShooterSignalEngine:
         pending_trailing_exit: bool = False,
         target_underlying: float = 0.0,
     ) -> ProfitShooterDecision:
+        """Build a "do nothing" decision that still carries the trailing-stop state.
+
+        The caller must copy ``trailing_active`` and ``pending_trailing_exit`` back into its open
+        position, because they can change on a candle that needs no action.
+        """
         # Central helper for "do nothing right now" responses.
         # We still pass state back because trailing-related flags can change
         # even when the final action is HOLD.
@@ -513,6 +525,7 @@ class ProfitShooterSignalEngine:
         )
 
     def _minimum_history_bars(self) -> int:
+        """Return how many candles are needed before a signal can be trusted."""
         # We need enough history for:
         # 1. the longest moving average,
         # 2. ATR warm-up,

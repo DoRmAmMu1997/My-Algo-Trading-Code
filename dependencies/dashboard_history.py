@@ -84,6 +84,7 @@ CPR_LEVEL_KEYS = (
 
 
 def _epoch_seconds(value: pd.Timestamp) -> int:
+    """Turn a timestamp into the whole-second number the chart library expects."""
     return int((value - _EPOCH) // pd.Timedelta(seconds=1))
 
 

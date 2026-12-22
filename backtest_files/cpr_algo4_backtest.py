@@ -95,6 +95,11 @@ class ClosedTrade:
 
 @dataclass
 class _OpenTrade:
+    """The simulated trade that is currently open.
+
+    ``add_price`` stays NaN until the one extra unit at R1 is bought.
+    """
+
     plan: CPRAlgo4TradePlan
     regime: str
     entry_time: datetime

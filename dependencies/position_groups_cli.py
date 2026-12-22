@@ -47,6 +47,7 @@ DEFAULT_FILE = _DEPENDENCIES_DIR / "position_groups.json"
 
 
 def _check(path: Path) -> int:
+    """Print whether the file is valid and what it holds; return 0 if valid, else 1."""
     try:
         config = load_config(path)
     except (GroupConfigError, OSError) as exc:
@@ -67,6 +68,12 @@ def _check(path: Path) -> int:
 
 
 def _fetch(path: Path, broker: str, client: Any = None) -> int:
+    """Add newly found broker legs to the file's ``unassigned`` list.
+
+    The file must be valid before anything is touched and again before it is written. Differences
+    such as a changed quantity are only printed: fixing them is the operator's decision. Returns 0
+    on success, else 1.
+    """
     try:
         document = read_document(path)
         parse_config(document)
@@ -110,6 +117,7 @@ def _fetch(path: Path, broker: str, client: Any = None) -> int:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the command line: either validate the file or fetch legs from one broker."""
     parser = argparse.ArgumentParser(description="Fetch carried legs into the position-groups file.")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument(

@@ -25,6 +25,7 @@ class NiftyCPRAlgo1SignalGenerator(CPRSignalGenerator):
     """CPR Algo 1 only: narrow/medium CPR trend entries."""
 
     def __init__(self, config: CPRStrategyConfig | None = None) -> None:
+        """Set up the shared CPR engine with only the trend rules switched on."""
         # `enabled_algorithms=("ALGO1",)` means the shared engine ignores
         # sideways zones and RSI-divergence reversal entries.
         super().__init__(config=config, enabled_algorithms=("ALGO1",))

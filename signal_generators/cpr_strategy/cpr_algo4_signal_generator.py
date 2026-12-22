@@ -153,6 +153,12 @@ class CPRAlgo4Config:
     scale_in_enabled: bool = True
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Besides the usual range checks, the bar that decides the day type must come before both the
+        end of the first 30 minutes and the entry cutoff. Otherwise the day would have no usable
+        entry window.
+        """
         numbers = {
             "srsi_oversold": self.srsi_oversold,
             "srsi_overbought": self.srsi_overbought,
@@ -478,6 +484,10 @@ class CPRAlgo4Engine:
     """
 
     def __init__(self, config: CPRAlgo4Config | None = None) -> None:
+        """Keep the settings and start with an empty session.
+
+        The first bar carries a date, which starts the real session.
+        """
         self.config = config or CPRAlgo4Config()
         self._reset_session(None)
 

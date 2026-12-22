@@ -55,6 +55,11 @@ class MeanReversionZscoreConfig:
     stop_loss_pct: float = 0.03  # protective stop, 3% from entry (target is the mean)
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        The lookback, entry band and stop must be above zero. ``exit_z`` may be zero, which means
+        "exit when price is back at its average".
+        """
         validate_finite_config(self)
         if int(self.lookback_period) <= 0:
             raise ValueError("lookback_period must be positive.")
@@ -68,6 +73,12 @@ class MeanReversionZscoreConfig:
 
 @dataclass
 class MeanReversionZscorePositionContext:
+    """Snapshot of an open z-score trade, so the engine can manage its exits.
+
+    ``direction`` is LONG or SHORT. The prices are levels on the underlying index, not option
+    premiums, and are copied from the entry decision.
+    """
+
     direction: str
     entry_underlying: float
     stop_underlying: float
@@ -76,6 +87,12 @@ class MeanReversionZscorePositionContext:
 
 @dataclass
 class MeanReversionZscoreDecision:
+    """The engine's answer for one candle: what to do, at which prices, and why.
+
+    Every price is a level on the underlying index, never an option premium. The default is HOLD, so
+    a decision nobody filled in can never open a trade.
+    """
+
     action: str = "HOLD"            # HOLD, ENTER_LONG, ENTER_SHORT, or EXIT
     entry_underlying: float = 0.0   # underlying price to enter at (ENTER_* actions)
     stop_underlying: float = 0.0    # protective stop price for the trade
@@ -121,13 +138,24 @@ class MeanReversionZscoreSignalEngine:
     """Decision engine for z-score mean reversion entries and exits."""
 
     def __init__(self, config: MeanReversionZscoreConfig | None = None) -> None:
+        """Keep the settings to use; without any, the strategy's defaults apply."""
         self.config = config or MeanReversionZscoreConfig()
 
     def minimum_history_bars(self) -> int:
+        """Return how many candles are needed before a signal can be trusted.
+
+        The rolling average needs ``lookback_period`` candles. The extra two cover the previous
+        candle, which the band-cross check compares against, and one spare.
+        """
         return int(self.config.lookback_period) + 2
 
     @staticmethod
     def _hold(reason: str = "", *, signal_triggered: bool = False) -> MeanReversionZscoreDecision:
+        """Build a "do nothing" decision.
+
+        The reason goes into ``debug`` for troubleshooting. ``signal_triggered=True`` marks the
+        special case where a setup did fire but its prices were unusable.
+        """
         return MeanReversionZscoreDecision(
             action="HOLD",
             signal_triggered=signal_triggered,
@@ -136,11 +164,22 @@ class MeanReversionZscoreSignalEngine:
 
     @staticmethod
     def _direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         return str(direction).strip().upper()
 
     def _evaluate_exit(
         self, current: pd.Series, position: MeanReversionZscorePositionContext
     ) -> MeanReversionZscoreDecision:
+        """Check an open trade against its stop, its target, then the z-score exit.
+
+        The stop is checked before the target, so a candle that touches both counts as a loss: the
+        candle does not say which price came first, and assuming the worse one is the safe choice.
+
+        The target is the rolling mean at entry, but the mean keeps moving afterwards. The last
+        check covers that by reading the z-score itself and closing at this candle's close. With
+        ``exit_z`` at 0 it fires once price is back at its current mean. A positive ``exit_z`` makes
+        it wait until price is that far PAST the mean, on the profitable side.
+        """
         direction = self._direction(position.direction)
         high = float(current["high"])
         low = float(current["low"])
@@ -173,6 +212,15 @@ class MeanReversionZscoreSignalEngine:
         candles_with_indicators: pd.DataFrame,
         position: MeanReversionZscorePositionContext | None = None,
     ) -> MeanReversionZscoreDecision:
+        """Return the decision for the newest candle (the last row).
+
+        With an open position only the exits are checked. While flat, an unusually low z-score goes
+        long and an unusually high one goes short.
+
+        A setup becomes an entry only if its stop, entry and target are real numbers in the right
+        order. Otherwise the answer is HOLD with ``signal_triggered`` set, so the skipped signal
+        stays visible.
+        """
         if candles_with_indicators is None or candles_with_indicators.empty:
             return self._hold("No candles supplied.")
         require_columns(candles_with_indicators, ["open", "high", "low", "close"])
@@ -229,10 +277,19 @@ class MeanReversionZscoreSignalGenerator:
     """Convenience wrapper for full-history and latest-candle z-score signals."""
 
     def __init__(self, config: MeanReversionZscoreConfig | None = None) -> None:
+        """Keep the settings and build the engine that will use them."""
         self.config = config or MeanReversionZscoreConfig()
         self.engine = MeanReversionZscoreSignalEngine(self.config)
 
     def generate(self, data: pd.DataFrame) -> pd.DataFrame:
+        """Replay the whole history and record the decision for every candle.
+
+        Each step shows the engine only the candles up to that point, so it cannot peek at the
+        future, and one simulated trade is held at a time.
+
+        Returns the indicator table plus ``signalAction``, ``entryUnderlying``, ``stopUnderlying``,
+        ``targetUnderlying`` and ``backtestStream`` (1 = long, -1 = short, 2 = exit, 0 = nothing).
+        """
         frame = build_mean_reversion_zscore_with_indicators(data, self.config)
         if frame.empty:
             return frame
@@ -280,6 +337,11 @@ class MeanReversionZscoreSignalGenerator:
         data: pd.DataFrame,
         position: MeanReversionZscorePositionContext | None = None,
     ) -> MeanReversionZscoreDecision:
+        """Return only the newest decision for raw OHLC candles.
+
+        Pass the open trade as ``position`` to get its exit checks; leave it out to look for a new
+        entry.
+        """
         frame = build_mean_reversion_zscore_with_indicators(data, self.config)
         return self.engine.evaluate_candle(frame, position=position)
 
@@ -288,6 +350,7 @@ def generate_mean_reversion_zscore_signals(
     data: pd.DataFrame,
     config: MeanReversionZscoreConfig | None = None,
 ) -> pd.DataFrame:
+    """Run z-score over a full history (see the generator's ``generate``)."""
     return MeanReversionZscoreSignalGenerator(config=config).generate(data)
 
 
@@ -296,6 +359,7 @@ def get_latest_mean_reversion_zscore_signal(
     config: MeanReversionZscoreConfig | None = None,
     position: MeanReversionZscorePositionContext | None = None,
 ) -> MeanReversionZscoreDecision:
+    """Get the newest z-score decision in one call (see ``latest_signal``)."""
     return MeanReversionZscoreSignalGenerator(config=config).latest_signal(data, position=position)
 
 

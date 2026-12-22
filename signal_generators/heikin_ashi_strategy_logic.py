@@ -140,15 +140,22 @@ class HeikinAshiSignalEngine:
     """
 
     def __init__(self):
+        """Start with no band touch remembered on either side."""
         self.lower_touch_latched = False
         self.upper_touch_latched = False
 
     @staticmethod
     def _hold(signal_triggered: bool = False) -> HeikinAshiDecision:
+        """Build a "do nothing" decision.
+
+        ``signal_triggered=True`` marks the odd case where both signals fired at once, so neither
+        could be trusted.
+        """
         return HeikinAshiDecision(action="HOLD", signal_triggered=signal_triggered)
 
     @staticmethod
     def _normalize_direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         return str(direction).strip().upper()
 
     def consume_long_setup(self) -> None:
@@ -219,11 +226,15 @@ class HeikinAshiSignalEngine:
         current_bb_lower = float(current["bb_lower"])
         current_bb_upper = float(current["bb_upper"])
 
+        # Remember a band touch. The bounce back to the middle usually comes several candles later,
+        # so the touch must be kept until then.
         if current_ha_low <= current_bb_lower:
             self.lower_touch_latched = True
         if current_ha_high >= current_bb_upper:
             self.upper_touch_latched = True
 
+        # The signal is the candle whose close crosses the middle band, coming from the side that
+        # was touched.
         long_signal = (
             self.lower_touch_latched
             and previous_ha_close < previous_bb_mid
@@ -235,6 +246,9 @@ class HeikinAshiSignalEngine:
             and current_ha_close <= current_bb_mid
         )
 
+        # Safety net: the previous close cannot be both below and above the middle band, so both
+        # signals together should never happen. If they did, an open trade would keep only the
+        # signal that reverses it, and a flat engine would do nothing.
         if long_signal and short_signal:
             if position is not None:
                 direction = self._normalize_direction(position.direction)

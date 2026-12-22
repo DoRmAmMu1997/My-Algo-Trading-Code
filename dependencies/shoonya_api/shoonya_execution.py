@@ -200,6 +200,15 @@ class ShoonyaExecutionClient:
     """
 
     def __init__(self) -> None:
+        """Set up an empty, logged-out session; nothing connects until the first login.
+
+        Besides the session this holds the valid trading symbols, their lot sizes, and the symbols
+        already resolved.
+
+        Only one broker call runs at a time, through a one-thread executor with a deadline. A call
+        that overruns "poisons" the session: no new order is accepted until the account has been
+        reconciled, because the abandoned call may still be placing something.
+        """
         # The live Shoonya SDK object. Stays None until we successfully log in.
         self.client: NorenApi | None = None
         # Simple flag so we don't re-login every call once we're authenticated.

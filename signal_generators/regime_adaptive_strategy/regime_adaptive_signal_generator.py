@@ -79,6 +79,13 @@ class RegimeAdaptiveConfig:
     target_pct: float = 0.03                # profit target, 3% from entry
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Every number must be finite, the periods, ADX thresholds and fade distances above zero, and
+        the stop and target percentages between 0 and 1 (that is, below 100%). The breakout buffer
+        only needs a floor in points above zero: the larger of floor and ATR multiple is used, so a
+        small multiple can never shrink the buffer to nothing.
+        """
         validate_finite_config(self)
         positive_ints = {
             "adx_period": self.adx_period,
@@ -200,15 +207,26 @@ class RegimeAdaptiveSignalEngine:
     """Decision engine: routes on regime, then acts on the collapsed columns."""
 
     def __init__(self, config: RegimeAdaptiveConfig | None = None) -> None:
+        """Keep the settings to use; without any, the strategy's defaults apply."""
         self.config = config or RegimeAdaptiveConfig()
 
     def minimum_history_bars(self) -> int:
+        """Return how many candles are needed before a signal can be trusted.
+
+        The opening range is given in minutes but is added here as if it were candles. On candles
+        longer than one minute that only makes the wait longer than strictly needed.
+        """
         # ADX needs roughly twice its period to settle; add the opening-range
         # window so the first evaluable bar always has a finished range too.
         return int(self.config.adx_period) * 2 + int(self.config.opening_range_minutes) + 2
 
     @staticmethod
     def _hold(reason: str = "", *, signal_triggered: bool = False) -> RegimeAdaptiveDecision:
+        """Build a "do nothing" decision.
+
+        The reason goes into ``debug`` for troubleshooting. ``signal_triggered=True`` marks the
+        special case where a setup did fire but its prices were unusable.
+        """
         return RegimeAdaptiveDecision(
             action="HOLD",
             signal_triggered=signal_triggered,
@@ -217,6 +235,7 @@ class RegimeAdaptiveSignalEngine:
 
     @staticmethod
     def _direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         return str(direction).strip().upper()
 
     def _evaluate_exit(

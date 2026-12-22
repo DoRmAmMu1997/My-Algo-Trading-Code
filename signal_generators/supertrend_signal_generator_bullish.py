@@ -120,6 +120,7 @@ class SupertrendSettings:
     factor: float = 3.0
 
     def __post_init__(self) -> None:
+        """Refuse settings that are not real, positive numbers."""
         values = (float(self.atr_length), float(self.factor))
         if not all(math.isfinite(value) for value in values):
             raise ValueError("Supertrend configuration values must be finite.")
@@ -424,6 +425,7 @@ class SupertrendSignalGenerator:
     """
 
     def __init__(self, settings: SupertrendSettings | None = None) -> None:
+        """Keep the settings that every call on this generator will use."""
         # If the caller does not pass settings, use the class's default
         # configuration (ATR 14, Factor 3) from `SupertrendSettings`.
         self.settings = settings or SupertrendSettings()

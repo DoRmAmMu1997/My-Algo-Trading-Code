@@ -55,6 +55,10 @@ class TradingLifecycle:
     """Serialize shutdown transitions and retry scheduling across threads."""
 
     def __init__(self, *, monotonic: Callable[[], float] = time.monotonic) -> None:
+        """Start in RUNNING with no shutdown requested.
+
+        ``monotonic`` is a clock that only moves forward; tests pass their own.
+        """
         if not callable(monotonic):
             raise ValueError("monotonic must be callable")
         self._monotonic = monotonic

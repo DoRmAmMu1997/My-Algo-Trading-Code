@@ -63,6 +63,10 @@ class LegSpec:
     owner_id: str = ""
 
     def __post_init__(self) -> None:
+        """Tidy the text fields, then refuse a leg that could not be traced or closed later.
+
+        The class is frozen, so ``object.__setattr__`` is the only way to store the tidied values.
+        """
         strategy = str(self.strategy).strip()
         correlation = str(self.correlation_id).upper().strip()
         role = str(self.role).upper().strip()
@@ -386,11 +390,17 @@ class ExecutionLedger:
     """Lock-guarded registry and cumulative fill applier for live legs."""
 
     def __init__(self) -> None:
+        """Start with no legs; every later read and write holds the one lock."""
         self._lock = threading.RLock()
         self._legs: dict[str, _MutableLiveLeg] = {}
 
     @staticmethod
     def _exposure_id(spec: LegSpec) -> str:
+        """Build a leg's unique name from its strategy, trade and role.
+
+        The strategy name is shortened to a four-character code, so the id stays short whatever the
+        strategy is called.
+        """
         strategy_code = (
             hashlib.blake2s(
                 spec.strategy.encode("utf-8"),

@@ -218,6 +218,7 @@ class RenkoSignalEngine:
     """
 
     def __init__(self):
+        """Start with no pullback seen and no earlier trade remembered."""
         # Bullish pullback flags (legacy CE naming retained to match old logic).
         self.ce_pullback_ema5 = False
         self.ce_pullback_ema21 = False

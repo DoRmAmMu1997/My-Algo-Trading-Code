@@ -98,6 +98,12 @@ class MLEnsembleConfig:
     target_pct: float = 0.05      # profit target, 5% from entry
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Every lookback and training size must be positive, and the stop and target must be above
+        zero. The sell threshold must sit below the buy threshold: the gap between them is the "not
+        sure, stay out" zone.
+        """
         validate_finite_config(self)
         positive_ints = {
             "rsi_fast": self.rsi_fast,
@@ -125,6 +131,12 @@ class MLEnsembleConfig:
 
 @dataclass
 class MLEnsemblePositionContext:
+    """Snapshot of an open ML ensemble trade, so the engine can manage its exits.
+
+    ``direction`` is LONG or SHORT. The prices are levels on the underlying index, not option
+    premiums, and are copied from the entry decision.
+    """
+
     direction: str
     entry_underlying: float
     stop_underlying: float
@@ -133,6 +145,12 @@ class MLEnsemblePositionContext:
 
 @dataclass
 class MLEnsembleDecision:
+    """The engine's answer for one candle: what to do, at which prices, and why.
+
+    Every price is a level on the underlying index, never an option premium. The default is HOLD, so
+    a decision nobody filled in can never open a trade.
+    """
+
     action: str = "HOLD"            # HOLD, ENTER_LONG, ENTER_SHORT, or EXIT
     entry_underlying: float = 0.0   # underlying price to enter at (ENTER_* actions)
     stop_underlying: float = 0.0    # protective stop price for the trade
@@ -208,12 +226,23 @@ class MLEnsembleSignalEngine:
     """Stateful decision engine: trains/caches a RandomForest and predicts entries."""
 
     def __init__(self, config: MLEnsembleConfig | None = None) -> None:
+        """Keep the settings and start without a trained model.
+
+        Loading scikit-learn here makes a missing install fail at once, not in the middle of a
+        session. ``_trained_len`` remembers how many candles the last training run saw.
+        """
         self.config = config or MLEnsembleConfig()
         self._rf_class = _load_random_forest()
         self.model = None
         self._trained_len = -1
 
     def minimum_history_bars(self) -> int:
+        """Return how many candles are needed before a signal can be trusted.
+
+        This is much longer than for the rule-based strategies. The slowest feature must warm up
+        first (the 10 is the longest return feature), then a full training window must follow, then
+        ``forward_bars`` more so the last training label is known, plus five spare.
+        """
         warmup = max(
             self.config.macd_slow + self.config.macd_signal,
             self.config.bb_period,
@@ -226,6 +255,11 @@ class MLEnsembleSignalEngine:
 
     @staticmethod
     def _hold(reason: str = "", *, signal_triggered: bool = False) -> MLEnsembleDecision:
+        """Build a "do nothing" decision.
+
+        The reason goes into ``debug`` for troubleshooting. ``signal_triggered=True`` marks the
+        special case where a setup did fire but its prices were unusable.
+        """
         return MLEnsembleDecision(
             action="HOLD",
             signal_triggered=signal_triggered,
@@ -234,6 +268,7 @@ class MLEnsembleSignalEngine:
 
     @staticmethod
     def _direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         return str(direction).strip().upper()
 
     def _maybe_train(self, frame: pd.DataFrame) -> None:
@@ -280,6 +315,11 @@ class MLEnsembleSignalEngine:
         self.model = model
 
     def _predict_up_probability(self, current: pd.Series) -> float | None:
+        """Ask the model how likely price is to rise, from 0.0 to 1.0.
+
+        Returns ``None`` when there is no trained model yet, or when any feature of this candle is
+        missing; the caller then stays out.
+        """
         if self.model is None:
             return None
         features = [current.get(col) for col in FEATURE_COLUMNS]
@@ -294,6 +334,13 @@ class MLEnsembleSignalEngine:
         return 0.0
 
     def _evaluate_exit(self, current: pd.Series, position: MLEnsemblePositionContext) -> MLEnsembleDecision:
+        """Check an open trade against its fixed percentage stop, then its target.
+
+        The model is not asked again: once in a trade, only prices decide.
+
+        The stop is checked before the target, so a candle that touches both counts as a loss: the
+        candle does not say which price came first, and assuming the worse one is the safe choice.
+        """
         direction = self._direction(position.direction)
         high = float(current["high"])
         low = float(current["low"])
@@ -319,6 +366,16 @@ class MLEnsembleSignalEngine:
         candles_with_indicators: pd.DataFrame,
         position: MLEnsemblePositionContext | None = None,
     ) -> MLEnsembleDecision:
+        """Return the decision for the newest candle (the last row).
+
+        With an open position only the exits are checked. While flat, re-train the model if it is
+        due, then ask it how likely a rise is: above ``buy_threshold`` goes long, below
+        ``sell_threshold`` goes short, and anything in between does nothing.
+
+        A signal becomes an entry only if its stop, entry and target are real numbers in the right
+        order. Otherwise the answer is HOLD with ``signal_triggered`` set, so the skipped signal
+        stays visible.
+        """
         if candles_with_indicators is None or candles_with_indicators.empty:
             return self._hold("No candles supplied.")
         require_columns(candles_with_indicators, ["open", "high", "low", "close"])
@@ -375,10 +432,19 @@ class MLEnsembleSignalGenerator:
     """Convenience wrapper for full-history and latest-candle ML ensemble signals."""
 
     def __init__(self, config: MLEnsembleConfig | None = None) -> None:
+        """Keep the settings and build the engine that will use them."""
         self.config = config or MLEnsembleConfig()
         self.engine = MLEnsembleSignalEngine(self.config)
 
     def generate(self, data: pd.DataFrame) -> pd.DataFrame:
+        """Replay the whole history and record the decision for every candle.
+
+        Each step shows the engine only the candles up to that point, so it cannot peek at the
+        future, and one simulated trade is held at a time.
+
+        Returns the indicator table plus ``signalAction``, ``entryUnderlying``, ``stopUnderlying``,
+        ``targetUnderlying`` and ``backtestStream`` (1 = long, -1 = short, 2 = exit, 0 = nothing).
+        """
         frame = build_ml_ensemble_with_indicators(data, self.config)
         if frame.empty:
             return frame
@@ -426,6 +492,11 @@ class MLEnsembleSignalGenerator:
         data: pd.DataFrame,
         position: MLEnsemblePositionContext | None = None,
     ) -> MLEnsembleDecision:
+        """Return only the newest decision for raw OHLC candles.
+
+        Pass the open trade as ``position`` to get its exit checks; leave it out to look for a new
+        entry.
+        """
         frame = build_ml_ensemble_with_indicators(data, self.config)
         return self.engine.evaluate_candle(frame, position=position)
 
@@ -434,6 +505,7 @@ def generate_ml_ensemble_signals(
     data: pd.DataFrame,
     config: MLEnsembleConfig | None = None,
 ) -> pd.DataFrame:
+    """Run ML ensemble over a full history (see the generator's ``generate``)."""
     return MLEnsembleSignalGenerator(config=config).generate(data)
 
 
@@ -442,6 +514,7 @@ def get_latest_ml_ensemble_signal(
     config: MLEnsembleConfig | None = None,
     position: MLEnsemblePositionContext | None = None,
 ) -> MLEnsembleDecision:
+    """Get the newest ML ensemble decision in one call (see ``latest_signal``)."""
     return MLEnsembleSignalGenerator(config=config).latest_signal(data, position=position)
 
 

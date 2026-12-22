@@ -301,6 +301,7 @@ class OpenPosition:
     broker_state: str = "OPEN"
 
     def __post_init__(self) -> None:
+        """Refuse a quantity that is not a whole number (True/False would otherwise pass as 1/0)."""
         if isinstance(self.quantity, bool) or not isinstance(self.quantity, int):
             raise ValueError("quantity must be an integer")
 
@@ -331,6 +332,11 @@ class PositionDetail:
     right: str = ""
 
     def __post_init__(self) -> None:
+        """Refuse a row that could mislead the P&L monitor.
+
+        The quantity must be a non-zero whole number, the average price a real number that is not
+        negative (0.0 means "not reported"), and ``right`` CE, PE or empty.
+        """
         if isinstance(self.quantity, bool) or not isinstance(self.quantity, int):
             raise ValueError("quantity must be an integer")
         if self.quantity == 0:
@@ -384,9 +390,17 @@ class ExecutionClient(Protocol):
 
     is_logged_in: bool
 
-    def ensure_logged_in(self) -> bool: ...
+    def ensure_logged_in(self) -> bool:
+        """Log in if needed; return True only when a usable session exists."""
+        ...
 
-    def preload_scrip_master(self) -> bool: ...
+    def preload_scrip_master(self) -> bool:
+        """Log in and load the broker's contract list before trading starts.
+
+        The first real order then does not have to wait for a large download. Returns False if
+        either step failed.
+        """
+        ...
 
     def resolve_option_symbol(
         self,
@@ -394,7 +408,13 @@ class ExecutionClient(Protocol):
         expiry: Any,
         option_type: str,
         strike: float,
-    ) -> str: ...
+    ) -> str:
+        """Return the broker's own name for one option contract, or "" if it is not found.
+
+        Every broker spells the same contract differently, so a symbol from one broker must never be
+        sent to another.
+        """
+        ...
 
     def place_market_order(
         self,
@@ -405,29 +425,65 @@ class ExecutionClient(Protocol):
         product_type: str,
         *,
         order_tag: str = "",
-    ) -> OrderResult: ...
+    ) -> OrderResult:
+        """Send one market order, wait for its outcome and return the typed result.
+
+        Read ``status`` and the filled quantity, never "a reply came back": an acknowledged order
+        may still be rejected or only partly filled. ``order_tag`` is our own label, used to find
+        the order again if the broker's reply is lost.
+        """
+        ...
 
     def get_order_status(
         self,
         order_id: str,
         requested_quantity: int = 0,
-    ) -> OrderResult: ...
+    ) -> OrderResult:
+        """Ask the broker how one order stands now.
+
+        ``requested_quantity`` is the size that was ordered (0 = not known here), used to check the
+        quantities in the reply. A failed query comes back as UNKNOWN, never as "nothing filled".
+        """
+        ...
 
     def cancel_order(
         self,
         order_id: str,
         requested_quantity: int = 0,
-    ) -> OrderResult: ...
+    ) -> OrderResult:
+        """Ask the broker to cancel one order and return its state afterwards.
 
-    def list_open_orders(self) -> BrokerQueryResult[OpenOrder]: ...
+        The order may have filled, fully or partly, before the cancel arrived, so the result must be
+        read like any other.
+        """
+        ...
 
-    def list_open_positions(self) -> BrokerQueryResult[OpenPosition]: ...
+    def list_open_orders(self) -> BrokerQueryResult[OpenOrder]:
+        """List the orders that can still fill, or say that the list could not be read."""
+        ...
 
-    def recover_after_reconciliation(self) -> bool: ...
+    def list_open_positions(self) -> BrokerQueryResult[OpenPosition]:
+        """List the positions that are not flat, or say that the list could not be read.
 
-    def extract_order_id(self, order_response: Any) -> str: ...
+        An unreadable account is reported as indeterminate. It must never look like an empty one,
+        because "empty" means it is safe to go live.
+        """
+        ...
 
-    def logout(self) -> dict[str, Any]: ...
+    def recover_after_reconciliation(self) -> bool:
+        """Accept new orders again after a timed-out call, once the account is reconciled.
+
+        Returns False while the abandoned call is still running, because it could still act.
+        """
+        ...
+
+    def extract_order_id(self, order_response: Any) -> str:
+        """Dig the broker's order number out of its reply, or return "" if there is none."""
+        ...
+
+    def logout(self) -> dict[str, Any]:
+        """End the broker session and return the broker's reply, for the log."""
+        ...
 
 
 @runtime_checkable
@@ -441,4 +497,6 @@ class PositionDetailClient(ExecutionClient, Protocol):
     they are also selectable as ``LIVE_BROKER``.
     """
 
-    def list_position_details(self) -> BrokerQueryResult[PositionDetail]: ...
+    def list_position_details(self) -> BrokerQueryResult[PositionDetail]:
+        """List open positions with average price and contract identity, or say it failed."""
+        ...

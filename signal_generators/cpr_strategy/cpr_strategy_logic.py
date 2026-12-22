@@ -69,6 +69,11 @@ class CPRStrategyConfig:
     )
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Every number must be finite, every count positive, the fast EMA shorter than the slow one,
+        and each ratio, percentage and width inside its sensible range.
+        """
         invalid_finite = [
             name
             for name, value in vars(self).items()
@@ -690,15 +695,22 @@ class CPRSignalEngine:
         config: CPRStrategyConfig | None = None,
         enabled_algorithms: Sequence[str] | None = None,
     ) -> None:
+        """Keep the settings and the list of rules this engine may use.
+
+        ``enabled_algorithms`` lets one shared engine serve every wrapper: Algo 1 alone, Algo 2
+        alone, or all of them. Without it, the config's own list applies.
+        """
         self.config = config or CPRStrategyConfig()
         self.enabled_algorithms = tuple(enabled_algorithms or self.config.enabled_algorithms)
 
     @staticmethod
     def _hold(reason: str = "", debug: dict[str, Any] | None = None) -> CPRDecision:
+        """Build a "do nothing" decision; the reason travels in ``exit_reason``."""
         return CPRDecision(action="HOLD", exit_reason=reason, debug=debug or {})
 
     @staticmethod
     def _direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         return str(direction).strip().upper()
 
     def minimum_history_bars(self) -> int:
@@ -760,10 +772,12 @@ class CPRSignalEngine:
 
     @staticmethod
     def _valid_long(entry: float, stop: float, target: float) -> bool:
+        """Check that a long's prices are real numbers with the stop below and the target above."""
         return all(np.isfinite(v) for v in (entry, stop, target)) and stop < entry < target
 
     @staticmethod
     def _valid_short(entry: float, stop: float, target: float) -> bool:
+        """Check that a short's prices are real numbers with the stop above and the target below."""
         return all(np.isfinite(v) for v in (entry, stop, target)) and target < entry < stop
 
     def _candidate(
@@ -957,6 +971,7 @@ class CPRSignalGenerator:
         config: CPRStrategyConfig | None = None,
         enabled_algorithms: Sequence[str] | None = None,
     ) -> None:
+        """Keep the settings and build the engine that will use them."""
         self.config = config or CPRStrategyConfig()
         self.engine = CPRSignalEngine(self.config, enabled_algorithms=enabled_algorithms)
 
