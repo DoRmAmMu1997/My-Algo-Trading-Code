@@ -150,7 +150,7 @@ catches newer-only syntax). `permissions: contents: read` — the workflow only 
 | Step | Purpose |
 |---|---|
 | install core + dev + ai + codex-ai, `pip check` | one resolvable environment |
-| `pip_audit --local` | audits the clean resolved tree, not a developer's system Python |
+| `pip_audit --local` | audits the clean resolved tree, not a developer's system Python (temporarily skips only CVE-2026-137940, until Pillow 13.1.0 is released) |
 | `pre_commit validate-config` | the hook config itself is valid |
 | branch-enabled coverage over all three suites + threshold script | the budgets above |
 | `compileall` | the syntax gate for every file, including those outside mypy |
