@@ -28,36 +28,27 @@ values and objects for the workers and the runner. The overview of the whole
 system is in the module docstring of `nifty_multi_strategy_master.py`.
 """
 
-# Several imports below are not used in THIS module: the other runtime modules
-# import them from here, and the root façade re-exports them as part of the old
-# single-module namespace. That is why unused-import (F401) warnings are off
-# for this one file.
+# Several `Dependencies` and third-party imports below are not used in THIS module:
+# the other runtime modules import them from here, and the root façade re-exports
+# them as part of the old single-module namespace. That is why unused-import (F401)
+# warnings are off for this one file. Standard-library names are different: every
+# module imports those itself, so list one here only when this file uses it
+# (Tests/trading_runtime/test_trading_runtime_package.py checks the other modules).
 # ruff: noqa: F401
 from __future__ import annotations
 
 # --- Standard library imports ------------------------------------------------
-import contextlib
-import glob
-import html
 import importlib.util
 import logging
 import math
 import os
-import queue
-import re
 import sys
 import tempfile
-import threading
-import time
-import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
+from datetime import date, timedelta
 from datetime import time as dt_time
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Literal
-from zoneinfo import ZoneInfo
+from typing import Any
 
 # --- Third-party imports -----------------------------------------------------
 import pandas as pd
