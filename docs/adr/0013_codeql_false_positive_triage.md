@@ -157,5 +157,5 @@ is reported.
 (#11 was the Flattrade finding too, replaced by #16 when that file was next edited.)
 Decision 4 names a file move as a recurrence to dismiss, so the code is unchanged.
 
-- [ ] Operator dismisses #13-#15 as *used in tests* and #10, #12 and #16 as *false
+- [x] Dismissed 2026-12-22 on the operator's word: #13-#15 as *used in tests* and #10, #12 and #16 as *false
       positive*, pointing at this ADR.
