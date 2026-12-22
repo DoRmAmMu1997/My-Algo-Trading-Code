@@ -17,9 +17,10 @@ Read-only context tools (no arguments — each closes over the per-call context)
 - ``cross_index``      → NIFTY-vs-BankNIFTY alignment verdict (NF/BNF rules).
 
 Action tool (exactly ONE, named by the environment):
-- ``place_paper_order`` / ``place_kotak_order`` / ``place_shoonya_order`` — only the
-  one the configuration selected is registered (see `executor.execution_tool_name`),
-  so the agent can never choose paper-vs-real or the broker.
+- ``place_paper_order`` on paper, or ``place_<broker>_order`` when live (for example
+  ``place_kotak_order``) — only the one the configuration selected is registered (see
+  `sl_hunting_executor.execution_tool_name`), so the agent can never choose
+  paper-vs-real or the broker.
 
 This mirrors the house pattern in
 `../Streamlit Scanner App/backend/technical/tools.py`: the SDK is imported lazily
@@ -48,6 +49,7 @@ from sl_hunting_executor import (
     MAX_TARGET_DISTANCE_FRACTION,
     TradeExecutor,
     execution_tool_name,
+    execution_venue_label,
 )
 from sl_hunting_indicators import (
     SLHuntingIndicatorConfig,
@@ -483,6 +485,10 @@ class SLHuntingToolContext:
         """Name of the one order tool offered to the agent during this pass."""
         return execution_tool_name(self.live_active, self.broker)
 
+    def action_tool_venue(self) -> str:
+        """Where that tool's orders go, as the model reads it: PAPER, or the live broker."""
+        return execution_venue_label(self.live_active, self.broker)
+
     def expire(self, reason: str) -> None:
         """Disarm this bar's order tool (the decision window is over -- SLH-001)."""
         with self._execution_lock:
@@ -821,13 +827,7 @@ def build_sl_hunting_mcp_server(context: SLHuntingToolContext):
         return _as_tool_text(context.cross_index_payload())
 
     order_name = context.action_tool_name()
-    venue_by_tool = {
-        "place_paper_order": "PAPER",
-        "place_kotak_order": "KOTAK (LIVE)",
-        "place_shoonya_order": "SHOONYA (LIVE)",
-        "place_flattrade_order": "FLATTRADE (LIVE)",
-    }
-    venue = venue_by_tool[order_name]
+    venue = context.action_tool_venue()
 
     @tool(
         order_name,

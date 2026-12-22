@@ -3,7 +3,7 @@
 Beginner note (why this file exists)
 ------------------------------------
 The agent decides WHAT to do (enter long/short, exit). WHERE that order goes —
-paper bookkeeping, or a real Kotak / Shoonya order through the master's shared
+paper bookkeeping, or a real broker order through the master's shared
 broker session — is a separate concern. This module is that seam.
 
 The agent core never imports a broker. Instead it is handed ONE `TradeExecutor`
@@ -16,7 +16,7 @@ The agent core never imports a broker. Instead it is handed ONE `TradeExecutor`
   worker's existing, safe `enter_position` / `exit_position` methods, which already
   resolve the ATM option, place paper OR real orders (via `_place_real_leg`),
   enforce max-loss / square-off, and publish Telegram alerts. The live-vs-paper and
-  Kotak-vs-Shoonya decision therefore stays exactly where the rest of the system
+  which-broker decision therefore stays exactly where the rest of the system
   makes it — nothing new is invented here.
 
 SAFETY: the agent is only ever given the SINGLE execution tool the configuration
@@ -254,28 +254,43 @@ def target_raise_error(direction: str, current_target: float, new_target: float,
     return None
 
 
-def execution_tool_name(live_active: bool, broker: str | None) -> str:
-    """Return the single order-tool name the configuration selects.
+# Every broker the runner can trade live with: the names `_select_execution_client`
+# (trading_runtime/config.py) accepts for LIVE_BROKER. A test reads that function and
+# fails if a broker is added there but not here.
+LIVE_ORDER_BROKERS = ("KOTAK", "SHOONYA", "FLATTRADE", "DHAN", "ZERODHA", "MSTOCK")
 
-    This is the literal realisation of "three tools, the env picks one":
-    - not live                     → ``place_paper_order``
-    - live + LIVE_BROKER=KOTAK     → ``place_kotak_order``
-    - live + LIVE_BROKER=SHOONYA   → ``place_shoonya_order``
-    - live + LIVE_BROKER=FLATTRADE → ``place_flattrade_order``
+
+def _live_order_broker(live_active: bool, broker: str | None) -> str:
+    """Return the broker real orders go to, or "" when every order stays on paper.
+
+    The tool's name and the venue shown to the model both come from this one answer,
+    so they can never disagree. An unknown broker counts as paper because that is what
+    really happens: the runner has no client for it and refuses to send the order.
+    """
+    name = (broker or "").strip().upper()
+    return name if live_active and name in LIVE_ORDER_BROKERS else ""
+
+
+def execution_tool_name(live_active: bool, broker: str | None) -> str:
+    """Return the name of the single order tool the configuration selects.
+
+    - on paper             → ``place_paper_order``
+    - live with a broker   → ``place_<broker>_order``, for example ``place_kotak_order``
 
     Only this one name is ever registered, so the agent cannot pick the venue.
     """
-    if not live_active:
-        return "place_paper_order"
-    broker_up = (broker or "").strip().upper()
-    if broker_up == "KOTAK":
-        return "place_kotak_order"
-    if broker_up == "SHOONYA":
-        return "place_shoonya_order"
-    if broker_up == "FLATTRADE":
-        return "place_flattrade_order"
-    # Fail closed: unknown broker → paper (mirrors the master's broker fail-closed).
-    return "place_paper_order"
+    live_broker = _live_order_broker(live_active, broker)
+    return f"place_{live_broker.lower()}_order" if live_broker else "place_paper_order"
+
+
+def execution_venue_label(live_active: bool, broker: str | None) -> str:
+    """Return the venue as the order tool describes it to the model.
+
+    The model must know when real money is at stake. Until 2026-12-22 it was told
+    "PAPER" while live on Dhan, Zerodha or mStock.
+    """
+    live_broker = _live_order_broker(live_active, broker)
+    return f"{live_broker} (LIVE)" if live_broker else "PAPER"
 
 
 @runtime_checkable
