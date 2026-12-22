@@ -141,6 +141,7 @@ class BTSTLeg:
 
 
 def _usable(price: float) -> bool:
+    """Tell whether a premium is a real, positive number (a missing quote may be 0 or NaN)."""
     return isinstance(price, (int, float)) and math.isfinite(price) and price > 0
 
 
@@ -246,6 +247,11 @@ class BTSTEngine:
     # -- internals ---------------------------------------------------------
 
     def _maybe_enter(self, leg: BTSTLeg, session: date, bar: OptionBar) -> None:
+        """Fill a waiting leg if this bar's high reached its buy-stop.
+
+        The fill is the trigger price, or the bar's open when the bar already opened above it: a gap
+        makes the fill worse, never better. The stop is then set below the actual fill.
+        """
         cfg = self.config
         if not (cfg.scan_minute < bar.minute <= cfg.last_entry_minute):
             return
@@ -262,6 +268,12 @@ class BTSTEngine:
             self._close(leg, session, bar.minute, leg.stop_price, EXIT_STOP)
 
     def _maybe_exit(self, leg: BTSTLeg, session: date, bar: OptionBar) -> None:
+        """Close an open leg if it is time to sell or its stop was touched.
+
+        The timed exit comes first: from 09:25 on any later session the leg is sold at the bar's
+        open, before anything else in that bar can matter. A stop fills at the stop price, or at the
+        bar's open when the bar already opened below it.
+        """
         if leg.stop_price is None:  # cannot happen for an OPEN leg; stay safe
             return
         if session > leg.session and bar.minute >= self.config.exit_minute:
@@ -272,6 +284,7 @@ class BTSTEngine:
 
     @staticmethod
     def _close(leg: BTSTLeg, session: date, minute: int, price: float, reason: str) -> None:
+        """Mark a leg finished and write down when, at what price and why it was sold."""
         leg.state = CLOSED
         leg.exit_session = session
         leg.exit_minute = minute

@@ -262,6 +262,7 @@ class RenkoSignalEngine:
     """
 
     def __init__(self):
+        """Start with no pullback seen and no earlier trade remembered."""
         # Bullish pullback flags.
         # These are armed while flat if price pulls below EMA 9 or EMA 21.
         self.ce_pullback_ema9 = False

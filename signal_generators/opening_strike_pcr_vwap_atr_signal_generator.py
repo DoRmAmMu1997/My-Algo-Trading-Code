@@ -85,6 +85,11 @@ class NiftyOpeningStrikePCRVWAPATRConfig:
     allow_multiple_entries: bool = False
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        This catches values that would break the maths (a zero period, a NaN) and values that
+        contradict each other (a bearish PCR level at or above the bullish one).
+        """
         invalid_finite = [
             name
             for name, value in vars(self).items()
@@ -385,6 +390,10 @@ class NiftyOpeningStrikePCRVWAPATRSignalGenerator:
     """
 
     def __init__(self, config: NiftyOpeningStrikePCRVWAPATRConfig | None = None):
+        """Keep the settings and start a fresh trading day.
+
+        No opening strike is frozen yet and no entry signal has been sent.
+        """
         self.config = config or NiftyOpeningStrikePCRVWAPATRConfig()
         self.starting_strike: int | None = None
         self._starting_strike_source = ""

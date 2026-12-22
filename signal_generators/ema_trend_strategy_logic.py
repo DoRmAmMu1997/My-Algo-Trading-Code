@@ -59,6 +59,11 @@ class EMATrendConfig:
     full_body_min_ratio: float = 0.5
 
     def __post_init__(self) -> None:
+        """Reject settings the strategy cannot work with, as soon as the config is built.
+
+        Every number must be finite, every period positive, the three EMAs ordered fast < mid <
+        slow, the thresholds zero or more, and the candle-body ratio between 0 and 1.
+        """
         invalid_finite = [
             name
             for name, value in vars(self).items()
@@ -344,23 +349,27 @@ class EMATrendSignalEngine:
     """
 
     def __init__(self, config: EMATrendConfig | None = None):
+        """Keep the settings to use; without any, the strategy's defaults apply."""
         # Keeping config on the engine means backtests, front-tests, and any
         # future live-trading script can all share the exact same rules.
         self.config = config or EMATrendConfig()
 
     @staticmethod
     def _hold(signal_triggered: bool = False) -> EMATrendDecision:
+        """Build a "do nothing" decision; ``signal_triggered`` stays False unless told otherwise."""
         # Centralizing the "do nothing" response keeps every HOLD branch
         # returning the same object shape.
         return EMATrendDecision(action="HOLD", signal_triggered=signal_triggered)
 
     @staticmethod
     def _normalize_direction(direction: str) -> str:
+        """Tidy a direction so ``" long "`` and ``"LONG"`` mean the same thing."""
         # Users and frameworks often pass values like "long", "LONG ", etc.
         # Normalizing once avoids repeated string-cleaning bugs.
         return str(direction).strip().upper()
 
     def _minimum_history_bars(self) -> int:
+        """Return how many candles are needed before a signal can be trusted."""
         # The strategy needs enough candles for:
         # 1. EMA warm-up,
         # 2. ATR/ADX warm-up,

@@ -234,6 +234,7 @@ class DonchianSettings:
     length: int = 20
 
     def __post_init__(self) -> None:
+        """Refuse a channel length of zero or less: a channel needs at least one candle."""
         if int(self.length) <= 0:
             raise ValueError("Donchian length must be positive.")
 
@@ -536,6 +537,7 @@ class DonchianBearishSignalGenerator:
     """
 
     def __init__(self, settings: DonchianSettings | None = None) -> None:
+        """Keep the settings that every call on this generator will use."""
         # If the caller does not pass settings, fall back to the default
         # configuration from `DonchianSettings` (length = 20).
         self.settings = settings or DonchianSettings()
