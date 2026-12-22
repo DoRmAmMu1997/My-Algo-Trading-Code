@@ -1,37 +1,40 @@
 # Signal Generator folder
-This folder contains the signal generators which will be imported into the main front test file
+This folder contains the signal generators: the rules that decide when to buy or sell. The runner (`trading_runtime/`) imports them for paper and live trading, and most have a backtest in [`backtest_files/`](../backtest_files/README.md), where the **results** are listed.
 
 # What is a signal generator? 
-Signal generator expects the OHLC data DataFrame as an argument(which will be provided by the main front test file) and works on the data to generate a bullish or a bearish signal
+A signal generator receives price candles (open, high, low, close) from the runner and answers with a bullish signal, a bearish signal or nothing. It never places orders; the runner does that.
 
 # The coding itself?
 - Claude Opus 4.7 Max: Generated donchian_signal_generator_bearish.py and supertrend_signal_generator_bullish.py
 - GPT-5.4-xhigh: Generated ema_trend_strategy_logic.py, heikin_ashi_strategy_logic.py, profit_shooter_strategy_logic.py, renko_strategy_logic.py and renko_strategy_logic_9_21.py
 - GPT-5.5-xhigh: Generated the `cpr_strategy/` folder with shared CPR logic, Algo 1, Algo 2, and combined signal-generator wrappers
 - GPT-5.5-xhigh: Generated the `subhamoy_strategies/` folder with Goldmine and Money Machine shared engines and NIFTY wrappers
-- Claude Opus 4.8 Max: Ported 13 strategies from the public TradingBot project (the `Nifty * Signal Generator.py` files listed below) plus the shared `misc_strategy_common.py`, and wired them into the front-test master
+- Claude Opus 4.8 Max: Ported 13 strategies from the public TradingBot project (the `*_signal_generator.py` files listed below) plus the shared `misc_strategy_common.py`, and wired them into the front-test master
 - Claude Opus 4.8 Max: Built the **SL Hunting AI Agent** (`sl_hunting_ai_agent/`) — an LLM-driven strategy (a Claude agent), unlike the deterministic generators above (see its own README)
 - Codex: Built the independent, opt-in **CPR Codex AI Agent** (`cpr_ai_agent/`) — a five-minute SRSI/VWAP worker whose host owns every mechanical risk and execution gate
 - Claude Opus 5.5: Replaced that agent's playbook with the **Trend-Day Rider** (`cpr_ai_agent/cpr_ai_trend_day.py`), chosen from a five-year study on real weekly option premiums (see `docs/adr/0019`)
+- Claude Opus 5.5: Built **CPR Algo 4** (`cpr_strategy/cpr_algo4_signal_generator.py`) and the **BTST** engine (`btst_option_buying/`)
 
 # Where each generator is used
 | File | Shape | Used by |
 |---|---|---|
-| `cpr_strategy/cpr_strategy_logic.py` | Stateful CPR engine with CPR levels, Algo 1, Algo 2, and RSI divergence | CPR backtest + future front-test integration |
-| `cpr_strategy/cpr_algo1_signal_generator.py` | Algo 1 trend-only CPR wrapper | CPR trend-only callers |
-| `cpr_strategy/cpr_algo2_signal_generator.py` | Algo 2 sideways/reversal CPR wrapper | CPR sideways/reversal callers |
-| `cpr_strategy/cpr_combined_signal_generator.py` | Full CPR PDF strategy wrapper (Algo 1 + Algo 2, single-chart) | CPR backtest + future front-test integration |
+| `cpr_strategy/cpr_strategy_logic.py` | Stateful CPR engine with CPR levels, Algo 1, Algo 2, and RSI divergence | CPR backtest + front-test master (`CPRStrategyWorker`) |
+| `cpr_strategy/cpr_algo1_signal_generator.py` | Algo 1 trend-only CPR wrapper | not used by the runner; for callers that want Algo 1 alone |
+| `cpr_strategy/cpr_algo2_signal_generator.py` | Algo 2 sideways/reversal CPR wrapper | not used by the runner; for callers that want Algo 2 alone |
+| `cpr_strategy/cpr_combined_signal_generator.py` | Full CPR PDF strategy wrapper (Algo 1 + Algo 2, single-chart) | not used by the runner; for callers that want both |
 | `cpr_strategy/cpr_algo3_signal_generator.py` | Multi-instrument CPR Algo 3 (spot + ITM CE + ITM PE); takes three frames, returns a `CPRDecision` | front-test master — the `CPRAlgo3StrategyWorker` fetches the ITM CE/PE feeds on demand |
 | `cpr_strategy/cpr_algo4_signal_generator.py` | Deterministic "Intraday SRSI VWAP" engine: 09:25 day type (SIDEWAYS -> Stochastic RSI, TRENDING -> VWAP pullbacks), fed every completed 5-min bar, plus a pure `check_intrabar_exit` | front-test master (`CPRAlgo4StrategyWorker`) and `cpr_algo4_backtest.py`, which drive the same engine |
 | `cpr_ai_agent/` | Trend-Day Rider: the deterministic candidate gate (`cpr_ai_trend_day.py`), frozen five-minute context, four no-argument tools, Codex accept/veto, and host-owned risk/execution policy | independently opt-in `CPRAIWorker` in the front-test master; `cpr_ai_trend_day_backtest.py` replays the same gate |
-| `subhamoy_strategies/goldmine_strategy_logic.py` | Stateful Goldmine pullback/engulfing engine | Goldmine backtest + future front-test integration |
-| `subhamoy_strategies/money_machine_strategy_logic.py` | Stateful Money Machine compression/Hulk engine | Money Machine backtest + future front-test integration |
+| `btst_option_buying/btst_option_buying_signal_generator.py` | BTST engine: picks the option at 09:20, then the breakout entry, the stop and the next-day 09:25 exit | BTST backtest + the opt-in `BTSTWorker`, the only worker that holds positions overnight |
+| `opening_strike_pcr_vwap_atr_signal_generator.py` | Opening-strike put/call ratio with VWAP and ATR stops | Opening Strike backtest + front-test master |
+| `subhamoy_strategies/goldmine_strategy_logic.py` | Stateful Goldmine pullback/engulfing engine | Goldmine backtest + front-test master |
+| `subhamoy_strategies/money_machine_strategy_logic.py` | Stateful Money Machine compression/Hulk engine | Money Machine backtest + front-test master |
 | `subhamoy_strategies/goldmine_signal_generator.py` | Thin NIFTY Goldmine wrapper | Goldmine callers that prefer wrapper functions |
 | `subhamoy_strategies/money_machine_signal_generator.py` | Thin NIFTY Money Machine wrapper | Money Machine callers that prefer wrapper functions |
-| `donchian_signal_generator_bearish.py` | DataFrame in -> DataFrame with signal columns out (stateless) | front-test master |
-| `supertrend_signal_generator_bullish.py` | DataFrame in -> DataFrame with signal columns out (stateless) | front-test master |
+| `donchian_signal_generator_bearish.py` | DataFrame in -> DataFrame with signal columns out (stateless) | Donchian backtest + front-test master (sells hedged calls) |
+| `supertrend_signal_generator_bullish.py` | DataFrame in -> DataFrame with signal columns out (stateless) | Supertrend backtest + front-test master (sells hedged puts) |
 | `ema_trend_strategy_logic.py` | Stateful signal engine (class) | EMA backtest + front-test master |
-| `heikin_ashi_strategy_logic.py` | Stateful signal engine (class) | front-test master |
+| `heikin_ashi_strategy_logic.py` | Stateful signal engine (class) | front-test master (its backtest has its own copy of the rules) |
 | `subhamoy_strategies/profit_shooter_strategy_logic.py` | Stateful signal engine (class) | Profit Shooter backtest + front-test master |
 | `renko_strategy_logic.py` | Stateful Renko engine — 5/21/44 EMA variant | original Renko logic (kept for reference) |
 | `renko_strategy_logic_9_21.py` | Stateful Renko engine — 9/21 EMA variant | Renko backtest + front-test master |
@@ -128,7 +131,9 @@ learning loop) in **`sl_hunting_ai_agent/README.md`**.
 
 # Two flavors of "signal generator" in this folder
 - The **Donchian / Supertrend** files are pure transformations: pass a DataFrame in, get one back with extra signal columns. Stateless.
-- The **`*_strategy_logic.py`** files are stateful engines: create one engine object, then call `evaluate_candle(...)` per new bar. They track entries, exits, and re-entries internally. The backtests in `backtest_files/` each use one of these.
+- The **`*_strategy_logic.py`** files are stateful engines: create one engine object, then call `evaluate_candle(...)` per new bar. They track entries, exits, and re-entries internally.
+
+Two core workers have no file here: **Long Strangle** and **Delta-0.2** act on the time of day and on option prices rather than on a chart signal, so their rules live in `trading_runtime/workers/strangle.py` and `trading_runtime/workers/hedged.py`.
 
 # `renko_strategy_logic.py` vs `renko_strategy_logic_9_21.py`
 - `renko_strategy_logic.py` — original 5/21/44 EMA variant.

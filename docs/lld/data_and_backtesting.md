@@ -104,6 +104,9 @@ on. Pacing goes through the shared `RollingWindowRateLimiter`.
    ema_trend_strategy_backtest.py
    heikin_ashi_futures_5y_backtest.py
    cpr_strategy_backtest.py
+   signal_port_backtest_common.py             (candle replay shared by the 14 ATM strategies)
+   hedged_option_selling_backtest_common.py   (the same for the two hedged sellers)
+   expired_option_book.py                     (prices one exact contract from the option history)
    cpr_algo4_backtest.py        (plain replay of the live engine, spot points -- see cpr_algo4.md)
    cpr_ai_trend_day_backtest.py (CPR AI's Trend-Day Rider gate, priced on expired-option premiums -- see cpr_codex_ai_agent.md)
    profit_shooter_backtest.py
@@ -113,8 +116,10 @@ on. Pacing goes through the shared `RollingWindowRateLimiter`.
      subhamoy_backtest_common.py
 ```
 
-Built on [`backtesting.py`](https://pypi.org/project/backtesting/), run against
-the CSVs from §2:
+The full file list, the data each script needs and **the measured results** are in
+[`backtest_files/README.md`](../../backtest_files/README.md). The older scripts are built on
+[`backtesting.py`](https://pypi.org/project/backtesting/); the newer ones replay the live
+engine candle by candle. Both run against the CSVs from §2:
 
 ```bash
 python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"
@@ -173,8 +178,9 @@ what the API taught us: `expiryCode` being 1-based, a `str` vs `dict` `remarks`
 meaning two completely different things, the parallel-array response shape, the
 holiday roll-back, and the 01-Sep-2025 Thursday→Tuesday change.
 
-The backtests themselves are not tested — they are reference scripts, not
-runtime code. `compileall` is their only gate.
+`tests/backtest_files/` covers the shared replay harnesses, the option pricing and
+the costs. The older `backtesting.py` scripts have no tests of their own;
+`compileall` is their only gate.
 
 ---
 
@@ -183,6 +189,7 @@ runtime code. `compileall` is their only gate.
 - **No survivorship or corporate-action handling.** Index data, so not usually a
   concern, but it is not modelled.
 - **Backtests do not model the spread gate, sizing rejections, or partial fills.**
+  The replay backtests charge a flat 0.5% slippage per side instead.
   A backtest is an idea filter, not a P&L forecast. The paper-trading phase is
   what exercises the execution path.
 - **No volume** in the *index* source data, so volume-derived indicators are

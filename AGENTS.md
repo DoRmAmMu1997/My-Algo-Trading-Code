@@ -24,7 +24,8 @@ One process, cooperating threads:
   family (Renko / EMA / Heikin-Ashi / Profit-Shooter / Goldmine / Money-Machine / CPR / CPR Algo 3
   (multi-instrument: spot + ITM CE + ITM PE) / CPR Algo 4 (deterministic Intraday SRSI VWAP) /
   Opening-Strike + 13 ported TradingBot strategies + the
-  **Regime Adaptive** router), two **hedged-puts** workers, one **Delta-0.2** hedged-spread worker,
+  **Regime Adaptive** router), two **hedged option-selling** workers (Supertrend Bullish sells puts,
+  Donchian Bearish sells calls), one **Delta-0.2** hedged-spread worker,
   and one **long-strangle** worker (time-based dual-leg BUY of OTM1 CE+PE, with momentum re-entry).
   **Regime Adaptive** (ported from the MIT-licensed
   `workratananmol-hub/nifty-options-paper-trading-bot`) is one worker that switches RULE on ADX:
@@ -66,7 +67,8 @@ One process, cooperating threads:
   (with BankNIFTY cross-confirmation, fetched per bar like CPR Algo 3, and dynamic ~₹2500 risk-based
   sizing) and acts through the same ATM `enter_position`/`exit_position`; its deps are lazily imported
   so a missing dep just disables it. Every NIFTY entry is mechanically MIRRORED with an equal-lot
-  BankNIFTY ATM leg (`SL_HUNTING_BNF_MIRROR`, default true) — NOTE: the mirror roughly DOUBLES the
+  BankNIFTY ATM leg (`SL_HUNTING_BNF_MIRROR`, default true; nearest monthly expiry, never the next
+  month, and 4 strikes in the money during expiry week) — NOTE: the mirror roughly DOUBLES the
   basket's rupee risk beyond `SL_HUNTING_RISK_BUDGET` (operator-accepted; the daily max-loss
   kill-switch still caps the day): the legs are TIED for hard risk
   (stop/target, max-loss, 15:15 square-off close both) but the agent evaluates each leg's
@@ -92,6 +94,10 @@ One process, cooperating threads:
   read, BankNIFTY as the "major index", expiry-day priority, round-number magnets) that is **advisory
   context for the cross-index read — execution stays NIFTY-only** — plus general lessons merged into
   the existing sections (distilled from Intraday Hunter videos; provenance in `sl_hunting_doc.md`).
+  Later rules (v5 onward) come from comparing live days with Intraday Hunter's own trades; that same file
+  records the evidence and which ones are the operator's call. An optional dated **pre-open note**
+  (`SL_HUNTING_PREMARKET_NOTE_ENABLED`, default false; `sl_hunting_premarket.py` reads
+  `premarket_note.json`) is advice only and is ignored on any date but its own.
   With both optional agents enabled, the configured roster can reach approximately 30 workers, but
   enable and virtual-trading gates keep the running roster configuration-dependent.
   A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
@@ -263,10 +269,12 @@ data_extractors/                                   # DhanHQ downloaders (shared 
                                                    #   are RELATIVE (ATM+/-n), not contracts, and the expiry
                                                    #   date is derived rather than returned by the API
 backtest_files/                                    # backtesting.py backtests (+ subhamoy_strategies/), plus
-                                                   #   replay backtests for every other worker: the 14 ATM ports
-                                                   #   share signal_port_backtest_common.py, the two hedged-put
-                                                   #   workers hedged_option_selling_backtest_common.py; option
-                                                   #   premiums come from expired_option_book.py
+                                                   #   replay backtests: the 14 ATM ports share
+                                                   #   signal_port_backtest_common.py, the two hedged sellers
+                                                   #   hedged_option_selling_backtest_common.py; option
+                                                   #   premiums come from expired_option_book.py. Long Strangle,
+                                                   #   Delta-0.2 and SL Hunting have none. MEASURED RESULTS
+                                                   #   are in its README.md
 signal_generators/                                 # strategy signal logic (+ cpr_strategy/, subhamoy_strategies/,
                                                    #   sl_hunting_ai_agent/ — optional Claude-agent strategy;
                                                    #   regime_adaptive_strategy/ — the ADX router plus its two
@@ -405,6 +413,9 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   any flag beyond the selector passes straight through. A bare `python algo.py` prints help.
   `fetch-expired-options` is a long job (~40,000 calls for a 5-year NIFTY backfill since Dhan capped each call at two days in Dec 2026) -- it takes
   `--dry-run` to print the call plan first, and resumes per chunk from its `_manifest.json`.
+- **Backtest results:** `backtest_files/README.md` holds the measured results of every strategy. After a
+  new five-year run, update its tables from the `_summary.txt` / `_stats.txt` file the run wrote, never
+  from memory, and keep the short summary in the root `README.md` in step.
 - **Config drift:** `python algo.py check-env` (`dependencies/check_env_config.py`) audits
   `dependencies/.env` against `env.example` and against the keys the code's `_env_*` calls actually
   read, reporting settings missing from `.env` (an unseen in-code default is in force), mistyped or

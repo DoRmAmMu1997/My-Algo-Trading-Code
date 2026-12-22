@@ -22,7 +22,27 @@ dependencies/
 ├── risk_sizing.py           # shared risk-budget position sizing (whole lots, skip-over-budget)
 ├── secret_redaction.py      # strips credentials/tokens from anything headed to logs
 ├── diagnostic_preflight.py  # safety checks before a diagnostic test order's typed-YES prompt
-├── test_*.py                # focused pytest suites for the modules above + repository policy
+├── broker_rate_limit.py     # request limiter shared by the broker adapters
+├── order_splitting.py       # splits an oversized order into chunks the exchange accepts
+├── session_state.py         # today's trades and open positions, saved during the session (ADR-0012)
+├── overnight_book.py        # BTST's positions carried overnight (ADR-0024)
+├── atomic_json.py           # writes a JSON file so that a crash cannot leave half of it
+├── env_file.py              # replaces one KEY=value line of .env (used by the token scripts)
+│
+│   # Optional dashboard (ADR-0016)
+├── dashboard_server.py      # serves the page on 127.0.0.1 only
+├── dashboard_snapshot.py    # shapes the data the page shows
+├── dashboard_history.py     # years of candles for scrolling back
+├── dashboard_indicators.py  # CPR, VWAP and stochastic for the chart
+├── dashboard_assets/        # the page itself + the vendored lightweight-charts library
+├── live_mode_control.py     # the optional LIVE/PAPER button (ADR-0021)
+│
+│   # Optional position-group target monitor (ADR-0022)
+├── position_group_monitor.py        # squares off a group of carried legs at its target
+├── position_groups.py               # reads and checks position_groups.json
+├── position_groups.example.json     # template for that file
+├── position_groups_cli.py           # `python algo.py group-legs`
+├── position_broker_token_setup.py   # `python algo.py setup-broker-token` (Zerodha / mStock)
 │
 │   # Broker live-execution adapters (one folder each, same surface)
 ├── kotak_api/           # Kotak Neo live execution
@@ -34,20 +54,28 @@ dependencies/
 │   └── diagnose_shoonya_symbol.py# read-only symbol check + optional test order
 ├── flattrade_api/       # Flattrade Pi v2 REST live execution
 │   ├── flattrade_execution.py      # FlattradeExecutionClient (shared singleton)
-│   ├── diagnose_flattrade_symbol.py# read-only symbol check + optional test order
-│   └── test_flattrade_execution.py # offline unit tests for the adapter
-└── dhan_api/            # Dhan live execution (same SDK as market data, separate session)
-    ├── dhan_execution.py           # DhanBrokerClient execution counterpart (shared singleton)
-    ├── diagnose_dhan_symbol.py     # read-only symbol check + optional test order
-    └── test_dhan_execution.py      # offline unit tests for the adapter
+│   └── diagnose_flattrade_symbol.py# read-only symbol check + optional test order
+├── dhan_api/            # Dhan live execution (same SDK as market data, separate session)
+│   ├── dhan_execution.py           # DhanExecutionClient (shared singleton)
+│   └── diagnose_dhan_symbol.py     # read-only symbol check + optional test order
+├── zerodha_api/         # Zerodha Kite Connect live execution
+│   ├── zerodha_execution.py        # ZerodhaExecutionClient (shared singleton)
+│   └── diagnose_zerodha_symbol.py  # read-only symbol check + optional test order
+└── mstock_api/          # mStock (Mirae Asset) live execution
+    ├── mstock_execution.py         # MstockExecutionClient (shared singleton)
+    └── diagnose_mstock_symbol.py   # read-only symbol check + optional test order
 ```
 
 `.env` itself is git-ignored (it holds secrets); `env.example` is the committed template.
 All execution modules load `.env` from this `dependencies/` folder. A few files appear
-here only at runtime and stay untracked: `.env`, `log_files/` (the master's append-mode
-log), the nightly-refreshed `all_instrument <date>.csv` Dhan instrument master (used
-for option-contract resolution by the runner and the Dhan adapter), and the Google
-Sheets OAuth token cache when the EOD sheet writer is enabled.
+here only at runtime and stay untracked:
+
+- `.env`, and `.env.before_rename` if you ran the folder-rename script (it holds the same secrets, so delete it when you no longer need it);
+- `log_files/`, the runner's append-mode log;
+- `all_instrument <date>.csv`, Dhan's contract list, refreshed every evening and used by the runner and the Dhan adapter to find option contracts;
+- `session_state*.json` and `btst_overnight_book*.json`, the saved trades and overnight positions. **Do not delete the overnight book while BTST holds a position**;
+- `position_groups.json` and `position_groups.state.json`, when the position-group monitor is on;
+- the Google Sheets OAuth files, when the end-of-day sheet is on.
 
 (Tests for everything in this folder live at the mirrored path under `tests/dependencies/`,
 alongside `tests/test_market_data_health.py` and the master's own suite. See
@@ -71,7 +99,7 @@ helpers, so CI fails when a new `_env_*` key lands without an `env.example` entr
 
 ## How live execution works
 The master file guarded-loads all six broker clients and then picks one with
-`LIVE_BROKER` (`KOTAK`, `SHOONYA`, `FLATTRADE`, or `DHAN`). The rest of the runner
+`LIVE_BROKER` (`KOTAK`, `SHOONYA`, `FLATTRADE`, `DHAN`, `ZERODHA` or `MSTOCK`). The rest of the runner
 only touches a single generic `execution_client`, so the brokers are interchangeable.
 All clients expose the **same surface**:
 `ensure_logged_in()`, `preload_scrip_master()`, `resolve_option_symbol()`,
@@ -82,7 +110,7 @@ All clients expose the **same surface**:
 
 Safety gates (all in `.env`):
 - `LIVE_TRADING_ENABLED` — global kill-switch (default `false` = everything paper).
-- `LIVE_BROKER` — `KOTAK`, `SHOONYA`, `FLATTRADE`, or `DHAN`. An unrecognised value
+- `LIVE_BROKER` — one of the six names above. An unrecognised value
   **fails closed** (live disabled, paper only) rather than guessing a broker.
 - `<PREFIX>_LIVE_TRADING` — per strategy. A strategy goes live only when the global
   switch **and** its own flag are both true.
@@ -92,12 +120,17 @@ Safety gates (all in `.env`):
   ambiguous exit keeps the leg tracked and open.
 - Startup queries open orders and relevant option positions before any live
   worker starts. Exposure or an indeterminate broker reply blocks all live
-  workers; it is never auto-adopted or auto-flattened.
+  workers; it is never auto-adopted or auto-flattened. There are two narrow exceptions,
+  both needing an exact match: carried legs you declared in a group
+  (`LIVE_TOLERATE_DECLARED_CARRIED_LEGS`, ADR-0023) and BTST's own overnight legs while
+  BTST is armed live (ADR-0024).
 
 Product/exchange per broker is derived from `LIVE_BROKER`: Kotak uses `nse_fo` +
 `KOTAK_PRODUCT_TYPE`; Shoonya uses `NFO` + `SHOONYA_PRODUCT_TYPE`; Flattrade uses
 `NFO` + `FLATTRADE_PRODUCT_TYPE` (INTRADAY → MIS/I, NORMAL → NRML/M); Dhan uses
-`NSE_FNO` + `DHAN_PRODUCT_TYPE`.
+`NSE_FNO` + `DHAN_PRODUCT_TYPE`; Zerodha and mStock use `NFO` + `ZERODHA_PRODUCT_TYPE` /
+`MSTOCK_PRODUCT_TYPE`. BTST is the exception: it holds overnight, so it always sends its
+live orders with the carry product.
 
 ## Credentials (in `.env`)
 - **Kotak Neo:** `CONSUMER_KEY`, `MOBILE`, `MPIN`, `UCC`. TOTP is typed at startup
@@ -116,6 +149,13 @@ Product/exchange per broker is derived from `LIVE_BROKER`: Kotak uses `nse_fo` +
   `DHAN_ACCESS_TOKEN` from `dhan_token_setup.py`) — no extra keys. Execution runs
   on its own SDK session, separate from the market-data session, and resolves
   option contracts from the local `all_instrument <date>.csv` instrument master.
+- **Zerodha:** `ZERODHA_API_KEY` and `ZERODHA_API_SECRET`. The daily `ZERODHA_ACCESS_TOKEN`
+  is written by `python algo.py setup-broker-token --broker zerodha`, or by the browser
+  login at startup. Orders must come from the static IP registered for the API key.
+- **mStock:** `MSTOCK_API_KEY` and `MSTOCK_USERNAME`; set `MSTOCK_TOTP_ENABLED=true` if you
+  log in with an authenticator app. The password and code are typed at login and never
+  stored. `setup-broker-token --broker mstock` writes the daily `MSTOCK_ACCESS_TOKEN`.
+  **This adapter has not been tried on a real account yet.**
 
 The exact upstream broker compatibility environment is recorded in:
 ```
@@ -143,4 +183,7 @@ python "dependencies/kotak_api/diagnose_kotak_symbol.py" CE 23950 --place-order 
 python "dependencies/shoonya_api/diagnose_shoonya_symbol.py" CE 23950 DDMMMYY --place-order --qty <current-lot-size>
 python "dependencies/flattrade_api/diagnose_flattrade_symbol.py" CE 24150 DDMMMYY --place-order --qty <current-lot-size>
 python "dependencies/dhan_api/diagnose_dhan_symbol.py" CE 24150 DDMMMYY --place-order --qty <current-lot-size>
+python "dependencies/zerodha_api/diagnose_zerodha_symbol.py" CE 24150 DDMMMYY --place-order --qty <current-lot-size>
+python "dependencies/mstock_api/diagnose_mstock_symbol.py" CE 24150 DDMMMYY --place-order --qty <current-lot-size>
 ```
+`python algo.py diagnose --broker <name> ...` runs the same scripts.

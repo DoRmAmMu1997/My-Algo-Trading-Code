@@ -182,9 +182,8 @@ shutdown-flatten sequence.
 
 ## 8. Known debt
 
-- **One 17k-line file.** Cohesive but slow to change. A split is viable but must
-  be behaviour-preserving and would need the test suite's `importlib` loading
-  reworked in the same change.
+- **A few modules are still large.** PR #283 split the former single file into
+  `trading_runtime/`, but `workers/atm.py` alone is over 4,000 lines.
 - **In-process ledger.** A mid-session crash leaves recovery to operator-driven
   reconciliation. Persisting the ledger is the natural next step if unattended
   running is ever wanted.
