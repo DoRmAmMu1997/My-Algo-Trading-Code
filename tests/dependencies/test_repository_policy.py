@@ -405,7 +405,11 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # ships _bundled/claude.exe (`--version` = 2.1.352 on Windows). Same
     # standing check: on the next session decisions return and "SLHuntingAgent
     # decision latency" has not crept up. If either fails, revert this pin first.
-    assert "claude-agent-sdk==0.2.199" in ai
+    # 0.2.199 -> 0.2.200 (2026-12-22, PR #286). CLI-only: the installed package
+    # differs from 0.2.199 in its two version strings alone, and the bundled CLI
+    # moves 2.1.352 -> 2.1.353 (`--version` run from the win_amd64 wheel's
+    # _bundled/claude.exe). Same standing check.
+    assert "claude-agent-sdk==0.2.200" in ai
     # 2.13.4 -> 2.13.5 (2026-09-02, PR #151). Patch. Still inside every window
     # that matters: mcp 1.29.1 wants pydantic>=2.11.0,<3.0.0 and openai-codex
     # wants >=2.12, and the strict models both agents rely on are unaffected.
@@ -568,7 +572,11 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # build_isolated_thread_config switches off as 0.175.0 did. The lockstep
     # CLI ships a win_amd64 wheel (installed and run here). Standing check
     # unchanged.
-    assert "openai-codex==0.178.0" in ai
+    # 0.178.0 -> 0.179.0 (2026-12-22, PR #286). Only generated/v2_all.py moved.
+    # Same isolated introspection, all surfaces identical, the four
+    # evidence-gate item types unchanged, and the 0.179.0 CLI lists the same
+    # flags build_isolated_thread_config switches off. Standing check unchanged.
+    assert "openai-codex==0.179.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
@@ -606,7 +614,17 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # the SL Hunting + CPR AI suites pass rather than skip against it. It also
     # carried the real-CLI decisions recorded under claude-agent-sdk above,
     # since the SDK's in-process MCP server runs on it.
-    assert "mcp==2.3.0" in ai
+    # 2.3.0 -> 2.4.0 (2026-12-22, PR #286). A MINOR, mostly a new OAuth client,
+    # Skills and middleware neither agent uses; it also drops Python 3.10 (CI
+    # runs 3.12-3.14). Two changes reach CPR AI's server: tool results are now
+    # compact JSON text (no indent) and generated schema titles are gone.
+    # Checked by running the real cpr_ai_mcp_server.py over stdio on 2.3.0 and
+    # 2.4.0 with one snapshot: the same four no-argument tools, every result
+    # equal to the snapshot once parsed, structuredContent still present. An
+    # in-process claude-agent-sdk server answers a tool call on both, and the
+    # signed-out CLI lists only that tool under dontAsk, so SL Hunting is
+    # unaffected. Not covered: a signed-in model turn on either agent.
+    assert "mcp==2.4.0" in ai
     assert "pyotp==2.9.0" in brokers
     # Kotak v2 (Git tag v2.0.1) -> kotakneoapi 3.0.13 (2026-11-10, PR #240). Forced, not
     # chosen: GitHub disabled Kotak-Neo/Kotak-neo-api-v2 on 2026-11-05, so the tag
