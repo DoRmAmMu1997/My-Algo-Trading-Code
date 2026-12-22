@@ -33,6 +33,8 @@ from broker_contract import (
     PositionDetailClient,
 )
 
+from dependencies.secret_redaction import redact_text
+
 INSTRUMENT_CSV = (
     "instrument_token,exchange_token,tradingsymbol,name,last_price,expiry,strike,"
     "tick_size,lot_size,instrument_type,segment,exchange\n"
@@ -192,6 +194,7 @@ def test_interactive_login_exchanges_the_request_token(monkeypatch, caplog, caps
     shown = caplog.text + capsys.readouterr().out
     assert "kite_key_123" not in shown and "kite_secret_xyz_987" not in shown
     assert "fresh_token_value_1" not in shown
+    assert "fresh_token_value_1" not in redact_text("a later error: fresh_token_value_1")
 
 
 def test_interactive_login_never_runs_off_the_main_thread(monkeypatch) -> None:

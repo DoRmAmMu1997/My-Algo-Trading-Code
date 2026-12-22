@@ -92,8 +92,8 @@ gate silently pass while checking nothing.
 - `.env` is gitignored. `env.example` holds **blank placeholders only**.
 - Also gitignored: `shoonyakey.txt`, `dependencies/gsheet_oauth_*.json`,
   `dependencies/all_instrument*.csv`.
-- Every `.env` value whose key looks sensitive and is ≥8 characters is fed to the
-  root-logger redaction filter at startup — see
+- Every `.env` value whose key looks sensitive is registered with the redaction
+  layer at startup, except short numbers such as an MPIN — see
   [`risk_and_safety.md`](risk_and_safety.md) §8.
 
 **Never commit a secret.** If one is committed, rotating it at the broker is the

@@ -109,7 +109,7 @@ from broker_contract import (  # noqa: E402
 )
 from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
-from dependencies.secret_redaction import redact_text  # noqa: E402
+from dependencies.secret_redaction import redact_text, register_secrets  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -626,6 +626,8 @@ class ZerodhaExecutionClient:
             return False
 
         secrets = (self._api_key, api_secret, request_token)
+        # From here on these must not appear in any log, alert or crash report.
+        register_secrets(secrets)
         try:
             response = self._call_api(
                 "token exchange",
@@ -654,6 +656,7 @@ class ZerodhaExecutionClient:
             )
             return False
 
+        register_secrets((token,))
         self._access_token = token
         if not self._validate_session_locked():
             self._access_token = ""

@@ -98,7 +98,12 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from dependencies.env_file import replace_env_value  # noqa: E402
-from dependencies.secret_redaction import redact_payload, redact_text  # noqa: E402
+from dependencies.secret_redaction import (  # noqa: E402
+    protect_process_output,
+    redact_payload,
+    redact_text,
+    register_secrets,
+)
 
 # --- Third-party imports (lazy, with friendly errors) ------------------------
 # We import dhanhq lazily so the script can give a clear error message if the
@@ -330,6 +335,7 @@ def main() -> None:
     # Load .env and grab the three required pieces of identity. If any of
     # them is missing we abort here -- the rest of the flow can't proceed.
     _load_env()
+    protect_process_output()  # Also covers a crash, whose report could quote a request.
     client_code = _require("DHAN_CLIENT_CODE")
     api_key = _require("DHAN_API_KEY")
     api_secret = _require("DHAN_API_SECRET")
@@ -402,6 +408,7 @@ def main() -> None:
     if not token_id:
         print("ERROR: empty tokenId. Aborting.")
         sys.exit(2)
+    register_secrets((token_id,))  # It did not exist when the output guard was set up.
 
     # --- Step 3 of 3: exchange tokenId for the access token -------------------
     # This call sends the short-lived tokenId + our API Key/Secret to
@@ -442,6 +449,7 @@ def main() -> None:
             f"{redact_payload(access_response, (token_id, api_key, api_secret))!r}"
         )
         sys.exit(3)
+    register_secrets((access_token,))
 
     # --- Validation: hit /v2/profile to confirm the token actually works ------
     # We do this BEFORE writing to .env so a token that is somehow broken

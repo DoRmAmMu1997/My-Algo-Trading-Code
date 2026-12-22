@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import json
 import re
+import sys
 from collections.abc import Mapping
 from datetime import datetime
 from pathlib import Path
@@ -22,6 +23,15 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from cpr_ai_tools import EXPECTED_TOOL_NAMES
+
+# The shared redaction helper lives in dependencies/, at the repository root. The
+# runner already has that root on the import path; a script started from this folder
+# does not, so add it.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from dependencies.secret_redaction import redact_free_text  # noqa: E402
 
 # The isolated adapter reports terminal evidence only for these statuses. Keep
 # the serializer closed so untrusted child text cannot become a JSONL disclosure.
@@ -105,7 +115,9 @@ def _sanitized(value: Any) -> Any:
 
     Lists, dataclasses, and Pydantic models may nest sensitive mappings several
     layers deep, so redaction happens before JSON serialization rather than at
-    selected call sites.  Primitive market values pass through unchanged.
+    selected call sites.  Primitive market values pass through unchanged.  Text
+    is searched as well, because a reason can quote an error message: a harmless
+    field name says nothing about what the text inside it contains.
     """
 
     if isinstance(value, Mapping):
@@ -120,7 +132,7 @@ def _sanitized(value: Any) -> Any:
         return _sanitized(value.model_dump())
     if hasattr(value, "__dict__"):
         return _sanitized(vars(value))
-    return value
+    return redact_free_text(value)
 
 
 class CPRDecisionLogger:

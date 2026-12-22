@@ -20,6 +20,9 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Iterator
+
+import pytest
 
 # tests/dependencies/<this file> -> the repository root is two levels up.
 _REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -29,3 +32,18 @@ _SOURCE_DIR = os.path.join(_REPO_ROOT, "dependencies")
 # ``sys.path`` unnecessarily.
 if _SOURCE_DIR not in sys.path:
     sys.path.insert(0, _SOURCE_DIR)
+
+
+@pytest.fixture(autouse=True)
+def _forget_registered_secrets(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Give every test an empty list of known secrets, and drop it afterwards.
+
+    A broker login registers its password and session token for the rest of the
+    process. That is right in production, but here a fake password such as
+    "PASSWORD" would be blanked out of the text that some later test checks.
+    """
+    from dependencies import secret_redaction
+
+    monkeypatch.setattr(secret_redaction, "_registered", set())
+    monkeypatch.setattr(secret_redaction, "_registered_spellings", ())
+    yield

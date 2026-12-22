@@ -32,6 +32,8 @@ import flattrade_execution as fe
 from broker_contract import OrderResult, OrderStatus
 from diagnostic_preflight import validate_quantity_for_lot
 
+from dependencies.secret_redaction import protect_process_output, redact_text
+
 UNDERLYING = "NIFTY"
 
 
@@ -193,7 +195,7 @@ def place_round_trip_test_order(client: Any, symbol: str, quantity: int) -> bool
             product_type="INTRADAY",
         )
     except Exception as exc:
-        print(f"  ENTRY EXPOSURE IS INDETERMINATE: client raised {exc}")
+        print(f"  ENTRY EXPOSURE IS INDETERMINATE: client raised {redact_text(exc)}")
         print(
             f"  !! A LIVE long position in {symbol} (qty={quantity}) MAY BE OPEN. "
             "CHECK FLATTRADE BEFORE RETRYING OR PLACING ANOTHER ORDER."
@@ -216,7 +218,7 @@ def place_round_trip_test_order(client: Any, symbol: str, quantity: int) -> bool
             product_type="INTRADAY",
         )
     except Exception as exc:
-        print(f"  !! EXIT EXPOSURE IS INDETERMINATE: client raised {exc}")
+        print(f"  !! EXIT EXPOSURE IS INDETERMINATE: client raised {redact_text(exc)}")
         print(
             f"  !! A LIVE long position in {symbol} (qty={quantity}) MAY BE OPEN. "
             "CHECK FLATTRADE AND SQUARE IT OFF MANUALLY NOW."
@@ -275,7 +277,7 @@ def _print_indeterminate(
             f"remaining={result.remaining_quantity} reason={result.reason}"
         )
     else:
-        evidence = f"untyped_result={result!r}"
+        evidence = f"untyped_result={redact_text(repr(result))}"
     print(f"  !! {stage} EXPOSURE IS INDETERMINATE: {evidence}")
     print(
         f"  !! Check {symbol} qty={quantity} in Flattrade before retrying or "
@@ -312,6 +314,7 @@ def main(argv: list[str] | None = None) -> int:
         level=logging.INFO,
         format="%(asctime)s | %(levelname)s | %(message)s",
     )
+    protect_process_output()  # This output is meant to be shared when asking for help.
     client = fe.flattrade_execution_client
     try:
         # ``preload_scrip_master`` authenticates first, then downloads once. The
@@ -363,7 +366,7 @@ def main(argv: list[str] | None = None) -> int:
 
         return 0 if place_round_trip_test_order(client, resolved, args.qty) else 1
     except Exception as exc:
-        print(f"Flattrade diagnostic failed: {exc}", file=sys.stderr)
+        print(f"Flattrade diagnostic failed: {redact_text(exc)}", file=sys.stderr)
         return 1
     finally:
         # Also runs on parse/resolution/order exceptions. Flattrade has no remote

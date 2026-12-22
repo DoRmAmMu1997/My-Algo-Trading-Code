@@ -359,7 +359,7 @@ def main() -> None:
         telegram_worker = TelegramMessageWorker(
             trade_event_queue, stop_event, TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID
         )
-        logger.info("Telegram notifications ENABLED -> chat_id=%s", TELEGRAM_CHAT_ID)
+        logger.info("Telegram notifications ENABLED (chat id configured: %s).", bool(TELEGRAM_CHAT_ID))
     elif TELEGRAM_ENABLED:
         logger.warning(
             "TELEGRAM_ENABLED=true but TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID is blank; "

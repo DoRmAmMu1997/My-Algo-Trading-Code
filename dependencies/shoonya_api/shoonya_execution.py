@@ -103,7 +103,12 @@ from broker_contract import (  # noqa: E402
 # read `<module>._exact_int`. The implementation now lives in broker_contract.
 _exact_int = exact_int
 
-from dependencies.secret_redaction import redact_payload, redact_text  # noqa: E402
+from dependencies.secret_redaction import (  # noqa: E402
+    redact_payload,
+    redact_text,
+    register_payload_secrets,
+    register_secrets,
+)
 
 # --- Make the vendored "shoonya_api" SDK importable ---------------------------
 # The NorenApi client may live in a "shoonya_api" folder somewhere above this
@@ -397,6 +402,9 @@ class ShoonyaExecutionClient:
                       "(set SHOONYA_TOTP_SECRET, or enter a code when prompted).")
                 return False
 
+            # From here on these values must not appear in any log, alert or crash report.
+            register_secrets((userid, password, two_fa, vendor_code, api_secret, imei, totp_secret))
+
             # Initialise the client and perform the login handshake.
             self.client = NorenApi()
             native_client = self.client
@@ -412,6 +420,9 @@ class ShoonyaExecutionClient:
                 ),
             )
 
+            # The reply carries the session token, which did not exist until now.
+            register_payload_secrets(resp)
+
             # NorenApi.login returns the response dict (with susertoken) on
             # success and None on failure; treat anything without stat == "Ok" as
             # a failed login so the caller falls back to paper.
@@ -426,10 +437,8 @@ class ShoonyaExecutionClient:
                 return False
 
             self.is_logged_in = True
-            log.info(
-                "Shoonya execution client login successful "
-                f"(uid={userid}, name={resp.get('uname', '')!r})."
-            )
+            # No user id or account holder's name here: logs are routinely shared.
+            log.info("Shoonya execution client login successful.")
             return True
         except Exception as exc:
             # Reset state on any failure so a stale half-session never leaks.

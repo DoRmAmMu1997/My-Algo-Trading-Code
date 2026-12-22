@@ -110,7 +110,12 @@ from broker_contract import (  # noqa: E402
 # read `<module>._exact_int`. The implementation now lives in broker_contract.
 _exact_int = exact_int
 
-from dependencies.secret_redaction import redact_payload, redact_text  # noqa: E402
+from dependencies.secret_redaction import (  # noqa: E402
+    redact_payload,
+    redact_text,
+    register_payload_secrets,
+    register_secrets,
+)
 
 # --- Make the downloaded "Kotak Neo API" SDK importable (if vendored) ---------
 # The SDK may live in a "Kotak Neo API" folder somewhere above this file, but the
@@ -572,6 +577,9 @@ class KotakExecutionClient:
                 log.error("Kotak login aborted: no TOTP entered.")
                 return False
 
+            # From here on these values must not appear in any log, alert or crash report.
+            register_secrets((consumer_key, mobile, mpin, ucc, totp))
+
             # Step 1: initialise API client. KEYWORDS ONLY: v3 reordered the
             # constructor's positional parameters, so a positional call would
             # silently put "prod" where the consumer key belongs.
@@ -590,17 +598,22 @@ class KotakExecutionClient:
                     totp=totp,
                 ),
             )
+            # Both replies carry session tokens that did not exist until now.
+            register_payload_secrets(login_resp)
             # Step 3: validate MPIN to generate the trade token (edit_token/edit_sid).
             validate_resp = self._sdk_call(
                 "totp_validate",
                 lambda: self.client.totp_validate(mpin=mpin),
             )
 
+            register_payload_secrets(validate_resp)
+
             # CRITICAL: totp_login / totp_validate RETURN error dicts instead of
             # raising, so a failed 2FA otherwise looks successful. Every order and
             # scrip-master call gates on configuration.edit_token + edit_sid
             # ("Complete the 2fa process..."), so verify those are actually set.
             cfg = getattr(self.client, "configuration", None)
+            register_secrets((getattr(cfg, "edit_token", None), getattr(cfg, "edit_sid", None)))
             two_fa_complete = bool(
                 getattr(cfg, "edit_token", None) and getattr(cfg, "edit_sid", None)
             )

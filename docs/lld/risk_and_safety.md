@@ -160,23 +160,50 @@ enter at the **open of the following candle**. Two rules make that safe:
 
 ---
 
-## 8. Credential-safe logging — `dependencies/secret_redaction.py`
+## 8. Credential-safe output — `dependencies/secret_redaction.py`
 
-`setup_logging()` installs `install_redaction_filter` on the **root** logger with
-`environment_secrets(os.environ)` — every `.env` value whose KEY looks sensitive
-and is ≥8 characters. Every record is scrubbed before it reaches the console or
-the append-mode log, including lazy `%s` args and exception tracebacks.
+`setup_logging()` calls `protect_process_output()`. It registers every `.env`
+value whose KEY looks sensitive, then guards everything the process writes on its
+own: each log record, including lazy `%s` args and exception tracebacks, and the
+crash report Python prints for the main program or a worker thread.
 
 This is not theoretical: `dhanhq`'s marketfeed puts the live access token **in
 its websocket URL**, so a connect error would otherwise write it verbatim into a
 log operators routinely share.
 
-Short values (a 4-digit MPIN) are deliberately excluded from exact-match
-replacement — they would blank strike prices and quantities — and are caught by
-`redact_text`'s `name=value` pass instead.
+A secret is recognised in three ways: by **value** (in `.env`, or registered at
+login; url-encoded and JSON spellings are found too), by **shape** (a JWT, a
+Telegram or Claude key), and by the **name** in front of it (`password=...`).
 
-**Do not hand-redact new call sites.** The root-logger filter covers them; a
-local redaction is one more thing to forget.
+| Where text leaves the process | What cleans it |
+|---|---|
+| Log file and console log | the guard on the root logger and its handlers |
+| Crash report of the main program or a worker thread | the hooks set by `protect_process_output()` |
+| Broker error text in alerts, dashboard, saved state, diagnostics | `OrderResult` / `BrokerQueryResult` clean `reason` when they are built |
+| Telegram messages | `redact_free_text` on the event, before the HTML is built |
+| SL Hunting journals, CPR AI decision log | `redact_free_text` on each row |
+| `print()` in the setup and diagnostic scripts | `redact_text` at that call |
+
+Session tokens do not exist at start-up. Each broker login registers what it
+receives (`register_secrets`, `register_payload_secrets`), and from then on every
+row of the table removes it.
+
+Short all-digit values (a 4-6 digit MPIN or OTP) are deliberately not matched by
+value — they would blank strike prices and quantities — and are caught by
+`redact_text`'s `name=value` pass instead. Alerts and journals skip the
+`name=value` pass, because there "session: flat" is ordinary language.
+
+If redaction itself fails, the record is replaced by a "withheld" line: never the
+raw text, and never an error inside the trading code that logged it.
+
+**Do not hand-redact new log calls.** The guard covers them; a local redaction is
+one more thing to forget. Two things do need care: a new program that sets up
+logging must call `protect_process_output()` (a policy test enforces it), and a new
+pattern must be tried against real log lines, because the end-of-day Sheet reads
+P&L back out of the log.
+
+Not covered on purpose: `.env` and the Google OAuth files, which have to hold the
+secrets, and the backtests, which never log in.
 
 ---
 

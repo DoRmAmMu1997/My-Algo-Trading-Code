@@ -13,6 +13,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
 from enum import Enum
+from pathlib import Path
 from typing import Any, Protocol, runtime_checkable
 
 # Broker helpers can run both as repo modules (``dependencies.broker_contract``)
@@ -21,6 +22,16 @@ from typing import Any, Protocol, runtime_checkable
 # ``isinstance(OrderResult)`` remains reliable at the live-order boundary.
 sys.modules.setdefault("broker_contract", sys.modules[__name__])
 sys.modules.setdefault("dependencies.broker_contract", sys.modules[__name__])
+
+try:
+    from dependencies.secret_redaction import redact_text
+except ModuleNotFoundError as exc:
+    if exc.name != "dependencies":
+        raise
+    # A standalone script may have only THIS folder on its import path. The name
+    # ``dependencies.<module>`` needs the folder above it, the repository root.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from dependencies.secret_redaction import redact_text
 
 
 class OrderStatus(Enum):
@@ -58,8 +69,16 @@ class OrderResult:
     average_fill_price: float = 0.0
 
     def __post_init__(self) -> None:
-        """Reject impossible or internally inconsistent quantity snapshots."""
+        """Reject impossible or internally inconsistent quantity snapshots, and clean the reason.
 
+        ``reason`` often quotes a broker's error text, and it travels far: to the
+        log, a Telegram alert, the dashboard and the saved session state.  Cleaning
+        it here covers all of them, for every broker, including one added later.
+        """
+
+        # The class is frozen, so a normal assignment is refused; this is the
+        # documented way to adjust a field while the object is being built.
+        object.__setattr__(self, "reason", redact_text(self.reason))
         if isinstance(self.average_fill_price, bool) or not isinstance(
             self.average_fill_price, (int, float)
         ):
@@ -360,6 +379,11 @@ class BrokerQueryResult[QueryItem]:
     is_indeterminate: bool
     reason: str = ""
     broker_state: str = ""
+
+    def __post_init__(self) -> None:
+        """Clean ``reason``, for the same purpose as in :class:`OrderResult`."""
+
+        object.__setattr__(self, "reason", redact_text(self.reason))
 
     @classmethod
     def success(cls, items: Iterable[QueryItem]) -> BrokerQueryResult[QueryItem]:

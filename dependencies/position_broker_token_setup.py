@@ -46,6 +46,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from dependencies.env_file import replace_env_value  # noqa: E402
+from dependencies.secret_redaction import protect_process_output  # noqa: E402
 
 ENV_PATH = _DEPENDENCIES_DIR / ".env"
 
@@ -68,13 +69,18 @@ def load_adapter_client(broker: str) -> Any:
 
     Also used by ``position_groups_cli.py``.  Raises ``KeyError`` for a broker
     this script does not know.
+
+    Importing an adapter is also what loads ``.env``, so this is the first moment
+    the credentials are known and the output can be guarded against them.
     """
 
     folder, module_name, attribute, _env_key = BROKER_ADAPTERS[broker.strip().lower()]
     adapter_dir = str(_DEPENDENCIES_DIR / folder)
     if adapter_dir not in sys.path:
         sys.path.insert(0, adapter_dir)
-    return getattr(importlib.import_module(module_name), attribute)
+    adapter = importlib.import_module(module_name)
+    protect_process_output()
+    return getattr(adapter, attribute)
 
 
 def main(argv: list[str] | None = None, *, client: Any = None) -> int:

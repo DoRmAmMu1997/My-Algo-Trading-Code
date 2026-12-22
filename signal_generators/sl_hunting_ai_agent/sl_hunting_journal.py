@@ -16,8 +16,10 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
 import uuid
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -28,6 +30,15 @@ from sl_hunting_indicators import (
     fibo_levels,
     pivot_and_levels,
 )
+
+# The shared redaction helper lives in dependencies/, at the repository root. The
+# runner already has that root on the import path; a script started from this folder
+# does not, so add it.
+_REPO_ROOT = str(Path(__file__).resolve().parents[2])
+if _REPO_ROOT not in sys.path:
+    sys.path.insert(0, _REPO_ROOT)
+
+from dependencies.secret_redaction import redact_free_text  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -178,7 +189,8 @@ def append_decision(path: str, record: dict[str, Any]) -> None:
         if parent:
             os.makedirs(parent, exist_ok=True)
         with open(path, "a", encoding="utf-8") as f:
-            f.write(json.dumps(record, default=str) + "\n")
+            # The agent's reasons can quote an error message, so clean the row first.
+            f.write(json.dumps(redact_free_text(record), default=str) + "\n")
     except OSError:
         logger.warning("Could not append to decisions log %s", path, exc_info=True)
 
@@ -234,7 +246,7 @@ class TradeJournal:
         row = {**entry, "outcome": out}
         try:
             with open(self.path, "a", encoding="utf-8") as f:
-                f.write(json.dumps(row, default=str) + "\n")
+                f.write(json.dumps(redact_free_text(row), default=str) + "\n")
         except OSError:
             logger.warning("Could not append to journal %s", self.path, exc_info=True)
         return row
