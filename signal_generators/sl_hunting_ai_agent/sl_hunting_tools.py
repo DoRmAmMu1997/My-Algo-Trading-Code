@@ -419,15 +419,19 @@ class SLHuntingToolContext:
     # --- tool payload builders (plain functions; easy to unit test) ---------
 
     def pivot_and_levels_payload(self) -> dict[str, Any]:
+        """The day's NIFTY pivot and price levels, with the distance from the current price."""
         return pivot_and_levels(self.candles, self.cfg, up_run_history=self.up_run_history)
 
     def fibo_levels_payload(self) -> dict[str, Any]:
+        """Fibonacci levels of NIFTY's latest significant swing."""
         return fibo_levels(self.candles, self.cfg)
 
     def candle_patterns_payload(self) -> dict[str, Any]:
+        """Recent NIFTY reversal candles, each marked confirmed or not."""
         return candle_patterns(self.candles, self.cfg)
 
     def market_structure_payload(self) -> dict[str, Any]:
+        """NIFTY's swing points, trend, speed, and double tops or bottoms."""
         return market_structure(self.candles, self.cfg)
 
     def position_state_payload(self) -> dict[str, Any]:
@@ -476,6 +480,7 @@ class SLHuntingToolContext:
         return cross_index_signal(self.candles, self.bnf_candles, self.cfg)
 
     def action_tool_name(self) -> str:
+        """Name of the one order tool offered to the agent during this pass."""
         return execution_tool_name(self.live_active, self.broker)
 
     def expire(self, reason: str) -> None:

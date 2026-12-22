@@ -80,11 +80,16 @@ class PremarketLevels(StrictAIModel):
     @field_validator("index")
     @classmethod
     def _validate_index(cls, value: str) -> str:
+        """Accept only a short, single-line index name, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="index", maximum=MAX_INDEX_CHARS)
 
     @field_validator("resistance", "support")
     @classmethod
     def _validate_levels(cls, value: list[float]) -> list[float]:
+        """Accept a short list of believable price levels and return them as floats.
+
+        True/False is refused explicitly, because Python would otherwise count it as 1 or 0.
+        """
         if len(value) > MAX_LEVELS_PER_SIDE:
             raise ValueError(f"at most {MAX_LEVELS_PER_SIDE} levels per side")
         for level in value:
@@ -107,6 +112,7 @@ class PremarketNote(StrictAIModel):
     @field_validator("for_date")
     @classmethod
     def _validate_for_date(cls, value: str) -> str:
+        """Accept only a real ISO date; the note is used on that day and no other."""
         cleaned = _bounded_single_line(value, field="for_date", maximum=10)
         try:
             date.fromisoformat(cleaned)
@@ -117,16 +123,19 @@ class PremarketNote(StrictAIModel):
     @field_validator("source")
     @classmethod
     def _validate_source(cls, value: str) -> str:
+        """Accept only a short, single-line source, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="source", maximum=MAX_SOURCE_CHARS)
 
     @field_validator("context")
     @classmethod
     def _validate_context(cls, value: str) -> str:
+        """Accept only a short, single-line context, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="context", maximum=MAX_LINE_CHARS)
 
     @field_validator("plan")
     @classmethod
     def _validate_plan(cls, value: list[str]) -> list[str]:
+        """Limit how many plan lines there are, and keep each one short and single-line."""
         if len(value) > MAX_PLAN_ITEMS:
             raise ValueError(f"at most {MAX_PLAN_ITEMS} plan lines")
         return [
@@ -137,6 +146,7 @@ class PremarketNote(StrictAIModel):
     @field_validator("levels")
     @classmethod
     def _validate_levels_blocks(cls, value: list[PremarketLevels]) -> list[PremarketLevels]:
+        """Limit how many indices may carry levels, so the note stays small in the prompt."""
         if len(value) > MAX_INDEX_BLOCKS:
             raise ValueError(f"at most {MAX_INDEX_BLOCKS} index level blocks")
         return value

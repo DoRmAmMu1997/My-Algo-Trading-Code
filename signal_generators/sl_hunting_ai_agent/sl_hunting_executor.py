@@ -303,6 +303,11 @@ class TradeExecutor(Protocol):
 
 @dataclass
 class _PaperPosition:
+    """The standalone runner's one paper trade; the defaults mean "no trade open".
+
+    Prices are NIFTY index levels, because this runner does not price options.
+    """
+
     active: bool = False
     direction: str = ""
     entry: float = 0.0
@@ -330,6 +335,10 @@ class StandaloneExecutor:
         risk_budget: float = DEFAULT_RISK_BUDGET,
         max_lots: int = 5,
     ) -> None:
+        """Keep the sizing limits and start flat, with no closed trades.
+
+        Lots are worked out per trade from ``risk_budget`` and capped at ``max_lots``.
+        """
         self.lots = int(lots)  # retained for CLI/backward-compatible snapshots
         self.lot_size = int(lot_size)
         self.risk_budget = float(risk_budget)
@@ -484,6 +493,7 @@ class MasterWorkerExecutor:
     """
 
     def __init__(self, worker: Any) -> None:
+        """Keep the master worker that will place the real or paper trades."""
         self._w = worker
         # Payload of the ENTER the order tool fired THIS bar (action/reason/levels).
         # The worker reads it in _journal_open_row so a real entry whose SDK call then

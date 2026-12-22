@@ -71,21 +71,25 @@ class ProposedLesson(StrictAIModel):
     @field_validator("scope")
     @classmethod
     def _validate_scope(cls, value: str) -> str:
+        """Accept only a short, single-line scope tag, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="scope", maximum=MAX_SCOPE_CHARS)
 
     @field_validator("lesson")
     @classmethod
     def _validate_lesson(cls, value: str) -> str:
+        """Accept only a short, single-line lesson, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="lesson", maximum=MAX_LESSON_CHARS)
 
     @field_validator("rationale")
     @classmethod
     def _validate_rationale(cls, value: str) -> str:
+        """Accept only a short, single-line rationale; it is kept for the operator who reviews it."""
         return _bounded_single_line(value, field="rationale", maximum=MAX_RATIONALE_CHARS)
 
     @field_validator("confidence")
     @classmethod
     def _validate_confidence(cls, value: int) -> int:
+        """Accept a confidence from 0 to 10 only."""
         if not 0 <= value <= 10:
             raise ValueError(f"confidence must be 0-10, got {value}")
         return value
@@ -93,12 +97,17 @@ class ProposedLesson(StrictAIModel):
     @field_validator("wins", "losses", "sample_size")
     @classmethod
     def _validate_nonneg(cls, value: int) -> int:
+        """Refuse negative trade counts."""
         if value < 0:
             raise ValueError("trade counts must be >= 0")
         return value
 
     @model_validator(mode="after")
     def _validate_sample_counts(self) -> ProposedLesson:
+        """Refuse evidence that claims more wins and losses than there were trades.
+
+        Fewer is fine: a trade can also end flat.
+        """
         if self.wins + self.losses > self.sample_size:
             raise ValueError("wins + losses cannot exceed sample_size")
         return self
@@ -120,12 +129,14 @@ class LessonEvidence(StrictAIModel):
     @field_validator("wins", "losses", "sample_size")
     @classmethod
     def _validate_count(cls, value: int) -> int:
+        """Refuse negative trade counts."""
         if value < 0:
             raise ValueError("lesson evidence counts must be >= 0")
         return value
 
     @model_validator(mode="after")
     def _validate_total(self) -> LessonEvidence:
+        """Refuse evidence that claims more wins and losses than there were trades."""
         if self.wins + self.losses > self.sample_size:
             raise ValueError("evidence wins + losses cannot exceed sample_size")
         return self
@@ -148,6 +159,7 @@ class StoredLesson(StrictAIModel):
     @field_validator("id")
     @classmethod
     def _validate_id(cls, value: str) -> str:
+        """Accept only letters, numbers and hyphens, so an id is safe to type and to log."""
         cleaned = _bounded_single_line(value, field="id", maximum=48)
         if any(not (char.isalnum() or char == "-") for char in cleaned):
             raise ValueError("id may contain only letters, numbers, and hyphens")
@@ -156,21 +168,25 @@ class StoredLesson(StrictAIModel):
     @field_validator("scope")
     @classmethod
     def _validate_scope(cls, value: str) -> str:
+        """Accept only a short, single-line scope tag, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="scope", maximum=MAX_SCOPE_CHARS)
 
     @field_validator("lesson")
     @classmethod
     def _validate_lesson(cls, value: str) -> str:
+        """Accept only a short, single-line lesson, because it is quoted in a prompt later."""
         return _bounded_single_line(value, field="lesson", maximum=MAX_LESSON_CHARS)
 
     @field_validator("rationale")
     @classmethod
     def _validate_rationale(cls, value: str) -> str:
+        """Accept only a short, single-line rationale; it is kept for the operator who reviews it."""
         return _bounded_single_line(value, field="rationale", maximum=MAX_RATIONALE_CHARS)
 
     @field_validator("confidence")
     @classmethod
     def _validate_confidence(cls, value: int) -> int:
+        """Accept a confidence from 0 to 10 only."""
         if not 0 <= value <= 10:
             raise ValueError("confidence must be 0-10")
         return value
@@ -178,6 +194,7 @@ class StoredLesson(StrictAIModel):
     @field_validator("created_at", "updated_at")
     @classmethod
     def _validate_timestamp(cls, value: str) -> str:
+        """Accept only a real ISO-8601 date and time."""
         cleaned = _bounded_single_line(value, field="timestamp", maximum=40)
         try:
             datetime.fromisoformat(cleaned)
@@ -187,6 +204,12 @@ class StoredLesson(StrictAIModel):
 
     @model_validator(mode="after")
     def _validate_identity_and_approval(self) -> StoredLesson:
+        """Check that the record is still exactly what was written and reviewed.
+
+        The id is built from the lesson's own text, so an edited text no longer matches its id. An
+        approved lesson must also carry the fingerprint (digest) made when the operator approved it.
+        A proposed lesson must not carry one, because nobody has approved it yet.
+        """
         if self.id != _slug(self.scope, self.lesson):
             raise ValueError("lesson id does not match its scope and content")
         if self.status == "approved":

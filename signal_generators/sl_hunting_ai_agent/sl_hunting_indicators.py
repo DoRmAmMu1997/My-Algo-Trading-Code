@@ -169,6 +169,11 @@ class SLHuntingIndicatorConfig:
     opening_follow_enabled: bool = True
 
     def __post_init__(self) -> None:
+        """Reject settings the detectors cannot work with, as soon as the config is built.
+
+        Every number must be finite, candle ratios must lie between 0 and 1, lookbacks must be
+        positive, and tolerances must be sensible percentages.
+        """
         invalid_finite = [
             name
             for name, value in vars(self).items()

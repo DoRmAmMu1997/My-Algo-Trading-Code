@@ -192,6 +192,11 @@ class TradeJournal:
     """
 
     def __init__(self, path: str) -> None:
+        """Remember the file path and create its folder if needed.
+
+        A folder that cannot be created is only logged. Journaling is best-effort and must never
+        stop the trading loop.
+        """
         self.path = str(path)
         self._open: dict[str, dict[str, Any]] = {}
         try:

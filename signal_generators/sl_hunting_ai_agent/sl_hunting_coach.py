@@ -94,6 +94,7 @@ class CoachJournalTrade(StrictAIModel):
     @field_validator("opened_at")
     @classmethod
     def _validate_opened_at(cls, value: str) -> str:
+        """Accept only a real ISO-8601 date and time."""
         cleaned = _bounded_journal_text(value, field="opened_at", maximum=40)
         try:
             datetime.fromisoformat(cleaned)
@@ -104,16 +105,19 @@ class CoachJournalTrade(StrictAIModel):
     @field_validator("setup")
     @classmethod
     def _validate_setup(cls, value: str) -> str:
+        """Accept only a short, single-line setup name, because it is quoted in the prompt."""
         return _bounded_journal_text(value, field="setup", maximum=MAX_SETUP_CHARS)
 
     @field_validator("exit_reason")
     @classmethod
     def _validate_exit_reason(cls, value: str) -> str:
+        """Accept only a short, single-line exit reason, because it is quoted in the prompt."""
         return _bounded_journal_text(value, field="exit_reason", maximum=MAX_EXIT_REASON_CHARS)
 
     @field_validator("cross_bias")
     @classmethod
     def _validate_cross_bias(cls, value: str | None) -> str | None:
+        """Accept a short, single-line cross-index verdict, or ``None`` when there was none."""
         if value is None:
             return None
         return _bounded_journal_text(value, field="cross_bias", maximum=MAX_CROSS_BIAS_CHARS)
@@ -121,12 +125,17 @@ class CoachJournalTrade(StrictAIModel):
     @field_validator("confidence")
     @classmethod
     def _validate_confidence(cls, value: int) -> int:
+        """Accept a confidence from 0 to 10 only."""
         if not 0 <= value <= 10:
             raise ValueError("confidence must be 0-10")
         return value
 
     @model_validator(mode="after")
     def _validate_finite_outcome(self) -> CoachJournalTrade:
+        """Refuse a trade whose result is NaN or infinite: no lesson can be drawn from it.
+
+        ``r_multiple`` may be missing, which simply means it was not known.
+        """
         if not math.isfinite(self.points):
             raise ValueError("journal points must be finite")
         if self.r_multiple is not None and not math.isfinite(self.r_multiple):
@@ -327,6 +336,7 @@ class CoachAgent:
     MAX_TURNS = 2
 
     def __init__(self, model: str, *, runner=None, fast_mode: bool = False, attempts: int = 2) -> None:
+        """Keep the settings; ``runner`` lets tests and ``--fake`` replace the real Claude call."""
         self._model = model
         self._runner = runner
         self._fast_mode = bool(fast_mode)
@@ -466,6 +476,7 @@ class _FakeEmptyCoach:
     """Built-in --fake runner: proposes nothing (pipeline smoke test, no SDK/cost)."""
 
     async def __call__(self, prompt, *, system_prompt, model, max_turns):
+        """Answer like the real coach would, but with an empty list of lessons."""
         return json.dumps({"lessons": []})
 
 
@@ -476,6 +487,11 @@ def _env(name: str, default: str) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the command line: reflect on the journal, list the lessons, or promote some.
+
+    ``--promote`` is the human step. Until the operator runs it, a proposed lesson never reaches the
+    live store. Returns 0, the "all went well" exit code.
+    """
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     parser = argparse.ArgumentParser(description="SL Hunting reflection coach (human-gated lessons).")
     parser.add_argument("--reflect", action="store_true", help="Read the journal and propose lessons (default).")
