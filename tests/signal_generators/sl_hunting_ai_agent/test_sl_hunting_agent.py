@@ -6,16 +6,23 @@ spawn the Claude CLI — mirroring the Streamlit Scanner App's testing seam.
 
 from __future__ import annotations
 
+import ast
 import json
+import re
+import sys
+import types
+from pathlib import Path
 
 import pandas as pd
+import pytest
 from sl_hunting_agent import AgentRunResult, SLHuntingAgent, SLHuntingDecision
 from sl_hunting_executor import (
     MasterWorkerExecutor,
     StandaloneExecutor,
     execution_tool_name,
 )
-from sl_hunting_tools import SLHuntingToolContext
+from sl_hunting_knowledge import build_system_prompt
+from sl_hunting_tools import SLHuntingToolContext, build_sl_hunting_mcp_server
 
 
 def _candles(n=30, start_price=25000.0):
@@ -54,17 +61,105 @@ class _FakeRunner:
 
 
 # --------------------------------------------------------------------------
-# execution_tool_name — the env "picks one of three tools" mapping
+# The order tool's name and venue: the environment picks one, and it must be true
 # --------------------------------------------------------------------------
 
-def test_execution_tool_name_mapping():
-    assert execution_tool_name(False, None) == "place_paper_order"
-    assert execution_tool_name(False, "KOTAK") == "place_paper_order"
-    assert execution_tool_name(True, "KOTAK") == "place_kotak_order"
-    assert execution_tool_name(True, "shoonya") == "place_shoonya_order"
-    assert execution_tool_name(True, "flattrade") == "place_flattrade_order"
-    # Unknown broker fails closed to paper.
-    assert execution_tool_name(True, "ZERODHA") == "place_paper_order"
+def _supported_live_brokers() -> list[str]:
+    """Read the brokers LIVE_BROKER accepts from the runner's own selection function.
+
+    Reading the source, rather than repeating the list here, is what makes the tests
+    below fail when a seventh broker is added without a live tool name. Parsing it
+    also avoids importing the runner, which needs every broker SDK.
+    """
+    config = Path(__file__).resolve().parents[3] / "trading_runtime" / "config.py"
+    select = next(
+        node
+        for node in ast.walk(ast.parse(config.read_text(encoding="utf-8")))
+        if isinstance(node, ast.FunctionDef) and node.name == "_select_execution_client"
+    )
+    return [
+        str(value.value)
+        for node in ast.walk(select)
+        if isinstance(node, ast.Compare) and isinstance(node.left, ast.Name) and node.left.id == "broker"
+        for value in node.comparators
+        if isinstance(value, ast.Constant)
+    ]
+
+
+SUPPORTED_LIVE_BROKERS = _supported_live_brokers()
+
+
+def _order_tool_shown_to_the_model(monkeypatch, *, live_active, broker):
+    """Build the real tool server on a stub SDK; return the order tool's name, text and allow-list."""
+    shown: dict[str, str] = {}
+
+    def tool(name, description, _schema):
+        shown[name] = description
+        return lambda function: function
+
+    sdk = types.ModuleType("claude_agent_sdk")
+    sdk.tool = tool
+    sdk.create_sdk_mcp_server = lambda **kwargs: kwargs
+    monkeypatch.setitem(sys.modules, "claude_agent_sdk", sdk)
+
+    context = SLHuntingToolContext.build(
+        _candles(), StandaloneExecutor(), live_active=live_active, broker=broker
+    )
+    _servers, allowed = build_sl_hunting_mcp_server(context)
+    [name] = [name for name in shown if name.startswith("place_")]
+    return name, shown[name], allowed
+
+
+def test_the_supported_broker_list_is_really_read_from_the_runner():
+    """Without this, a refactor of the runner could leave the tests below with nothing to check."""
+    assert sorted(SUPPORTED_LIVE_BROKERS) == [
+        "DHAN", "FLATTRADE", "KOTAK", "MSTOCK", "SHOONYA", "ZERODHA",
+    ]
+
+
+@pytest.mark.parametrize("broker", [None, *SUPPORTED_LIVE_BROKERS])
+def test_paper_mode_offers_the_paper_tool_whatever_the_broker(broker):
+    assert execution_tool_name(False, broker) == "place_paper_order"
+
+
+@pytest.mark.parametrize("broker", SUPPORTED_LIVE_BROKERS)
+def test_every_supported_live_broker_has_its_own_live_tool(broker):
+    expected = f"place_{broker.lower()}_order"
+    assert execution_tool_name(True, broker) == expected
+    assert execution_tool_name(True, f" {broker.lower()} ") == expected
+
+
+@pytest.mark.parametrize("broker", [None, "", "NOT_A_BROKER"])
+def test_an_unknown_live_broker_keeps_the_paper_tool(broker):
+    """The runner has no client for such a name, so nothing it does can be a real order."""
+    assert execution_tool_name(True, broker) == "place_paper_order"
+
+
+@pytest.mark.parametrize("broker", SUPPORTED_LIVE_BROKERS)
+def test_a_live_model_is_told_it_is_live(monkeypatch, broker):
+    """Found 2026-12-22: live on DHAN, ZERODHA or MSTOCK, the model was told PAPER."""
+    name, description, allowed = _order_tool_shown_to_the_model(
+        monkeypatch, live_active=True, broker=broker
+    )
+    assert name == f"place_{broker.lower()}_order"
+    assert f"via the {broker} (LIVE) venue" in description
+    assert allowed[-1].endswith(f"__{name}")
+
+
+def test_a_paper_model_is_told_it_is_on_paper(monkeypatch):
+    name, description, _allowed = _order_tool_shown_to_the_model(
+        monkeypatch, live_active=False, broker="ZERODHA"
+    )
+    assert name == "place_paper_order"
+    assert "via the PAPER venue" in description
+
+
+def test_the_prompt_names_only_order_tools_that_exist():
+    real = {execution_tool_name(True, broker) for broker in SUPPORTED_LIVE_BROKERS}
+    real.add(execution_tool_name(False, None))
+    named = set(re.findall(r"place_[a-z]+_order", build_system_prompt()))
+    assert named, "the prompt no longer names an order tool; update this test"
+    assert named <= real
 
 
 # --------------------------------------------------------------------------

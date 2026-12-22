@@ -3697,9 +3697,9 @@ deciding:
 - `cross_index`      → the NIFTY-vs-BankNIFTY alignment verdict (see CROSS-INDEX
   CONFIRMATION). Reports available:false when BankNIFTY data is missing.
 
-To ACT, you have exactly ONE order tool (named `place_paper_order` or
-`place_live_order` — whichever you were given; you cannot choose the venue, the
-configuration decides it). Call it with action ENTER_LONG / ENTER_SHORT / EXIT and
+To ACT, you have exactly ONE order tool (`place_paper_order` on paper, or one named
+after the live broker, such as `place_kotak_order` — whichever you were given; you
+cannot choose the venue, the configuration decides it). Call it with action ENTER_LONG / ENTER_SHORT / EXIT and
 your stop & target (on the underlying). It returns whether the order was accepted
 or rejected (e.g. already in a position). If you decide to do nothing, do NOT call
 the order tool — just report HOLD.

@@ -106,7 +106,7 @@ SL_HUNTING_MODEL=claude-opus-4-8 # or claude-sonnet-4-6 to cut cost
 ```
 Then run the master as usual (`python algo.py run`). It trades on **paper** unless
 both `LIVE_TRADING_ENABLED` and `SL_HUNTING_LIVE_TRADING` are `true`; the live
-broker is the existing `LIVE_BROKER` (`KOTAK`/`SHOONYA`/`FLATTRADE`). Live orders go through the
+broker is the existing `LIVE_BROKER` (`KOTAK`/`SHOONYA`/`FLATTRADE`/`DHAN`/`ZERODHA`/`MSTOCK`). Live orders go through the
 master's one shared, lock-guarded broker session and its `enter_position` /
 `exit_position` (so max-loss, square-off and Telegram all apply). See the
 `SL_HUNTING_*` block in `dependencies/env.example` for all knobs.
@@ -119,9 +119,10 @@ cutoff the agent isn't called at all, so it makes **no LLM calls for the rest of
 
 ## Safety
 - **Paper by default.** The agent is given exactly **one** order tool, chosen by
-  the env (`place_paper_order` / `place_kotak_order` / `place_shoonya_order` /
-  `place_flattrade_order`) — it
-  can never pick paper-vs-real or the broker.
+  the env: `place_paper_order` on paper, or `place_<broker>_order` when live (for
+  example `place_zerodha_order`). Its description names the venue too, so the agent
+  always knows whether real money is at stake. It can never pick paper-vs-real or
+  the broker.
 - The post-exit cooldown starts only after a target, stop, or premise exit leaves
   the **whole NIFTY/BankNIFTY basket confirmed flat**. An independently surviving
   or partly closed leg cannot run down the timer. The guard is entry-only; exits
