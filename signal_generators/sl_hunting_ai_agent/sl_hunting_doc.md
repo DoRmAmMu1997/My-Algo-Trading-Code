@@ -16975,8 +16975,8 @@ v6l's 11:00 cut-off leaves out), FLAT open: 61 sessions, short +0.33R over 09:19
 (+0.43 / +0.27), all ten minutes positive in both halves. Against the baseline that is
 +0.20R (se 0.16), and a random set of flat days does as well 11% of the time. It also
 rests on where the day closed and opened: +0.45R for a close at 0.35-0.50 but +0.07R at
-0.50-0.65, and +0.81R when the open was below the 3:15 level but -0.03R when above. Not
-encoded.
+0.50-0.65, and +0.81R when the open was below the 3:15 level but -0.03R when above. The
+broad version is not encoded; the half that opens at or below the level is (v6o, below).
 
 **"A flat open that breaks down after a selling day is a trap; buy it."** After v6m's
 selling day, a FLAT open whose close broke the previous low by 09:45 (93 sessions). The
@@ -16992,6 +16992,31 @@ more: 18 sessions, the long +0.40R at 09:16 and +0.46R at 09:20, about zero by 0
 ### Already in the corpus
 
 - **"A second breakdown means we are on the wrong side":** ONE BREAKDOWN, NOT TWO (v3n).
+
+### Encoded: v6o, after a late-low recovery a flat open below the level leans short
+
+Operator's call, 22 Dec: a slight edge may go in if it is positive in recent days and
+does not clash with the existing rules. Split by where the FLAT open lands against
+yesterday's 3:15 level, only one side meets that. Short over 09:19-09:28:
+
+| FLAT open | Sessions | Short | 2021-23 / 2024-26 | Other flat opens on that side | Excess (se) | A random set does as well |
+|---|---|---|---|---|---|---|
+| at or below the level | 26 | +0.81R | +0.67 / +0.89 | +0.21R | +0.60R (0.26) | 1% |
+| above the level | 35 | -0.03R | +0.28 / -0.26 | +0.09R | -0.11R (0.19) | 71% |
+
+At or below the level all ten minutes are positive in both halves, and the five
+non-expiry sessions of 2026 average +1.46R. Two cautions: 26 sessions is a small
+sample, and the side of the open was picked after seeing the split, so the 1% flatters
+it. No existing rule points the other way: v6l needs the low BY 11:00 and v6m a
+bottom-third close, so neither fires on the same day, and v6g, which can, leans short
+too (the rule tells the agent to count one reason, not two). The two other ideas above
+do not meet the bar: the breakdown trap is negative in 2026 and the gap-up buy has 18
+sessions.
+
+Encoded as a confidence notch for a short on a CONFIRMED pattern + confirmation. A new
+computed block, `levels.late_low_fade`, reads active only in scope and in the window.
+Every trade that cites (v6o) is reviewed, and the rule is reverted if live results are
+negative.
 
 ## December 23 pre-open note
 
@@ -17020,5 +17045,7 @@ looks for selling-side setups. All three indices read the same.
 reports `straight_up_days` 0 and yesterday's change -0.43%, with v6c, v6k, v6l, v6m and
 v6n all inactive (v6l because the low came after 11:00, v6m because the fall was under
 0.5%). v6g does not apply either, for the same fall and a close just above the half.
-On a FLAT open v6j applies from 09:30 and leans the note's way. 23 Dec is not a NIFTY
+On a FLAT open at or below 25,433.15 v6o reads active for 09:19-09:28 and leans
+SHORT, with the note; above that level it stays off. v6j applies from 09:30 and leans
+the note's way too. 23 Dec is not a NIFTY
 expiry day. Nothing in the rules argues against the note this time.
