@@ -19,7 +19,7 @@ import math
 import threading
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from datetime import time as dt_time
+from datetime import time as dt_time  # a time of day such as 09:15, not the `time` module
 from typing import Any
 
 from ..config import (

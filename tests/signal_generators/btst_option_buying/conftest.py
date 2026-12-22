@@ -2,10 +2,10 @@
 
 The strategy folder is not a Python package (it has no ``__init__.py``), so the
 tests write ``import btst_option_buying_signal_generator`` just as the backtest
-does. That works only when the folder is on the import path. Pytest loads this file before collecting nearby tests,
-so it adds only that SOURCE folder under ``signal_generators/`` to the import
-search path (never this mirrored test folder) -- the tests import the real
-module the backtest uses.
+does. That works only when the folder is on the import path. Pytest loads this
+file before collecting nearby tests, so it adds only that SOURCE folder under
+``signal_generators/`` to the import search path (never this mirrored test
+folder) -- the tests import the real module the backtest uses.
 """
 
 from __future__ import annotations

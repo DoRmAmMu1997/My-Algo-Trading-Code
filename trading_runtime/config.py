@@ -39,6 +39,8 @@ system is in the module docstring of `nifty_multi_strategy_master.py`.
 from __future__ import annotations
 
 # --- Standard library imports ------------------------------------------------
+# `importlib.util` is spelled out because a plain `import importlib` does not
+# promise that the `util` part is loaded as well.
 import importlib.util
 import logging
 import math
@@ -46,16 +48,27 @@ import os
 import sys
 import tempfile
 from datetime import date, timedelta
-from datetime import time as dt_time
+from datetime import time as dt_time  # renamed so it is never mistaken for the `time` module
 from pathlib import Path
 from types import ModuleType
 from typing import Any
 
 # --- Third-party imports -----------------------------------------------------
+# `requests` is only used by the end-of-day instrument-master refresh helper in
+# `trading_runtime/runner/reporting.py`. We keep it next to `pandas` rather than lazy-loading
+# it inside the helper because the rest of the repo (e.g. the swing strategy
+# data fetcher) already depends on `requests`, so it is guaranteed to be present.
+# `DhanContext` wraps (client_id, access_token) so the rest of the SDK can
+# share one authenticated session. `DhanLogin` is the auth helper class we
+# use only for `user_profile(...)` startup validation -- the OAuth dance
+# itself happens in `dependencies/dhan_token_setup.py`, not here.
+# `MarketFeed` is the SDK's websocket live-feed client; it is only exercised
+# when MARKET_DATA_SOURCE=WEBSOCKET selects the tick-driven producer below.
 import pandas as pd
 import requests
 from dhanhq import DhanContext, DhanLogin, MarketFeed, dhanhq
 
+# --- This repository's own helpers (the dependencies/ folder) -----------------
 from dependencies import dashboard_history, dashboard_indicators, dashboard_snapshot
 from dependencies.broker_contract import ExecutionClient, OrderResult, OrderStatus
 from dependencies.dashboard_server import DashboardEventSink, DashboardServer, LiveToggleRoute, start_dashboard
@@ -87,17 +100,6 @@ from dependencies.overnight_book import (
     load_overnight_book,
 )
 from dependencies.risk_sizing import SizingDecision
-
-# `requests` is only used by the end-of-day instrument-master refresh helper in
-# `trading_runtime/runner/reporting.py`. We keep it next to `pandas` rather than lazy-loading
-# it inside the helper because the rest of the repo (e.g. the swing strategy
-# data fetcher) already depends on `requests`, so it is guaranteed to be present.
-# `DhanContext` wraps (client_id, access_token) so the rest of the SDK can
-# share one authenticated session. `DhanLogin` is the auth helper class we
-# use only for `user_profile(...)` startup validation -- the OAuth dance
-# itself happens in `dependencies/dhan_token_setup.py`, not here.
-# `MarketFeed` is the SDK's websocket live-feed client; it is only exercised
-# when MARKET_DATA_SOURCE=WEBSOCKET selects the tick-driven producer below.
 from dependencies.secret_redaction import (
     environment_secrets,
     install_redaction_filter,

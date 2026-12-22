@@ -22,7 +22,7 @@ import math
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime
-from datetime import time as dt_time
+from datetime import time as dt_time  # a time of day such as 09:15, not the `time` module
 from pathlib import Path
 from typing import Any
 

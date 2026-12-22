@@ -9,7 +9,7 @@ from __future__ import annotations
 import importlib.util
 import re
 import shutil
-import subprocess
+import subprocess  # nosec B404 - used only to ask git for the tracked file names
 import sys
 import tomllib
 import urllib.parse
@@ -1211,7 +1211,8 @@ def test_every_tracked_folder_and_file_is_snake_case():
     if git is None or not (ROOT / ".git").exists():
         pytest.skip("needs a git checkout to list the tracked files")
     # `-z` separates names with NUL characters, so git never quotes or escapes them.
-    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)
+    # nosec B603 - a fixed command with no user input, and no shell.
+    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)  # nosec B603
     tracked = [path for path in listing.stdout.decode("utf-8").split("\0") if path]
 
     assert tracked, "git listed no files, so this check would pass without checking anything"

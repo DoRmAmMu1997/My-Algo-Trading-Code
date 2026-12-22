@@ -19,7 +19,7 @@ on paper.
 
 from __future__ import annotations
 
-import importlib.util
+import importlib.util  # the full name: a plain `import importlib` need not load `util`
 import logging
 import math
 import os
@@ -29,7 +29,7 @@ from collections.abc import Mapping, Sequence
 from datetime import datetime
 from typing import Any
 
-from .. import config as config_module
+from .. import config as config_module  # the module itself, so `_runtime_setting` can look names up
 from ..alerts import (
     _enqueue_live_mode_alert,
     _put_runner_alert,

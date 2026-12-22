@@ -20,6 +20,7 @@ RUNTIME = ROOT / "trading_runtime"
 
 class TestTradingRuntimePackage(unittest.TestCase):
     """Layering rules for `trading_runtime/`, checked by reading the source (no import)."""
+
     def test_every_runtime_module_postpones_annotation_evaluation(self):
         """Python 3.12/3.13 evaluate annotations at definition time.
 

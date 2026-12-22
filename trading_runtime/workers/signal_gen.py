@@ -190,18 +190,34 @@ def _build_signal_gen_worker_class(
         min_liquidity_score = ops["min_liquidity_score"]
 
         def __init__(self, store, stop_event, broker):
+            """Set up the shared worker machinery, then create this strategy's own signal engine.
+
+            ``logic_module``, ``engine_attr`` and ``config`` come from the enclosing factory
+            call, so every generated class builds the engine of its own strategy file.
+            """
             super().__init__(store, stop_event, broker)
             self.signal_engine = getattr(logic_module, engine_attr)(config)
 
         def minimum_strategy_rows(self) -> int:
+            """Return how many candles the engine needs before its first signal can be trusted."""
             # Each engine reports its own warm-up requirement.
             return self.signal_engine.minimum_history_bars()
 
         def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+            """Turn raw 1-minute candles into the table this strategy reads.
+
+            First group them into the strategy's own timeframe (5 minutes, say), then let
+            the strategy file add its indicator columns.
+            """
             ohlc_n = resample_ohlc_from_1m(ohlc, self.derived_timeframe_minutes)
             return getattr(logic_module, build_attr)(ohlc_n, config)
 
         def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
+            """Ask the engine about the latest candle and act on its answer.
+
+            While a position is open only an EXIT is obeyed. While flat, ENTER_LONG buys
+            an ATM call (CE) and ENTER_SHORT buys an ATM put (PE).
+            """
             # If we already hold a position, tell the engine about it so it only
             # checks EXIT rules (it will not open a second, overlapping trade).
             position_ctx = None
@@ -602,6 +618,12 @@ if SL_HUNTING_AVAILABLE:
         no_new_entry_minute = _env_int("SL_HUNTING_NO_NEW_ENTRY_MINUTE", 30)
 
         def __init__(self, store, stop_event, broker):
+            """Prepare the worker, its Claude agent, and the state the two threads share.
+
+            The agent thinks on a background thread while this worker thread keeps
+            enforcing stops, so everything both can touch is guarded by a lock. Learned
+            lessons and today's pre-open note are read once, here, for the whole session.
+            """
             super().__init__(store, stop_event, broker)
             # Agent actions and mechanical liquidation share this lock. The
             # tool context rechecks its generation/deadline while holding it,
@@ -1724,6 +1746,7 @@ if SL_HUNTING_AVAILABLE:
             return max(deadline - time.monotonic(), 0.0)
 
         def minimum_strategy_rows(self) -> int:
+            """Return how many candles the agent's price-action detectors need to be useful."""
             # Enough derived bars for swings / fibo / structure, with a margin.
             return max(40, int(getattr(SL_HUNTING_INDICATOR_CONFIG, "swing_lookback", 120)) // 2)
 
@@ -1861,6 +1884,7 @@ if SL_HUNTING_AVAILABLE:
             return float(spot), float(adverse)
 
         def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
+            """Group 1-minute candles into the agent's timeframe; the agent adds its own indicators."""
             return resample_ohlc_from_1m(ohlc, self.derived_timeframe_minutes)
 
         def _agent_generation_is_current(self, generation: int) -> bool:
@@ -1981,6 +2005,11 @@ if SL_HUNTING_AVAILABLE:
                 up_run_history = tuple(history_levels) if history_levels else None
 
                 def _run_agent() -> None:
+                    """Background thread body: get one decision and leave it for the worker to collect.
+
+                    The result carries its ``generation`` number, so an answer that arrives
+                    after a stop or square-off is recognised as out of date.
+                    """
                     decision = self.agent.decide(
                         nifty_snapshot,
                         self._executor,
@@ -2010,6 +2039,12 @@ if SL_HUNTING_AVAILABLE:
                 return True
 
         def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
+            """Run one poll: collect a finished decision, enforce the stop, maybe ask again.
+
+            The order matters. The stop and target are checked on EVERY poll, before the
+            entry cutoff and before the agent, so protection never waits for the model.
+            The agent itself is asked at most once per completed candle.
+            """
             if strategy_frame is None or strategy_frame.empty:
                 return
 

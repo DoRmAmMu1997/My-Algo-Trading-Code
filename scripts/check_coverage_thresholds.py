@@ -130,6 +130,10 @@ def evaluate_coverage(
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Read a ``coverage.json`` report and return 1 if any module is under its budget.
+
+    CI treats a non-zero exit code as a failed step, so returning 1 blocks the merge.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("report", nargs="?", default="coverage.json")
     args = parser.parse_args(argv)
