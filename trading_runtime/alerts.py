@@ -10,10 +10,11 @@ session-state trade list, the dashboard's closed-trade ledger, or a Sheet row.
 
 from __future__ import annotations
 
+import queue
+from datetime import datetime
+
 from .config import (
-    datetime,
     logger,
-    queue,
 )
 
 

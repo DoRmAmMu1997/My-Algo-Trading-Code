@@ -10,10 +10,10 @@ mirror). The helpers here only READ cached values; they never call a broker.
 
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
+from typing import Any
+
 from ..config import (
-    Any,
-    Mapping,
-    Sequence,
     logger,
     serialize_position,
 )
