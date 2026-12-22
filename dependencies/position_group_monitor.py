@@ -134,6 +134,7 @@ ContractKey = tuple[str, str, date, int, str]
 
 
 def _contract_key(exchange_id: str, underlying: str, expiry: date, strike: float, right: str) -> ContractKey:
+    """Build the lookup key that identifies one option contract in Dhan's list."""
     # Strikes are keyed in paise so a stock option's 1312.5 is exact.
     return (exchange_id, underlying.upper(), expiry, round(float(strike) * 100), right.upper())
 
@@ -205,6 +206,7 @@ def build_dhan_contract_index(
 
 
 def _positive_int_or_zero(value: Any) -> int:
+    """Read a whole number above zero from CSV text; anything else becomes 0 ("unknown")."""
     try:
         number = float(value)
     except (TypeError, ValueError):
@@ -213,6 +215,7 @@ def _positive_int_or_zero(value: Any) -> int:
 
 
 def contract_for(leg: Leg, index: Mapping[ContractKey, DhanContract]) -> DhanContract | None:
+    """Find the Dhan contract for one leg, or None if Dhan does not list it."""
     exchange = _EXCHANGE_TO_DHAN.get(leg.exchange)
     if exchange is None:
         return None
@@ -263,6 +266,8 @@ def executable_pnl(
 
 @dataclass(frozen=True, slots=True)
 class ExitOrder:
+    """One closing order: which leg it closes, BUY or SELL, and how many units."""
+
     leg: Leg
     side: str
     quantity: int
@@ -332,6 +337,11 @@ def holdings_mismatch(group: Group, positions: list[Any]) -> list[str]:
 
 
 def within_action_window(now: datetime) -> bool:
+    """Tell whether an exit may still START now: a weekday, 09:15 to 15:25.
+
+    The last five minutes are left free, so an exit that has started can finish before the market
+    closes.
+    """
     return now.weekday() < 5 and MARKET_OPEN <= now.time() <= MARKET_LAST_ACTION
 
 
@@ -346,6 +356,12 @@ class GroupStateFile:
     """
 
     def __init__(self, path: Path) -> None:
+        """Load what earlier runs decided about each group.
+
+        A group left in EXITING means the runner died while sending orders, so it is marked
+        EXIT_FAILED: a person must look at the account, and it is never fired again. A file that
+        exists but cannot be read blocks every exit for this session.
+        """
         self.path = path
         self.records: dict[str, dict[str, Any]] = {}
         # True when the file exists but could not be read. Every exit is then
@@ -377,6 +393,7 @@ class GroupStateFile:
                 record["reason"] = "runner stopped mid-exit; check the broker book by hand"
 
     def status(self, group: Group) -> str:
+        """Return the group's saved status; a group nobody has recorded yet is ACTIVE."""
         return str(self.records.get(group.fingerprint, {}).get("status") or ACTIVE)
 
     def update(self, group: Group, **fields: Any) -> bool:
@@ -453,6 +470,12 @@ class PositionGroupMonitor(threading.Thread):
         log_every_seconds: float = 60.0,
         quote_recheck_seconds: float = QUOTE_RECHECK_SECONDS,
     ) -> None:
+        """Keep the settings and the functions this thread uses to reach the outside.
+
+        Prices, quotes, alerts, broker clients and the clock are all passed in, so tests can run the
+        whole monitor without a broker or a live feed. Nothing is read or subscribed yet, except the
+        saved state file.
+        """
         super().__init__(name="PositionGroupMonitor", daemon=True)
         self.config_path = config_path
         self.state = GroupStateFile(state_path)
@@ -486,9 +509,15 @@ class PositionGroupMonitor(threading.Thread):
 
     # -- lifecycle --------------------------------------------------------
     def request_stop(self) -> None:
+        """Ask the thread to end after the tick it is on."""
         self.stop_event.set()
 
     def run(self) -> None:
+        """Run one tick after another until asked to stop.
+
+        A tick that fails is logged and the next one still runs: a watcher that died quietly would
+        leave the operator believing the positions are being watched.
+        """
         log.info("Position-group monitor started (file %s).", self.config_path)
         while not self.stop_event.is_set():
             try:
@@ -500,6 +529,11 @@ class PositionGroupMonitor(threading.Thread):
 
     # -- one tick -----------------------------------------------------------
     def tick(self) -> None:
+        """Look at every group once and square off any that has truly reached its target.
+
+        The target must hold for ``confirm_ticks`` ticks in a row, then once more at live bid/ask
+        prices. A missing price or a time outside the exit window resets the count to zero.
+        """
         self._reload_if_changed()
         if self.state.unreadable:
             # Prices are still watched and logged; nothing is ever sent.
@@ -581,6 +615,7 @@ class PositionGroupMonitor(threading.Thread):
         return None
 
     def _prices(self, watch: _Watch) -> dict[tuple[str, str, str], float]:
+        """Read the last traded price of each leg; 0.0 stands for "no fresh price"."""
         prices: dict[tuple[str, str, str], float] = {}
         for leg in watch.group.legs:
             contract = watch.contracts.get(leg.key)
@@ -589,6 +624,12 @@ class PositionGroupMonitor(threading.Thread):
         return prices
 
     def _reload_if_changed(self) -> None:
+        """Re-read the groups file when its modification time changes.
+
+        Three things can go wrong, and each keeps the last good groups under watch. A file that
+        cannot even be checked is tried again on the next tick. An invalid file is reported once per
+        version. A valid file that could not be applied is retried after a pause.
+        """
         try:
             mtime = self.config_path.stat().st_mtime if self.config_path.exists() else 0.0
         except OSError:
@@ -632,6 +673,11 @@ class PositionGroupMonitor(threading.Thread):
         self._config_mtime = mtime
 
     def _apply(self, config: GroupConfig) -> None:
+        """Switch the monitor over to a newly loaded set of groups.
+
+        Groups with unchanged legs keep their progress towards the target. New ones are looked up
+        and subscribed to. Contracts that no group uses any more are released.
+        """
         # The Dhan contract list is read only when a group is new to us, only for
         # the underlyings the file names, and is not kept afterwards: a groups
         # file is a handful of legs, the list is every option on two exchanges.
@@ -692,6 +738,7 @@ class PositionGroupMonitor(threading.Thread):
         self._watches = watches
 
     def _unmonitorable(self, group: Group, reason: str) -> None:
+        """Report, once per reason, that a group cannot be watched."""
         key = (group.fingerprint, reason)
         if key in self._unmonitorable_alerted:
             return
@@ -699,6 +746,7 @@ class PositionGroupMonitor(threading.Thread):
         self._emit("GROUP_UNMONITORABLE", group.name, reason)
 
     def _maybe_log(self, now: datetime) -> None:
+        """Write each group's P&L to the log, at most once per ``log_every_seconds``."""
         if self._last_log and (now - self._last_log).total_seconds() < self.log_every_seconds:
             return
         self._last_log = now
@@ -711,6 +759,19 @@ class PositionGroupMonitor(threading.Thread):
 
     # -- square-off ----------------------------------------------------------
     def _square_off(self, watch: _Watch, pnl: float) -> None:
+        """Close one whole group with real orders, or stop without sending any.
+
+        Before the first order:
+
+        - the broker's own book must still hold every leg;
+        - the closing orders must be plannable within the exchange's size limits;
+        - there must still be time left to finish before the close;
+        - the EXITING status must have reached the disk.
+
+        After that the orders go out one by one, shorts first. The first order that is not proven
+        FILLED ends the attempt for good, because retrying an unproven order could close the same
+        leg twice.
+        """
         group = watch.group
         client = self.clients[group.broker]
         watch.streak = 0
@@ -817,6 +878,7 @@ class PositionGroupMonitor(threading.Thread):
         )
 
     def _fail(self, group: Group, done: list[str], order: ExitOrder, why: str, pnl: float) -> None:
+        """Stop a half-done exit: record it and tell the operator what is still open."""
         reason = (
             f"stopped at {order.side} {order.quantity} {order.leg.symbol}: {why}. "
             f"Already filled: {done or 'nothing'}. Everything else is STILL OPEN -- close it by hand."
@@ -825,6 +887,7 @@ class PositionGroupMonitor(threading.Thread):
         self._emit("GROUP_EXIT_FAILED", group.name, reason, pnl=pnl)
 
     def _emit(self, action: str, group_name: str, reason: str, *, pnl: float | None = None) -> None:
+        """Log one event and queue its alert; a failing alert never stops the watcher."""
         failures = {
             "GROUP_EXIT_FAILED", "GROUP_UNMONITORABLE", "GROUP_FILE_INVALID",
             "GROUP_MONITOR_ERROR", "GROUP_QUOTE_UNREADABLE", "GROUP_STATE_UNWRITABLE",

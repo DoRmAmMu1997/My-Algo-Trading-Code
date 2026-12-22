@@ -187,6 +187,7 @@ class _Unserializable:
     __slots__ = ()
 
     def __repr__(self) -> str:  # pragma: no cover - debugging aid only
+        """Name the marker clearly if it ever shows up while debugging."""
         return "<UNSERIALIZABLE>"
 
 
@@ -296,6 +297,13 @@ class SessionStateStore:
         max_trade_records: int = DEFAULT_MAX_TRADE_RECORDS,
         log: logging.Logger | None = None,
     ) -> None:
+        """Set the old file aside, start a fresh one, and carry over today's results.
+
+        The order matters. The previous run's file is moved to safety before anything new is
+        written, so a restart can never destroy the evidence of a crash. If that move fails this
+        raises, and the runner trades on without the feature. Trades and P&L from earlier the same
+        day are then copied in, so a daily loss limit survives a restart.
+        """
         self.path = Path(path)
         # Open positions and their marks live in a SEPARATE file, written on the
         # snapshot cadence without fsync. They are deliberately not in the

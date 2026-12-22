@@ -337,6 +337,12 @@ class MarketDataHealth:
         liquidation_after_seconds: float = 30.0,
         recovery_refreshes: int = 3,
     ) -> None:
+        """Set the freshness limits; the live checks stay off until ``begin_monitoring``.
+
+        Until then every gate is open, so backtests and offline tools are never blocked. Once
+        monitoring begins, entries wait for enough good refreshes in a row, just as they do after
+        an outage.
+        """
         self._lock = threading.Lock()
         self._ltp_max_age = float(ltp_max_age_seconds)
         self._bar_max_age = float(completed_bar_max_age_seconds)

@@ -57,6 +57,7 @@ class GroupConfigError(ValueError):
     """The file is unusable; ``problems`` lists every reason, not just the first."""
 
     def __init__(self, problems: list[str]) -> None:
+        """Join every problem into one message and keep the separate list as well."""
         super().__init__("; ".join(problems))
         self.problems = problems
 
@@ -83,6 +84,11 @@ class Leg:
         return (self.broker, self.exchange, self.symbol)
 
     def to_json(self, *, include_broker: bool) -> dict[str, Any]:
+        """Return the leg in the shape the groups file uses.
+
+        Legs inside a group leave the broker out, because the group already names it. Unassigned
+        legs must include it.
+        """
         document: dict[str, Any] = {
             "symbol": self.symbol,
             "exchange": self.exchange,
@@ -127,11 +133,14 @@ class Group:
 
 @dataclass(frozen=True, slots=True)
 class GroupConfig:
+    """The whole groups file after validation: the groups, and the legs still to be sorted."""
+
     groups: tuple[Group, ...]
     unassigned: tuple[Leg, ...]
 
 
 def _finite(value: Any) -> float | None:
+    """Return the value as a normal number, or None if it is not one (True/False included)."""
     if isinstance(value, bool):
         return None
     try:

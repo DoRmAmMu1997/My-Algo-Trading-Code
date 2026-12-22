@@ -125,6 +125,7 @@ class LiveModeSlot:
     """
 
     def __init__(self) -> None:
+        """Start with an empty mailbox: nothing requested and nothing to show."""
         self._lock = threading.Lock()
         # True = live requested, False = paper requested, None = nothing waiting.
         self._requested: bool | None = None
@@ -214,6 +215,7 @@ class LiveModeController(threading.Thread):
         *,
         maxsize: int = 16,
     ) -> None:
+        """Prepare the thread and its bounded queue; ``handler`` does the real work."""
         super().__init__(name="LiveModeController", daemon=True)
         self._handler = handler
         self.requests: queue.Queue[LiveModeRequest] = queue.Queue(maxsize=max(1, int(maxsize)))
@@ -231,9 +233,15 @@ class LiveModeController(threading.Thread):
         return True
 
     def stop(self) -> None:
+        """Ask the thread to end, and refuse new requests from now on."""
         self._stop_event.set()
 
     def run(self) -> None:
+        """Handle queued requests one by one until asked to stop.
+
+        The short wait on the queue only exists so a stop request is noticed quickly. A request that
+        fails is logged, and the thread carries on with the next one.
+        """
         while not self._stop_event.is_set():
             try:
                 request = self.requests.get(timeout=0.25)
@@ -248,4 +256,5 @@ class LiveModeController(threading.Thread):
 
 
 def _clock() -> str:
+    """The current time as text, for the status line on the dashboard."""
     return datetime.now().strftime("%H:%M:%S")

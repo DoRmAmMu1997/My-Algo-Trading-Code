@@ -220,6 +220,7 @@ class TickBarAggregator:
     """
 
     def __init__(self, max_minutes: int = 3 * 375) -> None:
+        """Start with no bars; the oldest are dropped once ``max_minutes`` are held."""
         # 375 one-minute buckets per NSE session; keep roughly three days so
         # gaps in the official REST history can still be tick-filled.
         self._lock = threading.Lock()
