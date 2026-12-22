@@ -149,6 +149,12 @@ class OptionBook:
     """Contract-keyed 1-minute bars plus the 09:20 chain of every session."""
 
     def __init__(self, frame: pd.DataFrame, scan_minute: int) -> None:
+        """Sort every bar by contract, day and minute, so one contract is quick to find.
+
+        Everything that identifies a bar is packed into a single number (see ``_key``). With those
+        numbers sorted, one contract's day is one unbroken block. The 09:20 rows are kept aside per
+        session, because the daily scan needs them all at once.
+        """
         keys = _key(frame["right"].to_numpy(), frame["expiry"].to_numpy(), frame["strike"].to_numpy(),
                     frame["session"].to_numpy(), frame["minute"].to_numpy())
         order = np.argsort(keys, kind="stable")
@@ -299,6 +305,11 @@ def trades_table(legs: list[BTSTLeg], *, lot_size: int, slippage_pct: float, bro
 
 
 def _drawdown(pnl: np.ndarray) -> float:
+    """Largest fall of the running total from its best point so far, in the input's unit.
+
+    The starting point (0) counts as a peak too, so a series that only loses is measured from where
+    it began.
+    """
     equity = np.cumsum(pnl)
     return float((np.maximum.accumulate(np.maximum(equity, 0.0)) - equity).max()) if len(pnl) else 0.0
 
