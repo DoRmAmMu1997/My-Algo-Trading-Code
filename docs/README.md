@@ -2,7 +2,7 @@
 
 This folder is the committed design record for the NIFTY multi-strategy trading
 system. It answers "how is this thing built, and why is it built that way"
-without requiring a reader to open the 17k-line master runner first.
+without requiring a reader to open the runner's source (`trading_runtime/`) first.
 
 It is **not** operator documentation. For setup, credentials, `.env` keys and
 day-to-day commands, read the root [`README.md`](../README.md) and each

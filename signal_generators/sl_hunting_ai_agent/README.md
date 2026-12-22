@@ -62,6 +62,8 @@ kill-switch (also scaled) still caps the day.
 | `sl_hunting_coach.py` | v3 reflection coach — proposes lessons from the journal (`--reflect`/`--promote`/`--list`). |
 | `sl_hunting_lessons.py` | v3 lessons store (schema, consolidate, `format_lessons` for prompt injection). |
 | `lessons.json` | The APPROVED (live) lessons the agent injects — starts empty; you promote into it. |
+| `sl_hunting_premarket.py` | Reads the dated pre-open note and adds it to the prompt, on its own date only. |
+| `premarket_note.json` | The note itself: one session's outlook and levels, rewritten before each session. |
 
 ## Setup (one-time)
 ```bash
@@ -246,10 +248,12 @@ addendum of `sl_hunting_doc.md`.
 
 ## BankNIFTY mirror basket (v4)
 Intraday Hunter trades a multi-index basket; the worker now mirrors him: every NIFTY entry
-also BUYS the **same lot count** on the **BankNIFTY ATM** option of the **current BNF monthly
-expiry** (BNF has no weekly series), rolling to the next month once fewer than
-`SL_HUNTING_BNF_MIRROR_ROLLOVER_DAYS` (default 7) days remain to it — never the illiquid
-second month out. Entry stays NIFTY-only (the mirror copies it). The mirror
+also BUYS the **same lot count** on the **BankNIFTY ATM** option of the **nearest BNF monthly
+expiry** (BNF has no weekly series). It never moves to the next month, because Kotak refuses
+intraday orders there. Instead, once fewer than `SL_HUNTING_BNF_MIRROR_ROLLOVER_DAYS`
+(default 7) days remain, it buys a strike `SL_HUNTING_BNF_MIRROR_NEAR_EXPIRY_ITM_STEPS`
+(default 4, so 400 points) **in the money**, which loses less to time decay. Despite its
+name, the `ROLLOVER_DAYS` setting only controls that switch. Entry stays NIFTY-only (the mirror copies it). The mirror
 is mechanical; same paper/live gates as the NIFTY leg; fail-soft (a mirror problem only skips
 the mirror); **basket risk can be roughly 2× the NIFTY-leg budget** (operator-accepted — the daily max-loss
 kill-switch still caps the day). Toggle: `SL_HUNTING_BNF_MIRROR` (default true). Journal rows'
@@ -269,6 +273,20 @@ The two legs are coupled **differently on the way out**:
   "in position"**, and a fresh NIFTY entry is refused until it is closed (one basket at a
   time — no stale-mirror pairing). When the NIFTY leg is cut first, its **journal row is held
   open** until the mirror closes too, so `option_pnl` always reflects the whole basket.
+
+## Later rules and the pre-open note
+The sections above cover the design. Since then the method has grown rule by rule, each from
+comparing a live session with Intraday Hunter's own trade and, where possible, checking the
+idea on five years of index data. Some were adopted on the operator's judgement instead, and
+the record says which. Every rule, its evidence and its date are in
+[`sl_hunting_doc.md`](sl_hunting_doc.md); the wording the agent sees is in `sl_hunting_knowledge.py`. As of 22 December 2026 the newest rule is v6n.
+
+Two parts have their own switches:
+- **Opening follow** (`SL_HUNTING_OPENING_FOLLOW_ENABLED`, default true): after a strong
+  one-way day, a flat open may be followed in the first two decisions only.
+- **Pre-open note** (`SL_HUNTING_PREMARKET_NOTE_ENABLED`, default false): a short outlook for
+  one session. It is ignored on any other date, so an old note cannot steer a later day, and
+  it is advice only: it never creates an entry by itself.
 
 ## Decision log
 The agent decides once per completed bar, but the worker only *logs* the bars where it

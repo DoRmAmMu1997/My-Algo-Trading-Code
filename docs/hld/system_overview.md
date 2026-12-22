@@ -341,12 +341,10 @@ load. The things that would actually force a redesign:
 | **The runner must survive a mid-session restart** | Ledger state is in-process; recovery today is operator-driven reconciliation | Persist the ledger (SQLite) and rebuild from the broker book on start |
 | **Someone else joins the project** | Nothing technical — but the "small enough to hold in one head" premise behind ADR-0001 | Revisit ADR-0001 honestly rather than growing the master file |
 
-The one piece of debt worth naming explicitly: the master runner is a single
-17k-line file. It is coherent and heavily tested, but it is the main reason a
-change here is slower than it should be. Splitting it is a real option; it has
-not been done because the test suite loads it as one module via `importlib` and
-the split would have to be done without a single behavioural change to
-live-money code.
+The runner used to be a single 17,000-line file, the main reason a change here
+was slow. PR #283 split it into the `trading_runtime/` package without changing
+behaviour. `nifty_multi_strategy_master.py` remains as the entry point and keeps
+the old names working.
 
 ---
 
