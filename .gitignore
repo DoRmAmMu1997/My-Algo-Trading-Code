@@ -14,30 +14,34 @@ env/
 # Shoonya/Noren session token, if ever written to disk (broker session secret)
 shoonyakey.txt
 # Google Sheets OAuth client + cached token (credentials for the EOD P&L export)
-Dependencies/gsheet_oauth_*.json
+[Dd]ependencies/gsheet_oauth_*.json
 
 # Generated outputs (downloaded OHLC data, backtest results, logs)
+backtest_outputs/
+# The same folder's name before ADR-0025, for a checkout that has not run
+# scripts/migrate_folder_names.py yet. `[Dd]ependencies` elsewhere here is for the
+# same reason: account data must never become committable halfway through a rename.
 Backtest Outputs/
 *.log
 # DhanHQ instrument master dump (regenerated daily by the runner; auto-swept)
-Dependencies/all_instrument*.csv
+[Dd]ependencies/all_instrument*.csv
 # Crash-durable session state (rewritten every session; holds live position and
 # P&L detail, so it is operational data and never belongs in the repository).
 # Two files: the durable trades/P&L document, and the best-effort `.marks.`
 # sibling holding open positions -- plus the `.recovery.` copies of each that a
 # replacement session rotates aside. One glob covers every variant, so a future
 # sidecar cannot be committed by accident.
-Dependencies/session_state*.json
-Dependencies/session_state*.json.tmp
+[Dd]ependencies/session_state*.json
+[Dd]ependencies/session_state*.json.tmp
 # Position-group monitor: the operator's grouped live positions and the runner's
 # per-group status file (docs/adr/0022). Account data, never repository content;
 # position_groups.example.json is the committed template.
-Dependencies/position_groups.json*
-Dependencies/position_groups.state.json*
+[Dd]ependencies/position_groups.json*
+[Dd]ependencies/position_groups.state.json*
 # BTST overnight book (plus its .tmp / .recovery copies).
-Dependencies/btst_overnight_book.json*
+[Dd]ependencies/btst_overnight_book.json*
 # ...and its timestamped .recovery archives.
-Dependencies/btst_overnight_book*.json
+[Dd]ependencies/btst_overnight_book*.json
 
 # IDE / OS
 .vscode/

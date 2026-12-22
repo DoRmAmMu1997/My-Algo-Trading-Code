@@ -230,13 +230,13 @@ class BasePaperStrategyWorker(threading.Thread):
         # notifications are disabled, in which case publish_trade_event no-ops.
         self.trade_event_queue: queue.Queue | None = None
 
-        # Optional crash-durable state store (Dependencies/session_state.py).
+        # Optional crash-durable state store (dependencies/session_state.py).
         # main() injects one shared instance after construction; it stays None
         # when SESSION_STATE_ENABLED is false. Every trade event this worker
         # publishes is mirrored into it so a mid-session crash cannot lose the
         # day's realized P&L. Never on a hot path: entries and exits only.
         self.session_state: SessionStateStore | None = None
-        # Optional read-only monitoring mirror (Dependencies/dashboard_server.py).
+        # Optional read-only monitoring mirror (dependencies/dashboard_server.py).
         # `main()` injects one shared sink when DASHBOARD_ENABLED and leaves it
         # None otherwise, so with the dashboard off the choke point below costs
         # exactly one attribute read.

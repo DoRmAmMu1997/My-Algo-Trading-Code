@@ -162,11 +162,11 @@ def _build_position_group_monitor(
     the bid/ask the monitor re-prices a group at before any order.
     """
 
-    # importlib rather than `from Dependencies... import`: these modules import
+    # importlib rather than `from dependencies... import`: these modules import
     # their siblings by BARE name (as the broker adapters do), and a static
     # import here would make mypy see broker_contract under two module names --
     # the clash the CI workflow's separate master mypy run exists to avoid.
-    monitor_module = importlib.import_module("Dependencies.position_group_monitor")
+    monitor_module = importlib.import_module("dependencies.position_group_monitor")
     PositionGroupMonitor = monitor_module.PositionGroupMonitor
     build_dhan_contract_index = monitor_module.build_dhan_contract_index
 

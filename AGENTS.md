@@ -18,7 +18,7 @@ One process, cooperating threads:
   `SharedMarketDataStore`** (1-min OHLC + LTPs). Setting `MARKET_DATA_SOURCE=WEBSOCKET`
   (fails closed to REST on any other value; needs the paid Dhan Data API subscription)
   swaps in `WebSocketMarketDataFetcher`: Dhan marketfeed ticks build the bars/LTPs
-  (pure helpers in `Dependencies/tick_bar_builder.py`), with REST kept for warmup and a
+  (pure helpers in `dependencies/tick_bar_builder.py`), with REST kept for warmup and a
   once-per-minute true-up against official candles.
 - **Approximately 28 core strategy worker threads** read that store and decide trades: the `AtmSingleLegStrategyWorker`
   family (Renko / EMA / Heikin-Ashi / Profit-Shooter / Goldmine / Money-Machine / CPR / CPR Algo 3
@@ -29,9 +29,9 @@ One process, cooperating threads:
   **Regime Adaptive** (ported from the MIT-licensed
   `workratananmol-hub/nifty-options-paper-trading-bot`) is one worker that switches RULE on ADX:
   opening-range breakout when trending, VWAP fade when ranging, no trade when ADX is missing. Its two
-  candidate rules live in `Signal Generators/Regime Adaptive Strategy/regime_candidates.py` as library
+  candidate rules live in `signal_generators/regime_adaptive_strategy/regime_candidates.py` as library
   code with NO worker of their own — deliberately, so the router and a candidate can never take the
-  same signal twice. Read that folder's `REGIME_PORTING_NOTES.md` before enabling it live: the feed
+  same signal twice. Read that folder's `regime_porting_notes.md` before enabling it live: the feed
   carries no volume so its VWAP is an equal-weight proxy. It is also the first user of the shared
   **bid/ask spread gate** (`<PREFIX>_MAX_SPREAD_PCT`, default 0 = off for every other strategy):
   `_spread_gate_allows_entry` reads `top_bid_price`/`top_ask_price` off the `/optionchain`
@@ -43,7 +43,7 @@ One process, cooperating threads:
   [MIN(S1,PDL), MAX(R1,PDH)] fixes a SIDEWAYS day (Stochastic RSI 20/80 reversals, swing stop) or a
   TRENDING day (VWAP pullbacks with RSI/EMA filters that flip on LH+LL / HH+HL structure and
   re-enter via a reversal sequence); every signal BUYS the ATM CE/PE. Its broker-free engine
-  (`Signal Generators/CPR Strategy/cpr_algo4_signal_generator.py`) is driven identically by the
+  (`signal_generators/cpr_strategy/cpr_algo4_signal_generator.py`) is driven identically by the
   worker and `cpr_algo4_backtest.py`. It is its own worker, NOT a fourth algo inside
   `CPRStrategyWorker` (that worker has one position slot, one live gate and one Sheet row) -- see
   `docs/adr/0018`. Its R1 add and two-leg exit began as a copy of CPR AI's former mechanics; CPR AI
@@ -95,12 +95,12 @@ One process, cooperating threads:
   With both optional agents enabled, the configured roster can reach approximately 30 workers, but
   enable and virtual-trading gates keep the running roster configuration-dependent.
   A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
-  in `Signal Generators/BTST Option Buying/`): it buys the weekly option nearest Rs 62.5 per side
+  in `signal_generators/btst_option_buying/`): it buys the weekly option nearest Rs 62.5 per side
   after a 1.5x buy-stop at 09:20, stops 45% under the fill and sells at 09:25 the next trading day,
   so it is the **only worker that holds positions overnight**. It carries instead of flattening
   (15:15 square-off, Ctrl+C, supervisor crash; a feed loss blocks entries and holds legs with a
   `MARKET_DATA_HOLD_CARRIED` alert) and sends live orders with the carry product (`NRML`). Its open
-  legs live in the crash-durable **overnight book** (`Dependencies/overnight_book.py`, file
+  legs live in the crash-durable **overnight book** (`dependencies/overnight_book.py`, file
   `BTST_BOOK_FILE`, never deleted by the end-of-day cleanup). Stops are emulated by LTP polling plus
   market orders, so a spike fills past the trigger. Live is limited to KOTAK / ZERODHA / MSTOCK; a
   failed restore of a confirmed live leg freezes new entries (`BTST_LEGS_UNMANAGED`, close it by
@@ -117,13 +117,13 @@ One process, cooperating threads:
   (broker fallback), or `SessionStateStore.snapshot()` on a tick; a test asserts all
   three. `DASHBOARD_BIND_HOST` is a module constant with deliberately NO `.env` knob.
   Stopped LAST, after the session is flat and results are published. Pure shaping in
-  `Dependencies/dashboard_snapshot.py`, chart indicators in `dashboard_indicators.py`,
+  `dependencies/dashboard_snapshot.py`, chart indicators in `dashboard_indicators.py`,
   transport in `dashboard_server.py`, the collector in `trading_runtime/runner/dashboard.py` (its
   inputs come from `_worker_session_state_snapshot` in `runner/session.py`); see `docs/adr/0016`.
   **One opt-in exception to read-only:** `DASHBOARD_LIVE_TOGGLE_ENABLED` (default
   false) adds a per-strategy LIVE/PAPER button and exactly one POST,
   `/api/live-mode`. That POST is guarded by Origin, a per-process token and a
-  typed strategy name, and it only QUEUES a request (`Dependencies/live_mode_control.py`).
+  typed strategy name, and it only QUEUES a request (`dependencies/live_mode_control.py`).
   A `LiveModeController` thread runs `_live_promotion_refusal`, the runtime twin of
   the startup gate. Paper -> live still needs `LIVE_TRADING_ENABLED` at startup,
   a clean `_live_config_errors` and a broker login, plus the flat-account audit
@@ -159,7 +159,7 @@ One process, cooperating threads:
   own key, per instrument and shared across timeframes. They persist in the
   browser because the server implements GET and nothing but GET; that is a
   safety property, so there is no endpoint to save them to. See `docs/adr/0020`. It also scrolls back through years
-  of history: `Dependencies/dashboard_history.py` reads the CSV
+  of history: `dependencies/dashboard_history.py` reads the CSV
   `algo.py fetch-data` writes and serves it from `/api/history` in pages of 2,000
   bars, loaded once on a thread of its own (~29.5s, ~63 MB for five years) and
   never on the trading path. A missing CSV is not an error -- the chart shows the
@@ -183,7 +183,7 @@ One process, cooperating threads:
   guards against an off-market print; an unreadable quote sends NO orders. Deliberate
   deviation: that one switch is its
   ONLY live gate (it ignores `LIVE_TRADING_ENABLED`). The operator owns
-  `Dependencies/position_groups.json` (gitignored; `algo.py group-legs` appends broker legs
+  `dependencies/position_groups.json` (gitignored; `algo.py group-legs` appends broker legs
   to `unassigned`, the runner only reads it); the runner owns `position_groups.state.json`,
   where `SQUARED_OFF`/`EXIT_FAILED` are terminal and `EXITING` reloads as `EXIT_FAILED`
   (no order is sent unless `EXITING` reached the disk); a state file that exists but cannot
@@ -202,7 +202,7 @@ One process, cooperating threads:
   dashboard stops.
 - Each entry/exit is published to a `queue.Queue` consumed by a single `TelegramMessageWorker`
   (best-effort alerts; never blocks trading). That same `publish_trade_event` choke point also
-  mirrors every event into the **crash-durable session state** (`Dependencies/session_state.py`,
+  mirrors every event into the **crash-durable session state** (`dependencies/session_state.py`,
   `SESSION_STATE_*`, on by default): an atomically-written JSON file holding each closed trade's
   P&L immediately, plus every OPEN position — entry fill price, stop, target, quantity, contract
   ids and last cached LTP — snapshotted every 30s from the supervisor thread. Before a replacement
@@ -248,32 +248,32 @@ trading_runtime/                                   # the runner itself, one modu
   runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
   runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
 algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
-Tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
+tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
   test_nifty_multi_strategy_master.py              #   the façade's own tests + the shared loader's .env guards
   trading_runtime/                                 #   mirrors trading_runtime/: test_runtime_<module>.py per module
     runtime_test_support.py                        #   loads the runner ONCE (importlib + dhanhq mock + .env isolation)
   test_market_data_health.py                       #   unittest suite for the shared feed-health gates
 requirements.txt                                   # exact core runtime + dev/CI tooling
-requirements-brokers.txt                           # exact Kotak/Shoonya optional live set
-requirements-ai.txt                                # exact optional AI-agent stack (Claude + Codex)
-Data Extractors/                                   # DhanHQ downloaders (shared engine + per-index wrappers)
+requirements_brokers.txt                           # exact Kotak/Shoonya optional live set
+requirements_ai.txt                                # exact optional AI-agent stack (Claude + Codex)
+data_extractors/                                   # DhanHQ downloaders (shared engine + per-index wrappers)
                                                    #   index 1-min OHLC, plus expired-OPTION history
                                                    #   (premium/OI/IV) via expired_options_fetch_dhan_common.py
                                                    #   + expiry_calendar.py -- read docs/adr/0015 first: strikes
                                                    #   are RELATIVE (ATM+/-n), not contracts, and the expiry
                                                    #   date is derived rather than returned by the API
-My Backtest Files (For Reference)/                 # backtesting.py backtests (+ Subhamoy Strategies/), plus
+backtest_files/                                    # backtesting.py backtests (+ subhamoy_strategies/), plus
                                                    #   replay backtests for every other worker: the 14 ATM ports
                                                    #   share signal_port_backtest_common.py, the two hedged-put
                                                    #   workers hedged_option_selling_backtest_common.py; option
                                                    #   premiums come from expired_option_book.py
-Signal Generators/                                 # strategy signal logic (+ CPR Strategy/, Subhamoy Strategies/,
-                                                   #   SL Hunting AI Agent/ — optional Claude-agent strategy;
-                                                   #   Regime Adaptive Strategy/ — the ADX router plus its two
+signal_generators/                                 # strategy signal logic (+ cpr_strategy/, subhamoy_strategies/,
+                                                   #   sl_hunting_ai_agent/ — optional Claude-agent strategy;
+                                                   #   regime_adaptive_strategy/ — the ADX router plus its two
                                                    #   deliberately worker-less candidate rules; read its
-                                                   #   REGIME_PORTING_NOTES.md before enabling it live)
-Dependencies/
-  env.example                                      # template; copy to Dependencies/.env (gitignored)
+                                                   #   regime_porting_notes.md before enabling it live)
+dependencies/
+  env.example                                      # template; copy to dependencies/.env (gitignored)
   dashboard_snapshot.py / dashboard_server.py      # the optional read-only dashboard: pure
   dashboard_assets/                                #   shaping, transport, and the page (+ the
                                                    #   vendored Apache-2.0 lightweight-charts)
@@ -281,25 +281,26 @@ Dependencies/
   check_env_config.py                              # `algo.py check-env` config-drift audit (read-only)
   overnight_book.py / atomic_json.py               # BTST's crash-durable overnight book (pure, no broker) and
                                                    #   the atomic temp+fsync+rename writer it shares with session_state
-  Kotak API/     -> kotak_execution.py, diagnose_kotak_symbol.py
-  Shoonya API/   -> NorenApi.py (vendored client), shoonya_execution.py, diagnose_shoonya_symbol.py
-  Flattrade API/ -> flattrade_execution.py, diagnose_flattrade_symbol.py
-  Dhan API/      -> dhan_execution.py, diagnose_dhan_symbol.py
-  Zerodha API/   -> zerodha_execution.py, diagnose_zerodha_symbol.py
-  Mstock API/    -> mstock_execution.py, diagnose_mstock_symbol.py
+  kotak_api/     -> kotak_execution.py, diagnose_kotak_symbol.py
+  shoonya_api/   -> NorenApi.py (vendored client), shoonya_execution.py, diagnose_shoonya_symbol.py
+  flattrade_api/ -> flattrade_execution.py, diagnose_flattrade_symbol.py
+  dhan_api/      -> dhan_execution.py, diagnose_dhan_symbol.py
+  zerodha_api/   -> zerodha_execution.py, diagnose_zerodha_symbol.py
+  mstock_api/    -> mstock_execution.py, diagnose_mstock_symbol.py
   position_group_monitor.py / position_groups.py   # the optional carried-position target monitor
   position_groups_cli.py                           #   + `algo.py group-legs` (adr/0022)
   position_broker_token_setup.py                   # `algo.py setup-broker-token`: adapter login -> .env
 pyproject.toml                                     # ruff + mypy quality-gate configuration
-.github/workflows/quality-and-security.yml         # CI: tests + compileall + ruff + mypy + bandit
+.github/workflows/quality_and_security.yml         # CI: tests + compileall + ruff + mypy + bandit
 scripts/check_coverage_thresholds.py               # branch-coverage policy gate
+scripts/migrate_folder_names.py                    # one-time move of UNTRACKED files into the snake_case folders
 docs/                                              # committed architecture set: hld/, lld/, adr/
                                                    #   (docs/superpowers/ is a session scratchpad, gitignored)
-Backtest Outputs/                                  # generated CSVs/logs (gitignored)
+backtest_outputs/                                  # generated CSVs/logs (gitignored)
 ```
 
 ## Conventions
-- **Config:** one `.env` (gitignored) is the single source of truth, copied from `Dependencies/env.example`.
+- **Config:** one `.env` (gitignored) is the single source of truth, copied from `dependencies/env.example`.
   Read values through the `_env_str` / `_env_bool` / `_env_int` / `_env_float` helpers (`trading_runtime/config.py`),
   not ad-hoc `os.getenv`; size-bearing knobs go through `_scaled_int` / `_scaled_float` instead (see
   size multiplier below). Per-strategy knobs are namespaced `<PREFIX>_*` (e.g. `RENKO_*`, `CPR_*`); the
@@ -323,7 +324,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   ceiling `MAX_SIZE_MULTIPLIER`) scales that strategy's whole size/risk set together — `_LOTS`,
   `_MAX_LOTS`, `_RISK_BUDGET` and the absolute `_MAX_LOSS` — so size can grow with the account by
   editing one number. Applied at env-read time via `_scaled_int` / `_scaled_float` /
-  `_strategy_size_multiplier` (`trading_runtime/config.py`), so `Dependencies/risk_sizing.py` is untouched and
+  `_strategy_size_multiplier` (`trading_runtime/config.py`), so `dependencies/risk_sizing.py` is untouched and
   scaled values flow through sizing, the kill-switch, Telegram and the Sheet unchanged. Deliberately
   **per-strategy only** (no global switch) and it applies to **paper and live alike**. Malformed
   values fall back to 1 for paper but are **blocked from live** by `_live_config_errors`. Two things
@@ -337,8 +338,8 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   `get_order_status`, `cancel_order`, `list_open_orders`, `list_open_positions`,
   `recover_after_reconciliation`, `extract_order_id`, `logout`, `is_logged_in` — so the runner only
   touches the generic `execution_client`. The shared result types live in
-  `Dependencies/broker_contract.py`. The Shoonya `NorenApi` client is vendored under
-  `Dependencies/Shoonya API/`. Dhan is the only broker whose SDK serves both market data and
+  `dependencies/broker_contract.py`. The Shoonya `NorenApi` client is vendored under
+  `dependencies/shoonya_api/`. Dhan is the only broker whose SDK serves both market data and
   execution, but the two sessions stay separate (`DhanBrokerClient` vs `dhan_execution_client`).
   Two Dhan quirks the adapter exists to contain: its SDK returns `{'status':'failure',
   'remarks': str(exc)}` for *transport* errors, which is shape-identical to a real rejection — so
@@ -347,7 +348,7 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   so `get_order_by_correlationID` can recover an order whose response was lost. Dhan's
   non-contract states are aliased adapter-locally (`EXPIRED`→`CANCELLED`,
   `PART_TRADED`→`PARTIAL`); `TRANSIT`/`PENDING` stay unmapped so they remain transient.
-  Dhan resolves contracts from the local `Dependencies/all_instrument <date>.csv`, not a download.
+  Dhan resolves contracts from the local `dependencies/all_instrument <date>.csv`, not a download.
   **Zerodha and mStock** are `requests`-only adapters (no SDK) that add ONE method to the surface,
   `list_position_details` (`PositionDetailClient`), for the position-group monitor; it reads
   identity from the cached contract list and never downloads. Three things they exist to contain:
@@ -384,46 +385,54 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
 - **Code style:** detailed, beginner-friendly module + function docstrings and plain-English inline
   comments — match the existing density. Type hints where practical. `snake_case` functions/modules,
   `PascalCase` classes, `UPPER_SNAKE` constants and env keys. In library code use a module
-  `logging.getLogger(__name__)` logger, **not `print()`**. Strategy FOLDERS still have spaces, so
-  their modules are imported via `load_module()` (`trading_runtime/config.py`), not regular imports; the
-  filenames themselves were renamed to identifiers by ADR-0014. Every `trading_runtime` module imports
+  `logging.getLogger(__name__)` logger, **not `print()`**. Strategy modules import
+  their siblings by bare name (`import sl_hunting_tools`) and their folders are not packages, so the runner
+  loads them via `load_module()` (`trading_runtime/config.py`), not regular imports. Every `trading_runtime` module imports
   standard-library names (`os`, `datetime`, `Any`, ...) directly, never through `config.py`, which shares
   only settings, helpers and project/third-party names
-  (`Tests/trading_runtime/test_trading_runtime_package.py` enforces it).
+  (`tests/trading_runtime/test_trading_runtime_package.py` enforces it).
+- **Naming:** every folder and file is `snake_case` -- lowercase letters, digits and underscores, no spaces,
+  capitals or hyphens (`signal_generators/cpr_strategy/`, `docs/lld/market_data.md`, `requirements_ai.txt`).
+  The only exceptions are names fixed by a tool or a vendor: `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`,
+  `.pre-commit-config.yaml`, the vendored `NorenApi.py` and `dependencies/dashboard_assets/vendor/`.
+  `tests/dependencies/test_repository_policy.py` enforces it. Display labels are NOT paths: the Google Sheet
+  rows (`CPR Strategy`, `CPR AI Agent Strategy`, ...) keep their spaces because they must match the operator's
+  Sheet, so never rename those with a find-and-replace. A checkout from before the rename needs
+  `python scripts/migrate_folder_names.py` once, after pulling and with the runner stopped (`docs/adr/0025`).
 - **CLI:** prefer `python algo.py <command>` (`fetch-data` / `fetch-expired-options` / `backtest` /
   `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
   script still runs standalone, and
   any flag beyond the selector passes straight through. A bare `python algo.py` prints help.
   `fetch-expired-options` is a long job (~40,000 calls for a 5-year NIFTY backfill since Dhan capped each call at two days in Dec 2026) -- it takes
   `--dry-run` to print the call plan first, and resumes per chunk from its `_manifest.json`.
-- **Config drift:** `python algo.py check-env` (`Dependencies/check_env_config.py`) audits
-  `Dependencies/.env` against `env.example` and against the keys the code's `_env_*` calls actually
+- **Config drift:** `python algo.py check-env` (`dependencies/check_env_config.py`) audits
+  `dependencies/.env` against `env.example` and against the keys the code's `_env_*` calls actually
   read, reporting settings missing from `.env` (an unseen in-code default is in force), mistyped or
   stale keys, and knobs missing from the template. Read-only, and it prints key NAMES only — never a
-  value out of `.env` — so its output is safe to share. `Tests/Dependencies/test_repository_policy.py` imports the same
+  value out of `.env` — so its output is safe to share. `tests/dependencies/test_repository_policy.py` imports the same
   helpers so CI fails when a new `_env_*` key lands without an `env.example` entry.
-- **Tests:** EVERY suite lives under `Tests/`, mirroring the source tree — the test for
-  `Signal Generators/<X>` sits at `Tests/Signal Generators/<X>`, and the test for
-  `trading_runtime/<module>.py` at `Tests/trading_runtime/test_runtime_<module>.py` (big modules
+- **Tests:** EVERY suite lives under `tests/`, mirroring the source tree — the test for
+  `signal_generators/<X>` sits at `tests/signal_generators/<X>`, and the test for
+  `trading_runtime/<module>.py` at `tests/trading_runtime/test_runtime_<module>.py` (big modules
   have more than one, e.g. `workers/test_runtime_worker_atm_cpr.py`). Run the runner's suites with
-  `python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q`, in a
+  `python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q`, in a
   process of their own: they share ONE runner that
-  `Tests/trading_runtime/runtime_test_support.py` loads via `importlib` (as `master_file`, the
-  façade), with `dhanhq` mocked, `Dependencies/.env` kept out, and `SL_HUNTING_ENABLED` switched on
+  `tests/trading_runtime/runtime_test_support.py` loads via `importlib` (as `master_file`, the
+  façade), with `dhanhq` mocked, `dependencies/.env` kept out, and `SL_HUNTING_ENABLED` switched on
   for the load only, so the SL Hunting worker tests run wherever `pydantic` is installed -- a guard
   test fails rather than let them skip silently again; broker/SDK-specific cases skip when those
-  deps are absent. Each file also runs alone (`python -m unittest Tests.trading_runtime.<...>`).
+  deps are absent. Each file also runs alone (`python -m unittest tests.trading_runtime.<...>`).
   Patch runtime values through `master_file` (the façade forwards the write to every module that
   holds the name); a fixture shared by several files goes in `runtime_test_support.py`, never
   imported from another test file (pytest would collect its tests twice). Two rules when adding
   a test: put it at the mirrored path, and keep its FILENAME unique repository-wide (pytest keys
-  modules by basename — there are no `__init__.py` files). A `Tests/` folder mirroring a
-  spaced-name source folder carries a `conftest.py` that puts the SOURCE folder on `sys.path`,
+  modules by basename — there are no `__init__.py` files). A `tests/` folder whose
+  source modules import each other by bare name carries a `conftest.py` that puts the SOURCE folder on `sys.path`,
   never the test folder, so tests exercise the same import resolution production uses.
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
-  `python -m pytest Tests/test_nifty_multi_strategy_master.py Tests/trading_runtime -q`,
-  `python -m unittest Tests.test_market_data_health`,
-  `python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q`,
+  `python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q`,
+  `python -m unittest tests.test_market_data_health`,
+  `python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment (both temporarily
   skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
@@ -438,8 +447,8 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   lower it to make a red build pass.
 - **Dependencies:** `pip install -r requirements.txt` installs the runtime AND
   the dev/CI gate tooling (requirements-dev.txt was merged into it); add
-  `requirements-ai.txt` for BOTH optional AI agents.
-  `requirements-brokers.txt` is the isolated upstream compatibility
+  `requirements_ai.txt` for BOTH optional AI agents.
+  `requirements_brokers.txt` is the isolated upstream compatibility
   environment and must not be combined with core because Kotak's SDK declares
   `pandas<3`; use the safe per-broker commands in README. Kotak's SDK is the
   PyPI package `kotakneoapi` (v3, imported as `neo_api_client`), installed with
@@ -448,4 +457,4 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   that logging bypasses the redaction filter.
 - **Git / PRs:** branch off `main`; open PRs into `main` with `gh`; end commit messages with a
   `Co-Authored-By:` trailer identifying the agent that produced the change. `.env`,
-  `Backtest Outputs/`, and `*.log` stay gitignored.
+  `backtest_outputs/`, and `*.log` stay gitignored.

@@ -76,9 +76,9 @@ class _DashboardChartDeps:
 
     Every callable here is the SAME object a live strategy uses, so a line on
     the chart cannot silently drift from the maths the runner trades on. They
-    are injected rather than imported inside `Dependencies/dashboard_indicators.py`
-    because that module is pure: it may not reach into the spaced
-    `Signal Generators/` tree, and it may not read configuration.
+    are injected rather than imported inside `dependencies/dashboard_indicators.py`
+    because that module is pure: it may not reach into the
+    `signal_generators/` tree, and it may not read configuration.
 
     Frozen and allocation-free -- the builder thread only ever reads it.
     """
@@ -104,7 +104,7 @@ def _build_dashboard_chart_deps() -> _DashboardChartDeps:
     """
 
     misc = load_module("misc_strategy_common", SIGNAL_GEN_DIR / "misc_strategy_common.py")
-    regime = load_module("regime_common", SIGNAL_GEN_DIR / "Regime Adaptive Strategy" / "regime_common.py")
+    regime = load_module("regime_common", SIGNAL_GEN_DIR / "regime_adaptive_strategy" / "regime_common.py")
     return _DashboardChartDeps(
         stochastic_fn=misc.stochastic,
         attach_session_date=regime.attach_session_date,

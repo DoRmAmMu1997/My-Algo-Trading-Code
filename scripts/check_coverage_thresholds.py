@@ -20,26 +20,26 @@ from pathlib import Path
 from typing import Any
 
 SAFETY_THRESHOLDS = {
-    "Dependencies/broker_contract.py": 90.0,
-    "Dependencies/execution_ledger.py": 90.0,
-    "Dependencies/startup_exposure.py": 90.0,
-    "Dependencies/trading_lifecycle.py": 90.0,
-    "Dependencies/market_data_health.py": 90.0,
+    "dependencies/broker_contract.py": 90.0,
+    "dependencies/execution_ledger.py": 90.0,
+    "dependencies/startup_exposure.py": 90.0,
+    "dependencies/trading_lifecycle.py": 90.0,
+    "dependencies/market_data_health.py": 90.0,
     # Websocket tick-to-bar helpers feed the same live frames/LTP cache as the
     # REST producer, so they carry the same data-safety budget.
-    "Dependencies/tick_bar_builder.py": 90.0,
-    "Dependencies/next_open_entry.py": 90.0,
-    "Dependencies/risk_sizing.py": 90.0,
+    "dependencies/tick_bar_builder.py": 90.0,
+    "dependencies/next_open_entry.py": 90.0,
+    "dependencies/risk_sizing.py": 90.0,
     # Exchange freeze-limit arithmetic: an off-by-one here means a live order
     # the exchange rejects, which this runner would treat as a paper fallback.
-    "Dependencies/order_splitting.py": 90.0,
+    "dependencies/order_splitting.py": 90.0,
     # MAT-108's redaction layer is data-safety code: a regression here leaks
     # credentials into logs, so it carries the same 90% budget.
-    "Dependencies/secret_redaction.py": 90.0,
+    "dependencies/secret_redaction.py": 90.0,
     # The crash-durable session state IS the recovery path for a session that
     # dies before publishing results. A regression here is silent until the
     # day it matters, so it carries the data-safety budget.
-    "Dependencies/session_state.py": 90.0,
+    "dependencies/session_state.py": 90.0,
     # The dashboard's PURE half: it decides which trades closed and when each
     # open one started, so a defect here shows an operator a wrong entry time
     # or a wrong P&L beside a real position. It has no I/O and no threads, so
@@ -47,23 +47,23 @@ SAFETY_THRESHOLDS = {
     # (dashboard_server.py) is deliberately NOT listed -- socket-bound code
     # has branches that cannot honestly be covered, and a budget you cannot
     # meet is worse than none.
-    "Dependencies/dashboard_snapshot.py": 90.0,
+    "dependencies/dashboard_snapshot.py": 90.0,
     # The chart's indicator maths. A defect here draws a CPR level or a
     # stochastic in the wrong place beside real positions, and it is pure
     # pandas with no I/O, so the budget is cheap to honour.
-    "Dependencies/dashboard_indicators.py": 90.0,
+    "dependencies/dashboard_indicators.py": 90.0,
     # The rolling-window rate limiter, hoisted out of the Flattrade and Dhan
     # adapters (2026-09-02). It sits directly in front of every live broker
     # request those two make: if it under-counts, orders breach the broker's
     # published limits; if it over-waits, a trading decision goes stale. Given
     # its own row here so the code cannot escape a budget by moving files --
     # the exact failure this dict's header warns about.
-    "Dependencies/broker_rate_limit.py": 90.0,
+    "dependencies/broker_rate_limit.py": 90.0,
     # The position-group monitor places real closing orders on carried
     # positions (docs/adr/0022); its decision logic and the file model that
     # feeds it are execution-safety code.
-    "Dependencies/position_group_monitor.py": 90.0,
-    "Dependencies/position_groups.py": 90.0,
+    "dependencies/position_group_monitor.py": 90.0,
+    "dependencies/position_groups.py": 90.0,
 }
 
 # EVERY live execution adapter belongs in this dict. A broker added without a
@@ -71,14 +71,14 @@ SAFETY_THRESHOLDS = {
 # CLAUDE.md/AGENTS.md promise (exactly what happened when the Dhan adapter
 # first landed), so treat this list as part of adding a broker.
 BROKER_THRESHOLDS = {
-    "Dependencies/Kotak API/kotak_execution.py": 80.0,
-    "Dependencies/Shoonya API/shoonya_execution.py": 80.0,
-    "Dependencies/Flattrade API/flattrade_execution.py": 80.0,
-    "Dependencies/Dhan API/dhan_execution.py": 80.0,
+    "dependencies/kotak_api/kotak_execution.py": 80.0,
+    "dependencies/shoonya_api/shoonya_execution.py": 80.0,
+    "dependencies/flattrade_api/flattrade_execution.py": 80.0,
+    "dependencies/dhan_api/dhan_execution.py": 80.0,
     # Zerodha and mStock: LIVE_BROKER choices, and the brokers the
     # position-group monitor closes carried positions through.
-    "Dependencies/Zerodha API/zerodha_execution.py": 80.0,
-    "Dependencies/Mstock API/mstock_execution.py": 80.0,
+    "dependencies/zerodha_api/zerodha_execution.py": 80.0,
+    "dependencies/mstock_api/mstock_execution.py": 80.0,
 }
 
 

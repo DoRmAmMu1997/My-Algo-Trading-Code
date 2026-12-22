@@ -546,7 +546,7 @@ if SL_HUNTING_AVAILABLE:
     # gitignored JSONL the reflection coach reads. Best-effort; never blocks trading.
     SL_HUNTING_JOURNAL_ENABLED = _env_bool("SL_HUNTING_JOURNAL_ENABLED", True)
     SL_HUNTING_JOURNAL_PATH = _env_str(
-        "SL_HUNTING_JOURNAL_PATH", str(ROOT_DIR / "Backtest Outputs" / "sl_hunting_journal.jsonl")
+        "SL_HUNTING_JOURNAL_PATH", str(ROOT_DIR / "backtest_outputs" / "sl_hunting_journal.jsonl")
     )
     # Decision log: record EVERY agent decision (HOLD included) to a SEPARATE gitignored
     # JSONL so the operator can review what the agent decided each bar. Kept apart from
@@ -554,7 +554,7 @@ if SL_HUNTING_AVAILABLE:
     # bars. Best-effort; never blocks trading.
     SL_HUNTING_DECISIONS_ENABLED = _env_bool("SL_HUNTING_DECISIONS_ENABLED", True)
     SL_HUNTING_DECISIONS_PATH = _env_str(
-        "SL_HUNTING_DECISIONS_PATH", str(ROOT_DIR / "Backtest Outputs" / "sl_hunting_decisions.jsonl")
+        "SL_HUNTING_DECISIONS_PATH", str(ROOT_DIR / "backtest_outputs" / "sl_hunting_decisions.jsonl")
     )
     # Learned lessons (v3): inject APPROVED lessons into the agent's prompt ONLY when
     # explicitly enabled (default OFF) -- human-gated + paper-first. The live store

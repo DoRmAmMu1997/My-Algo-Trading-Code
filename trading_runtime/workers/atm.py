@@ -1986,7 +1986,7 @@ class OpeningStrikePCRVWAPATRWorker(AtmSingleLegStrategyWorker):
     derived timeframe, the option-chain refresh budget -- is loaded via
     `_env_*` calls in `trading_runtime/config.py`. So you never need to edit
     this class to tune behaviour; just change the corresponding key in
-    `Multithreading/Dependencies/.env` and restart the runner.
+    `Multithreading/dependencies/.env` and restart the runner.
     """
 
     # --- Class-level attributes -------------------------------------------

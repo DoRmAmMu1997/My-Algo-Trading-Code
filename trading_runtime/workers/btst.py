@@ -139,7 +139,7 @@ class BTSTWorker(BasePaperStrategyWorker):
        leg whose contract has already expired is sold at the very first poll
        from 09:15.
 
-    THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `Dependencies/overnight_book.py`)
+    THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `dependencies/overnight_book.py`)
     ----------------------------------------------------------------------
     A durable JSON file holding every OPEN leg. It is rewritten after every
     entry fill, every confirmed exit, at restore and at the carry, so a crash

@@ -50,7 +50,7 @@ Opening Strike PCR/VWAP/ATR (5-min), and CPR (5-min) -- which brought the runner
 to eleven strategies (8 ATM single-leg + 2 Hedged Puts + 1 Delta-0.2).
 
 Most recently, THIRTEEN more single-leg ATM strategies were added -- ports of the
-public TradingBot project (kept in the "Signal Generators" folder), built
+public TradingBot project (kept in the "signal_generators" folder), built
 from one shared factory: SMA Crossover, Bollinger Bands, Keltner Squeeze, Mean
 Reversion Z-Score, ML Ensemble, Multi-Timeframe, Opening Range Breakout, Parabolic
 SAR, RSI Divergence, RSI Reversal, Stochastic, Supertrend, and Volatility
@@ -68,10 +68,10 @@ Newest is Regime Adaptive, a port from a DIFFERENT public project
 (workratananmol-hub/nifty-options-paper-trading-bot, MIT). It is one ATM
 single-leg worker that switches RULE on ADX: an opening-range breakout when the
 market trends, a fade back to VWAP when it ranges, and no trade at all when ADX
-is missing. Everything for it lives in "Signal Generators/Regime Adaptive Strategy/";
+is missing. Everything for it lives in "signal_generators/regime_adaptive_strategy/";
 its two candidate rules sit there in "regime_candidates.py"
 as library code with no worker of their own, so the router can never double up on
-a candidate's signal. Read that folder's REGIME_PORTING_NOTES.md before
+a candidate's signal. Read that folder's regime_porting_notes.md before
 enabling it live: this runner has no volume, so its VWAP is an equal-weight proxy.
 
 CPR Algo 4 followed: the operator's "Intraday SRSI VWAP" playbook with every
@@ -80,7 +80,7 @@ below judges with a model. The 09:25 close against [MIN(S1, PDL), MAX(R1, PDH)]
 fixes the day type: SIDEWAYS days trade Stochastic RSI reversals, TRENDING days
 trade VWAP pullbacks and flip direction on swing structure. It trades the ATM
 CE/PE of the next-next expiry like the rest of the family; its broker-free
-engine lives in "Signal Generators/CPR Strategy/cpr_algo4_signal_generator.py"
+engine lives in "signal_generators/cpr_strategy/cpr_algo4_signal_generator.py"
 and the backtest drives exactly the same code.
 
 Together they form an approximately TWENTY-EIGHT-strategy core roster: 24 ATM
@@ -89,7 +89,7 @@ gates decide which subset actually runs.
 
 Two OPTIONAL agents can be independently opted in alongside that core roster.
 One is the SL Hunting AI Agent
-(under "Signal Generators/SL Hunting AI Agent/"). Unlike every other strategy it
+(under "signal_generators/sl_hunting_ai_agent/"). Unlike every other strategy it
 is LLM-driven -- a Claude agent (claude-agent-sdk, on your Claude subscription)
 decides once per completed 1-min bar (the method's native timeframe) via in-process
 tools -- with optional BankNIFTY cross-confirmation fetched per bar (like CPR Algo 3)

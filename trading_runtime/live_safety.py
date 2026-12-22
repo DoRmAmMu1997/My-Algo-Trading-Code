@@ -6,7 +6,7 @@ positions except legs the operator explicitly declared (the position-groups
 file, ADR-0023) or that the BTST overnight book manages (ADR-0024).
 
 Safety rule: `_audit_live_account` is the ONLY caller of
-`Dependencies.startup_exposure.audit_startup_exposure`. Startup, dashboard
+`dependencies.startup_exposure.audit_startup_exposure`. Startup, dashboard
 promotion, resume-after-freeze and the shutdown warning all go through it, and
 a repository test enforces that, so every path applies the same excusals.
 """
@@ -91,7 +91,7 @@ def _declared_carried_legs(
     declared: dict[tuple[str, str], int] = {}
     if LIVE_TOLERATE_DECLARED_CARRIED_LEGS:
         try:
-            groups_module = importlib.import_module("Dependencies.position_groups")
+            groups_module = importlib.import_module("dependencies.position_groups")
             config = groups_module.load_config(Path(GROUP_MONITOR_FILE))
         except Exception:  # noqa: BLE001 - an unreadable file must tolerate nothing
             logger.error(

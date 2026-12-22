@@ -48,7 +48,7 @@ def _refresh_instrument_master_for_next_day() -> None:
     Pull a fresh DhanHQ scrip master and save it date-stamped for tomorrow.
 
     Lifecycle:
-    1. Build the target path `Dependencies/all_instrument <tomorrow>.csv`.
+    1. Build the target path `dependencies/all_instrument <tomorrow>.csv`.
        Tomorrow's date (calendar day, not next trading day) is used so the
        file is in place before the next scheduled run, whichever day of the
        week that turns out to be.
@@ -68,7 +68,7 @@ def _refresh_instrument_master_for_next_day() -> None:
     """
     try:
         next_day = (datetime.now() + timedelta(days=1)).strftime("%Y-%m-%d")
-        deps_dir = ROOT_DIR / "Dependencies"
+        deps_dir = ROOT_DIR / "dependencies"
         deps_dir.mkdir(parents=True, exist_ok=True)
         new_path = deps_dir / f"all_instrument {next_day}.csv"
         tmp_path = new_path.with_name(new_path.name + ".part")
@@ -300,7 +300,7 @@ class TelegramMessageWorker(threading.Thread):
             self.log.warning(
                 "Telegram notifier started without a bot token / chat id; messages "
                 "will be dropped. Set TELEGRAM_BOT_TOKEN and TELEGRAM_CHAT_ID in "
-                "Dependencies/.env to enable."
+                "dependencies/.env to enable."
             )
         self.log.info("Starting Telegram notifier worker (chat_id=%s).", self.chat_id or "UNSET")
         while not self.stop_event.is_set():
@@ -820,11 +820,11 @@ def _update_pnl_google_sheet() -> bool:
         # reuse (and silently refresh) it.
         client_file = _env_str(
             "GSHEET_OAUTH_CLIENT_FILE",
-            str(ROOT_DIR / "Dependencies" / "gsheet_oauth_client.json"),
+            str(ROOT_DIR / "dependencies" / "gsheet_oauth_client.json"),
         )
         token_file = _env_str(
             "GSHEET_OAUTH_TOKEN_FILE",
-            str(ROOT_DIR / "Dependencies" / "gsheet_oauth_token.json"),
+            str(ROOT_DIR / "dependencies" / "gsheet_oauth_token.json"),
         )
         gc = gspread.oauth(
             credentials_filename=client_file,

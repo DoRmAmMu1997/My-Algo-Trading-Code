@@ -34,7 +34,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
 
-from Dependencies.tick_bar_builder import (
+from dependencies.tick_bar_builder import (
     SEGMENT_NAME_TO_FEED_CODE,
     SESSION_END,
     SESSION_FIRST_MINUTE,

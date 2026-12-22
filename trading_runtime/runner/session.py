@@ -237,9 +237,9 @@ def _session_state_snapshots(workers: Sequence[BasePaperStrategyWorker]) -> list
 # READ-ONLY MONITORING DASHBOARD -- COLLECTOR
 # =============================================================================
 # Everything below reads live runner state for the dashboard. It lives here,
-# beside `_worker_session_state_snapshot`, rather than in `Dependencies/`,
+# beside `_worker_session_state_snapshot`, rather than in `dependencies/`,
 # because it reaches into `BasePaperStrategyWorker`, `PaperPosition` and
-# `SharedMarketDataStore`; a Dependencies module doing that would have to
+# `SharedMarketDataStore`; a `dependencies` module doing that would have to
 # import the master back.
 #
 # THE RULE FOR EVERY FUNCTION HERE: cache-only, allocation-light, and never a

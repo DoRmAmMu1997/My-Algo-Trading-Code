@@ -155,9 +155,9 @@ def main() -> None:
     if not CLIENT_CODE or not ACCESS_TOKEN:
         raise ValueError(
             "DHAN_CLIENT_CODE and DHAN_ACCESS_TOKEN must be set in "
-            "Multithreading/Dependencies/.env. If you have an API Key + "
+            "Multithreading/dependencies/.env. If you have an API Key + "
             "API Secret but no access token yet, run:\n"
-            "    python Multithreading/Dependencies/dhan_token_setup.py"
+            "    python Multithreading/dependencies/dhan_token_setup.py"
         )
 
     # Fail fast if the access token is invalid / expired. The user_profile
@@ -169,7 +169,7 @@ def main() -> None:
         raise ValueError(
             "DHAN_ACCESS_TOKEN failed validation against /v2/profile: "
             f"{exc}\nIf the token has expired, regenerate it with:\n"
-            "    python Multithreading/Dependencies/dhan_token_setup.py"
+            "    python Multithreading/dependencies/dhan_token_setup.py"
         ) from exc
 
     logger.info(
