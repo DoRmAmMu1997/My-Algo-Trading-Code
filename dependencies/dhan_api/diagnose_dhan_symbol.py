@@ -212,7 +212,7 @@ def check_entry_margin(
 
     outcome, data, reason = de._classify_envelope(envelope)
     if outcome != "ok" or not isinstance(data, dict):
-        return (True, f"Margin pre-check was inconclusive ({outcome}: {reason}); continuing.")
+        return (True, f"Margin pre-check was inconclusive ({outcome}: {redact_text(reason)}); continuing.")
 
     # Affordability is decided by comparing the two balances DIRECTLY.
     #

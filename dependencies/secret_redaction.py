@@ -37,11 +37,13 @@ harmless) over false negatives (leaking a credential): a blanked field costs a
 little debugging convenience, a leaked token is a live-money security problem.
 The one exception is a short all-digit value such as a 4-6 digit MPIN or OTP.  It
 is removed only by NAME, because removing it by value would also blank matching
-prices, quantities and contract numbers.
+prices, quantities and contract numbers.  A plain status word is kept as well:
+"session: expired" is the broker's explanation, not a credential.
 """
 
 from __future__ import annotations
 
+import contextlib
 import html
 import json
 import logging
@@ -98,6 +100,8 @@ _BETWEEN = r"(?:\\?[\"']|%22)?\s*(?:[:=]|%3[ad])\s*[\[({]*"
 # a space or a comma is removed completely; an unquoted one stops at a separator.
 _VALUE = (
     r"(?:"
+    r"(?<=[\[({])[^\])}\r\n]+"        # everything inside brackets: ['a', 'b']
+    r"|"
     r"\\\"(?:(?!\\\").)+\\\""        # \"value\"  (JSON inside JSON)
     r"|b?\"(?:[^\"\\\r\n]|\\.)+\""   # "value"    (b"value" for bytes)
     r"|b?'(?:[^'\\\r\n]|\\.)+'"      # 'value'
@@ -113,13 +117,24 @@ _VALUE = (
 # replaced -- so the log still shows WHICH field was present, just never what it
 # contained.  The optional ending covers "tokenId", "session_id" and "secretKey",
 # but not "token_count" or "SessionPnL", which hold no credential.
+#
+# One kind of value is kept: a status word standing on its own.  "Session: Expired"
+# and "mobile: not registered" explain why a broker refused, and blanking the word
+# would leave the operator without the reason.  "not-a-word-123" is still removed.
+_STATUS_WORDS = (
+    r"(?!(?:\\?[\"'])?(?:expired|invalid|incorrect|wrong|missing|required|unknown|rejected|failed|blocked|"
+    r"disabled|inactive|empty|blank|not|none|null|true|false)(?:[\s.,;:!)\]}\"'\\]|$))"
+)
 _ASSIGNMENT_RE = re.compile(
     r"((?:"
     r"(?:token|jkey|password|passwd|mpin|totp|secret|app[_-]?key|api[_-]?key|session|pan|dob|client[_-]?id)"
     r"(?:[_-]?(?:id|key|value|code))?"
-    # A whole word: no letter or digit right before it, unless that is a url-encoded quote.
-    rf"|(?:(?<![a-z0-9])|(?<=%22))(?:{_WHOLE_WORD_NAMES})(?:[_-]?(?:no|number))?"
-    rf"){_BETWEEN})({_VALUE})",
+    # A plural counts only in front of a list: "tokens=['a']", but not "max_tokens=4096".
+    r"(?:s(?=(?:\\?[\"'])?\s*[:=]\s*[\[({]))?"
+    # A whole word: no letter or digit right before it, unless that is a url-encoded quote
+    # or the word starts with a capital after a small letter ("loginOtp").
+    rf"|(?:(?<![a-z0-9])|(?<=%22)|(?-i:(?<=[a-z0-9])(?=[A-Z])))(?:{_WHOLE_WORD_NAMES})(?:[_-]?(?:no|number))?"
+    rf"){_BETWEEN}){_STATUS_WORDS}({_VALUE})",
     re.IGNORECASE,
 )
 # The Authorization header holds a scheme word and THEN the credential
@@ -185,14 +200,14 @@ def _sensitive_key(key: object) -> bool:
 def _worth_matching(text: str, min_length: int = 8) -> bool:
     """Decide whether removing every copy of ``text`` is safe for the rest of a log.
 
-    Long values are.  A shorter one, from six characters, is safe only when it
-    mixes letters with digits or symbols ("Ab@1234"): that cannot be a price, a
-    quantity or an ordinary word.
+    Long values are.  A shorter one, from five characters, is safe only when it
+    mixes letters with digits or symbols ("Ab@1234", or a client code such as
+    "AB1C2"): that cannot be a price, a quantity or an ordinary word.
     """
     if len(text) >= max(1, int(min_length)):
         return True
     has_letter = any(char.isalpha() for char in text)
-    return len(text) >= 6 and has_letter and not text.isalpha()
+    return len(text) >= 5 and has_letter and not text.isalpha()
 
 
 @lru_cache(maxsize=512)
@@ -201,11 +216,14 @@ def _spellings(secret: str) -> tuple[str, ...]:
 
     A password such as ``p@ss word`` is sent as ``p%40ss+word``.  Searching only
     for the original would miss it in an error that quotes the request.
+
+    ``errors="replace"`` matters: a value that is not valid text, such as half of an
+    emoji typed at a Windows prompt, must not raise here and stop a broker login.
     """
     return tuple({
         secret,
-        urllib.parse.quote(secret, safe=""),
-        urllib.parse.quote_plus(secret),
+        urllib.parse.quote(secret, safe="", errors="replace"),
+        urllib.parse.quote_plus(secret, errors="replace"),
         json.dumps(secret)[1:-1],
         json.dumps(secret, ensure_ascii=False)[1:-1],
         repr(secret)[1:-1],
@@ -236,8 +254,11 @@ def register_secrets(values: Iterable[object]) -> None:
     new = {text for value in values if value is not None and _worth_matching(text := str(value).strip())}
     with _registry_lock:
         if not new <= _registered:
+            # Work the spellings out first.  If that ever failed, the list would stay
+            # as it was instead of breaking every registration after this one.
+            spellings = _longest_first(_registered | new)
             _registered.update(new)
-            _registered_spellings = _longest_first(_registered)
+            _registered_spellings = spellings
 
 
 def register_payload_secrets(payload: object) -> None:
@@ -302,6 +323,12 @@ def redact_text(value: object, secrets: Iterable[str] = ()) -> str:
     return _ASSIGNMENT_RE.sub(_blank_value, text)
 
 
+# Variables the operating system sets, whose names only look like a login field.
+# USERNAME is the Windows account and PWD the current folder ("print working
+# directory").  Blanking either would damage every file path in the log.
+_SYSTEM_VARIABLES = frozenset({"USERNAME", "PWD"})
+
+
 def environment_secrets(
     environ: Mapping[str, str],
     *,
@@ -326,9 +353,7 @@ def environment_secrets(
     """
     secrets: set[str] = set()
     for key, value in environ.items():
-        # Windows sets USERNAME itself.  It is no broker login, and blanking it
-        # would damage every C:\Users\<name> path in the log.
-        if key.upper() == "USERNAME" or not _sensitive_key(key):
+        if key.upper() in _SYSTEM_VARIABLES or not _sensitive_key(key):
             continue
         text = str(value).strip()
         if text and _worth_matching(text, min_length):
@@ -486,14 +511,22 @@ def install_redaction_filter(logger: logging.Logger, secrets: Iterable[str] = ()
 
 
 def _write_redacted_crash(heading: str, exc_type: Any, exc: Any, trace: Any) -> None:
-    """Print a crash the way Python does, minus the secrets.  Never raises."""
+    """Print a crash the way Python does, minus the secrets.
+
+    Never raises.  When a crash hook fails, Python prints the ORIGINAL exception
+    instead, and that text has not been cleaned.
+    """
     if sys.stderr is None:  # A program started without a console has nowhere to print.
         return
     try:
         report = redact_text(heading + "".join(traceback.format_exception(exc_type, exc, trace)))
     except Exception:  # noqa: BLE001 - fail closed: name the error, never its text
         report = f"{heading}{getattr(exc_type, '__name__', 'Exception')} (details withheld)\n"
-    sys.stderr.write(report)
+    try:
+        sys.stderr.write(report)
+    except Exception:  # noqa: BLE001 - e.g. a console that cannot show every character
+        with contextlib.suppress(Exception):  # Or a console that is gone: nothing left to do.
+            sys.stderr.write(report.encode("ascii", "backslashreplace").decode("ascii"))
 
 
 def _redacted_excepthook(exc_type: Any, exc: Any, trace: Any) -> None:

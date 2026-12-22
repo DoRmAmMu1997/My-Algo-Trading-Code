@@ -190,3 +190,17 @@ def test_journal_rows_never_store_a_credential(tmp_path):
     for name in ("decisions.jsonl", "journal.jsonl"):
         row = json.loads((tmp_path / name).read_text(encoding="utf-8"))
         assert row["reasoning"] == "first decision of session: flat; SDK said <redacted> is invalid"
+
+
+def test_a_long_reason_is_cleaned_before_it_is_cut():
+    """Cutting at 500 characters first would leave the start of a key that no rule recognises."""
+    from types import SimpleNamespace
+
+    from sl_hunting_journal import make_decision_record, make_entry_record
+
+    reason = "x" * 490 + " sk-" + "ant-api03-" + "A" * 24
+    decision = make_decision_record(SimpleNamespace(action="HOLD", reasoning=reason), _two_day(), None)
+    entry = make_entry_record(direction="LONG", setup="s", confidence=1, stop=1.0, target=2.0, reasoning=reason,
+                              entry_underlying=1.5, lots=1, nifty_df=_two_day())
+    for row in (decision, entry):
+        assert "sk-" not in row["reasoning"] and len(row["reasoning"]) <= 500

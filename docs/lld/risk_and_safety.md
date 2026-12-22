@@ -191,7 +191,9 @@ row of the table removes it.
 Short all-digit values (a 4-6 digit MPIN or OTP) are deliberately not matched by
 value — they would blank strike prices and quantities — and are caught by
 `redact_text`'s `name=value` pass instead. Alerts and journals skip the
-`name=value` pass, because there "session: flat" is ordinary language.
+`name=value` pass, because there "session: flat" is ordinary language. That pass also
+keeps a status word standing on its own ("Session: Expired", "mobile: not
+registered"), so an alert still says why a broker refused.
 
 If redaction itself fails, the record is replaced by a "withheld" line: never the
 raw text, and never an error inside the trading code that logged it.

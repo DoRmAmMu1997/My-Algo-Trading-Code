@@ -89,6 +89,14 @@ def followed_method(context: dict[str, Any], direction: str) -> bool:
     return any(p.get("direction") == want for p in context.get("confirmed_patterns", []))
 
 
+def _short_reasoning(text: object) -> str:
+    """Return the agent's reasoning, cleaned and at most 500 characters long.
+
+    Clean first, cut second: half of a credential no longer matches any rule.
+    """
+    return str(redact_free_text(str(text)))[:500]
+
+
 def make_entry_record(
     *,
     direction: str,
@@ -112,7 +120,7 @@ def make_entry_record(
         "confidence": confidence,
         "stop": round(float(stop or 0.0), 2),
         "target": round(float(target or 0.0), 2),
-        "reasoning": str(reasoning)[:500],
+        "reasoning": _short_reasoning(reasoning),
         "entry_underlying": round(float(entry_underlying or 0.0), 2),
         "lots": int(lots or 0),
         "context": ctx,
@@ -172,7 +180,7 @@ def make_decision_record(
         "setup": getattr(decision, "setup", ""),
         "stop": round(float(getattr(decision, "stop", 0.0) or 0.0), 2),
         "target": round(float(getattr(decision, "target", 0.0) or 0.0), 2),
-        "reasoning": str(getattr(decision, "reasoning", ""))[:500],
+        "reasoning": _short_reasoning(getattr(decision, "reasoning", "")),
         "model_used": getattr(decision, "model_used", ""),
         "context": ctx,
     }

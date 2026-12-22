@@ -530,3 +530,16 @@ def test_margin_precheck_that_cannot_run_does_not_block(envelope) -> None:
 
     assert placeable is True
     assert "continuing" in message
+
+
+@pytest.mark.parametrize(
+    "envelope",
+    [RuntimeError("GET /margin?token=CANARY-1"), {"status": "failure", "remarks": "GET /margin?token=CANARY-1"}],
+)
+def test_margin_precheck_never_prints_a_credential(envelope) -> None:
+    """The SDK raises some network errors and returns others as text; both are printed."""
+
+    _placeable, message = diag.check_entry_margin(_MarginClient(envelope), security_id="57340", quantity=65)
+
+    assert "CANARY" not in message
+    assert "/margin" in message

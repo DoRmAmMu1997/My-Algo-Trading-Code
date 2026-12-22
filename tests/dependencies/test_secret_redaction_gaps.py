@@ -90,6 +90,13 @@ def log_output() -> Iterator[tuple[logging.Logger, io.StringIO]]:
         f"jData=x%22pwd%22%3A%22{CANARY}%22",
         f"{{'token': b'{CANARY}'}}",
         f"{{'token': ['{CANARY}']}}",
+        # Every item of a list or a nested group goes, not only the first.
+        f"tokens=['first-one', '{CANARY}']",
+        f"{{'token': {{'a': 'first-one', 'b': '{CANARY}'}}}}",
+        # camelCase names, which the dictionary rule already understood.
+        f"loginOtp={CANARY}",
+        f"kotakUcc: {CANARY}",
+        f"'brokerUid': '{CANARY}'",
     ],
 )
 def test_unknown_secrets_are_recognised_in_free_text(text: str) -> None:
@@ -124,6 +131,11 @@ def test_well_known_token_shapes_need_no_label(token: str) -> None:
         "exit code=1, error code: 403, side: SELL, state=COMPLETE",
         "token_present=False max_tokens=4096 client=None",
         "Kotak OrderStatus error: timed out | status query failed: HTTP 502 | malformed quantity",
+        # A status word after a name is the broker's explanation, not a credential.
+        "Session: Expired",
+        "Token: invalid. OTP: missing, api_key: not set",
+        "mobile: not registered",
+        '{"token": null, "session": "expired"}',
     ],
 )
 def test_ordinary_trading_lines_are_left_alone(line: str) -> None:
@@ -133,6 +145,12 @@ def test_ordinary_trading_lines_are_left_alone(line: str) -> None:
     "malformed" in a result's reason to decide how to treat an order.
     """
     assert redact_text(line) == line
+
+
+def test_a_status_word_must_stand_alone_to_be_kept() -> None:
+    """A credential that merely STARTS with such a word is still removed."""
+    for value in ("not-a-word-123", "expired_9f8e7d", "nothing", "Invalid1"):
+        assert value not in redact_text(f"token={value}"), value
 
 
 def test_redacting_twice_changes_nothing_more() -> None:
@@ -173,6 +191,24 @@ def test_registering_ignores_values_that_would_blank_prices() -> None:
 def test_short_mixed_secrets_are_worth_matching() -> None:
     """A 7-character password or login id with letters AND digits cannot be a price."""
     assert environment_secrets({"SHOONYA_PASSWORD": "Ab@1234", "MPIN": "123456"}) == ("Ab@1234",)
+
+
+def test_a_five_character_client_code_is_matched_by_value() -> None:
+    """Kotak's client code has five characters; a five-digit price or a plain word stays."""
+    register_secrets(["AB1C2", "24150", "NIFTY"])
+    assert redact_text("user AB1C2 bought NIFTY at 24150") == f"user {REDACTED} bought NIFTY at 24150"
+
+
+def test_the_shells_current_folder_is_not_a_password() -> None:
+    """Linux, macOS and Git Bash always set PWD. It means "print working directory"."""
+    assert environment_secrets({"PWD": "/home/me/trading-repo", "SHOONYA_PWD": CANARY}) == (CANARY,)
+
+
+def test_a_value_that_is_not_valid_text_does_not_stop_the_program() -> None:
+    """Half of an emoji, typed at a Windows password prompt, used to break every later login."""
+    register_secrets(["broken\udcff-value"])
+    register_secrets([CANARY])
+    assert redact_text(f"broken\udcff-value {CANARY}") == f"{REDACTED} {REDACTED}"
 
 
 def test_login_reply_registers_only_its_sensitive_fields() -> None:
@@ -354,6 +390,32 @@ def test_a_crash_in_a_worker_thread_is_redacted(default_hooks, capsys) -> None:
     assert "RenkoThread" in printed and "ValueError" in printed
 
 
+def test_a_crash_report_that_cannot_be_written_never_falls_back_to_the_raw_one(default_hooks, monkeypatch) -> None:
+    """If a crash hook raises, Python prints the ORIGINAL exception, secrets included."""
+
+    class AsciiOnly(io.StringIO):
+        """A console that refuses every character outside ASCII."""
+
+        def write(self, text: str) -> int:
+            text.encode("ascii")
+            return super().write(text)
+
+    class Broken(io.StringIO):
+        """A console that is gone."""
+
+        def write(self, text: str) -> int:
+            raise OSError("closed")
+
+    protect_process_output({"DHAN_ACCESS_TOKEN": CANARY})
+    error = ConnectionError(f"₹ {CANARY}")
+    console = AsciiOnly()
+    monkeypatch.setattr(sys, "stderr", console)
+    sys.excepthook(ConnectionError, error, None)
+    assert "ConnectionError" in console.getvalue() and CANARY not in console.getvalue()
+    monkeypatch.setattr(sys, "stderr", Broken())
+    sys.excepthook(ConnectionError, error, None)  # Must return quietly.
+
+
 def test_someone_elses_crash_reporter_is_left_alone(default_hooks, monkeypatch) -> None:
     """Debuggers and test runners install their own hooks; replacing those would break them."""
     custom = lambda *_args: None  # noqa: E731
@@ -384,4 +446,6 @@ def test_a_broker_reason_is_clean_as_soon_as_it_exists() -> None:
 
     query = BrokerQueryResult.indeterminate(f"position query failed: password={CANARY}")
     assert query.reason == f"position query failed: password={REDACTED}"
+    # An alert must still tell the operator why the broker refused.
+    assert BrokerQueryResult.indeterminate("Session: Expired").reason == "Session: Expired"
     assert query.is_indeterminate
