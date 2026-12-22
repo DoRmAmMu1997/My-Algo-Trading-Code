@@ -19,9 +19,17 @@ on paper.
 
 from __future__ import annotations
 
+import importlib.util  # the full name: a plain `import importlib` need not load `util`
+import logging
+import math
+import os
+import queue
+import threading
+from collections.abc import Mapping, Sequence
+from datetime import datetime
 from typing import Any
 
-from .. import config as config_module
+from .. import config as config_module  # the module itself, so `_runtime_setting` can look names up
 from ..alerts import (
     _enqueue_live_mode_alert,
     _put_runner_alert,
@@ -39,23 +47,14 @@ from ..config import (
     CarriedLeg,
     ExecutionClient,
     LiveModeRequest,
-    Mapping,
-    Sequence,
     StartupExposureAudit,
     _btst_book_directory_writable,
     _btst_book_path,
     _btst_config_range_errors,
     _btst_previous_session,
     _env_bool,
-    datetime,
-    importlib,
     load_overnight_book,
     logger,
-    logging,
-    math,
-    os,
-    queue,
-    threading,
 )
 from ..live_safety import (
     _audit_live_account,

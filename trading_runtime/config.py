@@ -6,7 +6,7 @@ WHAT LIVES HERE (read this first)
 This is the FIRST module of `trading_runtime` to load, and every other module
 imports from it. It does five jobs, in this order, all at import time:
 
-1. Load `Dependencies/.env` ONCE (`load_dotenv`, `override=False`, so a value
+1. Load `dependencies/.env` ONCE (`load_dotenv`, `override=False`, so a value
    already set in the shell wins). A package test checks that no other runtime
    module loads it again.
 2. Define the env helpers -- `_env_str` / `_env_bool` / `_env_int` /
@@ -16,8 +16,9 @@ imports from it. It does five jobs, in this order, all at import time:
 3. Resolve every `.env` knob into a module constant (`RENKO_LOTS`,
    `LIVE_BROKER`, `DASHBOARD_ENABLED`, ...). They are read once, so a change
    to `.env` needs a restart.
-4. Import the strategy SIGNAL logic with `load_module()`. Those folders have
-   spaces in their names, so a normal `import` cannot reach them. The optional
+4. Import the strategy SIGNAL logic with `load_module()`. Those folders are
+   not packages (their files import each other by bare name), so they are loaded
+   by file path instead of with a normal `import`. The optional
    CPR AI and SL Hunting packages are imported behind try/except, so a missing
    dependency only disables that agent.
 5. Load the broker adapters and pick the ONE shared `execution_client` for
@@ -28,47 +29,51 @@ values and objects for the workers and the runner. The overview of the whole
 system is in the module docstring of `nifty_multi_strategy_master.py`.
 """
 
-# Several imports below are not used in THIS module: the other runtime modules
-# import them from here, and the root façade re-exports them as part of the old
-# single-module namespace. That is why unused-import (F401) warnings are off
-# for this one file.
+# Several `dependencies` and third-party imports below are not used in THIS module:
+# the other runtime modules import them from here, and the root façade re-exports
+# them as part of the old single-module namespace. That is why unused-import (F401)
+# warnings are off for this one file. Standard-library names are different: every
+# module imports those itself, so list one here only when this file uses it
+# (tests/trading_runtime/test_trading_runtime_package.py checks the other modules).
 # ruff: noqa: F401
 from __future__ import annotations
 
 # --- Standard library imports ------------------------------------------------
-import contextlib
-import glob
-import html
+# `importlib.util` is spelled out because a plain `import importlib` does not
+# promise that the `util` part is loaded as well.
 import importlib.util
 import logging
 import math
 import os
-import queue
-import re
 import sys
 import tempfile
-import threading
-import time
-import uuid
-from collections.abc import Callable, Iterable, Mapping, Sequence
-from dataclasses import dataclass, field, replace
-from datetime import date, datetime, timedelta
-from datetime import time as dt_time
+from datetime import date, timedelta
+from datetime import time as dt_time  # renamed so it is never mistaken for the `time` module
 from pathlib import Path
 from types import ModuleType
-from typing import Any, Literal
-from zoneinfo import ZoneInfo
+from typing import Any
 
 # --- Third-party imports -----------------------------------------------------
+# `requests` is only used by the end-of-day instrument-master refresh helper in
+# `trading_runtime/runner/reporting.py`. We keep it next to `pandas` rather than lazy-loading
+# it inside the helper because the rest of the repo (e.g. the swing strategy
+# data fetcher) already depends on `requests`, so it is guaranteed to be present.
+# `DhanContext` wraps (client_id, access_token) so the rest of the SDK can
+# share one authenticated session. `DhanLogin` is the auth helper class we
+# use only for `user_profile(...)` startup validation -- the OAuth dance
+# itself happens in `dependencies/dhan_token_setup.py`, not here.
+# `MarketFeed` is the SDK's websocket live-feed client; it is only exercised
+# when MARKET_DATA_SOURCE=WEBSOCKET selects the tick-driven producer below.
 import pandas as pd
 import requests
 from dhanhq import DhanContext, DhanLogin, MarketFeed, dhanhq
 
-from Dependencies import dashboard_history, dashboard_indicators, dashboard_snapshot
-from Dependencies.broker_contract import ExecutionClient, OrderResult, OrderStatus
-from Dependencies.dashboard_server import DashboardEventSink, DashboardServer, LiveToggleRoute, start_dashboard
-from Dependencies.execution_ledger import ExecutionLedger, LegSpec, LiveLegState, OrderAttemptHandle, OrderIntent
-from Dependencies.live_mode_control import (
+# --- This repository's own helpers (the dependencies/ folder) -----------------
+from dependencies import dashboard_history, dashboard_indicators, dashboard_snapshot
+from dependencies.broker_contract import ExecutionClient, OrderResult, OrderStatus
+from dependencies.dashboard_server import DashboardEventSink, DashboardServer, LiveToggleRoute, start_dashboard
+from dependencies.execution_ledger import ExecutionLedger, LegSpec, LiveLegState, OrderAttemptHandle, OrderIntent
+from dependencies.live_mode_control import (
     STATUS_APPLIED,
     STATUS_REFUSED,
     TARGET_LIVE,
@@ -77,7 +82,7 @@ from Dependencies.live_mode_control import (
     LiveModeSlot,
     parse_toggle_request,
 )
-from Dependencies.market_data_health import (
+from dependencies.market_data_health import (
     MarketDataHealth,
     MarketDataValidationError,
     complete_minute_bucket_mask,
@@ -85,8 +90,8 @@ from Dependencies.market_data_health import (
     stable_official_minutes,
     validate_ohlc_frame,
 )
-from Dependencies.next_open_entry import PendingNextOpenEntry
-from Dependencies.overnight_book import (
+from dependencies.next_open_entry import PendingNextOpenEntry
+from dependencies.overnight_book import (
     NOTE_STALE_PAPER_PREFIX,
     BookLoad,
     CarriedLeg,
@@ -94,32 +99,21 @@ from Dependencies.overnight_book import (
     OvernightBook,
     load_overnight_book,
 )
-from Dependencies.risk_sizing import SizingDecision
-
-# `requests` is only used by the end-of-day instrument-master refresh helper in
-# `trading_runtime/runner/reporting.py`. We keep it next to `pandas` rather than lazy-loading
-# it inside the helper because the rest of the repo (e.g. the swing strategy
-# data fetcher) already depends on `requests`, so it is guaranteed to be present.
-# `DhanContext` wraps (client_id, access_token) so the rest of the SDK can
-# share one authenticated session. `DhanLogin` is the auth helper class we
-# use only for `user_profile(...)` startup validation -- the OAuth dance
-# itself happens in `Dependencies/dhan_token_setup.py`, not here.
-# `MarketFeed` is the SDK's websocket live-feed client; it is only exercised
-# when MARKET_DATA_SOURCE=WEBSOCKET selects the tick-driven producer below.
-from Dependencies.secret_redaction import (
+from dependencies.risk_sizing import SizingDecision
+from dependencies.secret_redaction import (
     environment_secrets,
     install_redaction_filter,
     redact_text,
 )
-from Dependencies.session_state import SCHEMA_VERSION as SESSION_STATE_SCHEMA_VERSION
-from Dependencies.session_state import (
+from dependencies.session_state import SCHEMA_VERSION as SESSION_STATE_SCHEMA_VERSION
+from dependencies.session_state import (
     SessionStateStore,
     load_session_state,
     resumable_open_positions,
     serialize_position,
 )
-from Dependencies.startup_exposure import StartupExposureAudit, audit_startup_exposure
-from Dependencies.tick_bar_builder import (
+from dependencies.startup_exposure import StartupExposureAudit, audit_startup_exposure
+from dependencies.tick_bar_builder import (
     SEGMENT_NAME_TO_FEED_CODE,
     SESSION_END,
     SESSION_FIRST_MINUTE,
@@ -130,12 +124,12 @@ from Dependencies.tick_bar_builder import (
     parse_marketfeed_packet,
     resolve_tick_minute,
 )
-from Dependencies.trading_lifecycle import LifecycleState, TradingLifecycle
+from dependencies.trading_lifecycle import LifecycleState, TradingLifecycle
 
 try:
     # `python-dotenv` is optional. If installed, values such as the DhanHQ
     # credentials and the strategy tuning parameters can be auto-loaded from the
-    # local `.env` file in the Dependencies/ folder.
+    # local `.env` file in the dependencies/ folder.
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover - optional dependency
     # Deliberately rebinding an imported name to None -- the module-level
@@ -151,13 +145,13 @@ except ImportError:  # pragma: no cover - optional dependency
 # layout or are pure visual / architectural identifiers.
 #
 # This module lives in `trading_runtime/`, one level below the repo root, and
-# the strategy logic lives under `Signal Generators/`, so ROOT_DIR is this
+# the strategy logic lives under `signal_generators/`, so ROOT_DIR is this
 # file's grandparent directory (the repository root).
 ROOT_DIR = Path(__file__).resolve().parent.parent
-LOG_FILE = ROOT_DIR / "Dependencies" / "log_files" / "nifty_multi_strategy_master_front_test_dhanhq.log"
+LOG_FILE = ROOT_DIR / "dependencies" / "log_files" / "nifty_multi_strategy_master_front_test_dhanhq.log"
 LOGGER_NAME = "nifty_multi_strategy_master_front_test_dhanhq"
 
-INSTRUMENT_MASTER_GLOB = str(ROOT_DIR / "Dependencies" / "all_instrument *.csv")
+INSTRUMENT_MASTER_GLOB = str(ROOT_DIR / "dependencies" / "all_instrument *.csv")
 
 # Public DhanHQ scrip master used by the end-of-day refresh helper in
 # `trading_runtime/runner/reporting.py`. The DETAILED variant is required because the option
@@ -183,12 +177,12 @@ ANSI_RESET = "\033[0m"
 # .env loading (must happen BEFORE any `_env_*` reads below)
 # -----------------------------------------------------------------------------
 # Single source of truth for all tunable knobs in this runner:
-#   Multithreading/Dependencies/.env
+#   Multithreading/dependencies/.env
 #
 # That file lives next to this trading script (one folder over). Existing
 # shell variables win (`override=False`); the `.env` only fills the gap
 # when nothing is set in the shell.
-ENV_FILE = ROOT_DIR / "Dependencies" / ".env"
+ENV_FILE = ROOT_DIR / "dependencies" / ".env"
 if load_dotenv is not None and ENV_FILE.exists():
     load_dotenv(dotenv_path=ENV_FILE, override=False)
 
@@ -318,7 +312,7 @@ def _scaled_float(prefix: str, name: str, default: float) -> float:
 # =============================================================================
 # DHANHQ CREDENTIALS (read STRICTLY from .env; no in-code defaults)
 # =============================================================================
-# All four values are populated by the user / by `Dependencies/dhan_token_setup.py`.
+# All four values are populated by the user / by `dependencies/dhan_token_setup.py`.
 # The runner refuses to start if `CLIENT_CODE` or `ACCESS_TOKEN` is missing -
 # see `main()` for the validation message.
 #
@@ -345,7 +339,7 @@ ACCESS_TOKEN = _env_str("DHAN_ACCESS_TOKEN", "")
 # someone runs the script without `.env` to get a quick smoke test).
 #
 # To tune any of these, edit the corresponding key in
-# `Multithreading/Dependencies/.env` -- changes propagate to all three
+# `Multithreading/dependencies/.env` -- changes propagate to all three
 # trading scripts on the next run.
 
 # -----------------------------------------------------------------------------
@@ -410,7 +404,7 @@ MARKET_DATA_LTP_RETRY_INTERVAL_SECONDS = _env_float("MARKET_DATA_LTP_RETRY_INTER
 SHUTDOWN_JOIN_SECONDS = _env_float("SHUTDOWN_JOIN_SECONDS", 6.0)
 
 # -----------------------------------------------------------------------------
-# Crash-durable session state (see Dependencies/session_state.py).
+# Crash-durable session state (see dependencies/session_state.py).
 # -----------------------------------------------------------------------------
 # Per-strategy results only reach the Google Sheet at the END of a clean
 # session. On 2026-08-10 the machine hung mid-session: the process died with
@@ -424,7 +418,7 @@ SHUTDOWN_JOIN_SECONDS = _env_float("SHUTDOWN_JOIN_SECONDS", 6.0)
 SESSION_STATE_ENABLED = _env_bool("SESSION_STATE_ENABLED", True)
 SESSION_STATE_FILE = _env_str(
     "SESSION_STATE_FILE",
-    str(ROOT_DIR / "Dependencies" / "session_state.json"),
+    str(ROOT_DIR / "dependencies" / "session_state.json"),
 ).strip()
 # Open-position marks are refreshed on this cadence. Trade events ignore it and
 # write immediately -- they are the records a crash actually loses.
@@ -508,14 +502,14 @@ DASHBOARD_BANKNIFTY_REFRESH_SECONDS = min(max(_env_float("DASHBOARD_BANKNIFTY_RE
 #: second place to configure it is a second place for it to be wrong. A missing
 #: file is not an error: the chart simply shows the live session, exactly as it
 #: did before history existed.
-DASHBOARD_HISTORY_CSV = ROOT_DIR / "Backtest Outputs" / "nifty_renko_futures_5y_1min_data.csv"
+DASHBOARD_HISTORY_CSV = ROOT_DIR / "backtest_outputs" / "nifty_renko_futures_5y_1min_data.csv"
 #: The same, per instrument the chart can show. BankNIFTY's file is written by
 #: `algo.py fetch-data --index banknifty` and has the identical column shape, so
 #: `dashboard_history` reads it unchanged. Its entry is only ever loaded when
 #: `DASHBOARD_BANKNIFTY_ENABLED` is on.
 DASHBOARD_HISTORY_CSVS = {
     PRIMARY_INSTRUMENT: DASHBOARD_HISTORY_CSV,
-    SECONDARY_INSTRUMENT: ROOT_DIR / "Backtest Outputs" / "banknifty_renko_futures_5y_1min_data.csv",
+    SECONDARY_INSTRUMENT: ROOT_DIR / "backtest_outputs" / "banknifty_renko_futures_5y_1min_data.csv",
 }
 # Trade events the dashboard mirrors in memory for its closed-trade table. A
 # normal day is around 170.
@@ -536,19 +530,19 @@ DASHBOARD_LIVE_TOGGLE_ENABLED = _env_bool("DASHBOARD_LIVE_TOGGLE_ENABLED", False
 DASHBOARD_SHUTDOWN_TIMEOUT_SECONDS = min(max(_env_float("DASHBOARD_SHUTDOWN_TIMEOUT_SECONDS", 2.0), 0.5), 15.0)
 
 # -----------------------------------------------------------------------------
-# Optional position-group target monitor (Dependencies/position_group_monitor.py,
+# Optional position-group target monitor (dependencies/position_group_monitor.py,
 # docs/adr/0022). Watches the operator's CARRIED option-selling positions in a
 # Zerodha / mStock account, groups them as
-# Dependencies/position_groups.json says, prices them off this runner's Dhan
+# dependencies/position_groups.json says, prices them off this runner's Dhan
 # feed, and SQUARES OFF A WHOLE GROUP WITH REAL ORDERS once its P&L reaches the
 # group's target. Off by default. Deliberately independent of
 # LIVE_TRADING_ENABLED: enabling the monitor IS the live switch for it, so the
 # intraday strategies can stay on paper while it acts on real positions.
 # -----------------------------------------------------------------------------
 GROUP_MONITOR_ENABLED = _env_bool("GROUP_MONITOR_ENABLED", False)
-GROUP_MONITOR_FILE = _env_str("GROUP_MONITOR_FILE", str(ROOT_DIR / "Dependencies" / "position_groups.json")).strip()
+GROUP_MONITOR_FILE = _env_str("GROUP_MONITOR_FILE", str(ROOT_DIR / "dependencies" / "position_groups.json")).strip()
 GROUP_MONITOR_STATE_FILE = _env_str(
-    "GROUP_MONITOR_STATE_FILE", str(ROOT_DIR / "Dependencies" / "position_groups.state.json")
+    "GROUP_MONITOR_STATE_FILE", str(ROOT_DIR / "dependencies" / "position_groups.state.json")
 ).strip()
 GROUP_MONITOR_POLL_SECONDS = min(max(_env_float("GROUP_MONITOR_POLL_SECONDS", 1.0), 0.5), 30.0)
 # Consecutive fresh ticks at/above target before a square-off is CONSIDERED.
@@ -566,7 +560,7 @@ GROUP_MONITOR_STOP_TIME = dt_time(15, 30)
 GROUP_MONITOR_SHUTDOWN_JOIN_SECONDS = 120.0
 
 
-# Telegram trade-notification settings. See Dependencies/.env for the one-time
+# Telegram trade-notification settings. See dependencies/.env for the one-time
 # bot/channel setup. When disabled (or token/chat blank) the notifier thread is
 # never started and workers' publish_trade_event() calls are cheap no-ops.
 TELEGRAM_ENABLED = _env_str("TELEGRAM_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
@@ -710,7 +704,7 @@ CPR_ALGO3_ITM_OFFSET = _env_float("CPR_ALGO3_ITM_OFFSET", 100.0)
 # AI agent traded before its Trend-Day Rider replacement: the 09:25 close against [MIN(S1,PDL), MAX(R1,PDH)] decides a
 # SIDEWAYS day (Stochastic RSI reversals) or a TRENDING day (VWAP pullbacks).
 # Every signal BUYS the ATM CE/PE of the next-next expiry like the rest of the
-# ATM family. See `Signal Generators/CPR Strategy/cpr_algo4_signal_generator.py`.
+# ATM family. See `signal_generators/cpr_strategy/cpr_algo4_signal_generator.py`.
 CPR_ALGO4_LOTS = _scaled_int("CPR_ALGO4", "CPR_ALGO4_LOTS", 1)
 CPR_ALGO4_MAX_LOSS = _scaled_float("CPR_ALGO4", "CPR_ALGO4_MAX_LOSS", 5500.0)
 CPR_ALGO4_POLL_SECONDS = _env_int("CPR_ALGO4_POLL_SECONDS", 5)
@@ -763,7 +757,7 @@ CPR_AI_BAR_MINUTES = 5
 CPR_AI_DECISION_LOGGING_ENABLED = _env_bool("CPR_AI_DECISION_LOGGING_ENABLED", True)
 CPR_AI_DECISION_LOG_PATH = _env_str(
     "CPR_AI_DECISION_LOG_PATH",
-    str(ROOT_DIR / "Backtest Outputs" / "cpr_ai_decisions.jsonl"),
+    str(ROOT_DIR / "backtest_outputs" / "cpr_ai_decisions.jsonl"),
 )
 
 
@@ -1016,7 +1010,7 @@ DELTA20_CAPTURE_RETRY_SECONDS = _env_int("DELTA20_CAPTURE_RETRY_SECONDS", 5)
 # =============================================================================
 # LONG STRANGLE (AlgoTest port) - time-based, dual-leg, BUY-only
 # =============================================================================
-# Strategy in one paragraph (full notes live in Dependencies/env.example):
+# Strategy in one paragraph (full notes live in dependencies/env.example):
 #   At STRANGLE_ENTRY_*:* (default 09:30) we BUY one lot of the OTM1 weekly CE
 #   AND one lot of the OTM1 weekly PE - a "long strangle" that profits from a
 #   big intraday move in EITHER direction and bleeds slowly on a quiet day.
@@ -1122,15 +1116,18 @@ def setup_logging() -> logging.Logger:
 
 
 # =============================================================================
-# DYNAMIC MODULE IMPORT (for files whose paths contain spaces)
+# DYNAMIC MODULE IMPORT (for strategy files, which are not in packages)
 # =============================================================================
 def load_module(module_name: str, file_path: Path):
     """
     Import a local Python file by its absolute path.
 
     Why this helper exists:
-    - Several strategy folders contain spaces in their names, which break
-      the standard `import package.module` syntax.
+    - Strategy files import their neighbours by bare name, for example
+      `import cpr_strategy_logic`. That only works while the folder they
+      live in is on Python's search path, which step 1 below arranges.
+    - Every caller that asks for the same `module_name` gets the same loaded
+      copy, so a strategy's state can never be split across two copies.
     - Some strategy logic files sit in folders that are not on Python's
       normal import path when this script starts.
     - We only want to import the reusable *signal/indicator logic* modules
@@ -1177,43 +1174,43 @@ def load_module(module_name: str, file_path: Path):
 # All trade management lives in the worker classes of `trading_runtime/workers/`.
 RENKO_LOGIC = load_module(
     "master_renko_strategy_logic_9_21",
-    ROOT_DIR / "Signal Generators" / "renko_strategy_logic_9_21.py",
+    ROOT_DIR / "signal_generators" / "renko_strategy_logic_9_21.py",
 )
 EMA_LOGIC = load_module(
     "master_ema_trend_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "ema_trend_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "ema_trend_strategy_logic.py",
 )
 HEIKIN_LOGIC = load_module(
     "master_heikin_ashi_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "heikin_ashi_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "heikin_ashi_strategy_logic.py",
 )
 PROFIT_SHOOTER_LOGIC = load_module(
     "master_profit_shooter_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "Subhamoy Strategies" / "profit_shooter_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "subhamoy_strategies" / "profit_shooter_strategy_logic.py",
 )
 GOLDMINE_LOGIC = load_module(
     "master_goldmine_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "Subhamoy Strategies" / "goldmine_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "subhamoy_strategies" / "goldmine_strategy_logic.py",
 )
 MONEY_MACHINE_LOGIC = load_module(
     "master_money_machine_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "Subhamoy Strategies" / "money_machine_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "subhamoy_strategies" / "money_machine_strategy_logic.py",
 )
 SUPERTREND_LOGIC = load_module(
     "master_supertrend_signal_generator_bullish",
-    ROOT_DIR / "Signal Generators" / "supertrend_signal_generator_bullish.py",
+    ROOT_DIR / "signal_generators" / "supertrend_signal_generator_bullish.py",
 )
 DONCHIAN_BEARISH_LOGIC = load_module(
     "master_donchian_signal_generator_bearish",
-    ROOT_DIR / "Signal Generators" / "donchian_signal_generator_bearish.py",
+    ROOT_DIR / "signal_generators" / "donchian_signal_generator_bearish.py",
 )
 OPENING_STRIKE_LOGIC = load_module(
     "master_nifty_opening_strike_pcr_vwap_atr_signal_generator",
-    ROOT_DIR / "Signal Generators" / "opening_strike_pcr_vwap_atr_signal_generator.py",
+    ROOT_DIR / "signal_generators" / "opening_strike_pcr_vwap_atr_signal_generator.py",
 )
 CPR_LOGIC = load_module(
     "master_cpr_strategy_logic",
-    ROOT_DIR / "Signal Generators" / "CPR Strategy" / "cpr_strategy_logic.py",
+    ROOT_DIR / "signal_generators" / "cpr_strategy" / "cpr_strategy_logic.py",
 )
 # CPR Algo 3 (multi-instrument) reuses the engine above via `from cpr_strategy_logic
 # import ...`. Alias the already-loaded engine under that bare name so loading the
@@ -1221,16 +1218,16 @@ CPR_LOGIC = load_module(
 sys.modules.setdefault("cpr_strategy_logic", CPR_LOGIC)
 CPR_ALGO3_LOGIC = load_module(
     "master_cpr_algo3_signal_generator",
-    ROOT_DIR / "Signal Generators" / "CPR Strategy" / "cpr_algo3_signal_generator.py",
+    ROOT_DIR / "signal_generators" / "cpr_strategy" / "cpr_algo3_signal_generator.py",
 )
 # CPR Algo 4 imports the same bare `cpr_strategy_logic` name aliased above, so
 # it shares that already-loaded engine too.
 CPR_ALGO4_LOGIC = load_module(
     "master_cpr_algo4_signal_generator",
-    ROOT_DIR / "Signal Generators" / "CPR Strategy" / "cpr_algo4_signal_generator.py",
+    ROOT_DIR / "signal_generators" / "cpr_strategy" / "cpr_algo4_signal_generator.py",
 )
 
-# CPR Codex AI modules are loaded from a directory whose name contains spaces,
+# CPR Codex AI modules are loaded from a folder that is not a package,
 # so their cross-file imports use bare ``cpr_ai_*`` sibling names. The collision
 # guard below refuses to replace an unrelated module that already owns one of
 # those names.
@@ -1244,7 +1241,7 @@ _cpr_ai_sibling_names: tuple[str, ...] = ()
 # `object` was too loose for that call.
 _cpr_ai_previous_modules: dict[str, ModuleType] = {}
 try:
-    _cpr_ai_dir = ROOT_DIR / "Signal Generators" / "CPR AI Agent"
+    _cpr_ai_dir = ROOT_DIR / "signal_generators" / "cpr_ai_agent"
     _cpr_ai_sibling_names = tuple(path.stem for path in _cpr_ai_dir.glob("cpr_ai_*.py"))
     _cpr_ai_previous_modules = {}
     for _cpr_ai_name in _cpr_ai_sibling_names:
@@ -1260,14 +1257,14 @@ try:
             _cpr_ai_previous_modules[_cpr_ai_name] = _existing_cpr_ai_module
     if _cpr_ai_previous_modules:
         # A bare sibling name already belongs to another importer. Loading our
-        # space-containing directory would silently bind against or replace it.
+        # agent directory would silently bind against or replace it.
         # Disable only this optional worker instead of shadowing that module.
         raise ImportError("CPR AI sibling module-name collision")
     CPR_AI_AGENT_LOGIC = load_module("master_cpr_ai_agent", _cpr_ai_dir / "cpr_ai_agent.py")
     CPR_AI_SIGNALS_LOGIC = load_module("master_cpr_ai_signals", _cpr_ai_dir / "cpr_ai_signals.py")
     CPR_AI_CONTEXT_LOGIC = load_module("master_cpr_ai_context", _cpr_ai_dir / "cpr_ai_context.py")
     CPR_AI_DECISION_LOGIC = load_module("master_cpr_ai_decision_log", _cpr_ai_dir / "cpr_ai_decision_log.py")
-    # ``load_module`` exposes a spaced directory only while one file executes.
+    # ``load_module`` exposes a strategy directory only while one file executes.
     # CPR AI intentionally delays importing its prompt, schema, and Codex runner
     # until the first completed bar, so removing that directory afterwards made
     # those production-only imports fail even though the standalone smoke test
@@ -1314,7 +1311,7 @@ except Exception as _cpr_ai_import_exc:  # optional strategy, never fatal
 try:
     _kotak_execution_module = load_module(
         "master_kotak_execution",
-        ROOT_DIR / "Dependencies" / "Kotak API" / "kotak_execution.py",
+        ROOT_DIR / "dependencies" / "kotak_api" / "kotak_execution.py",
     )
     kotak_execution_client = _kotak_execution_module.kotak_execution_client
 except Exception as _kotak_import_exc:  # ImportError when SDK folder/deps missing
@@ -1327,7 +1324,7 @@ except Exception as _kotak_import_exc:  # ImportError when SDK folder/deps missi
 try:
     _shoonya_execution_module = load_module(
         "master_shoonya_execution",
-        ROOT_DIR / "Dependencies" / "Shoonya API" / "shoonya_execution.py",
+        ROOT_DIR / "dependencies" / "shoonya_api" / "shoonya_execution.py",
     )
     shoonya_execution_client = _shoonya_execution_module.shoonya_execution_client
 except Exception as _shoonya_import_exc:  # ImportError when SDK folder/deps missing
@@ -1340,7 +1337,7 @@ except Exception as _shoonya_import_exc:  # ImportError when SDK folder/deps mis
 try:
     _flattrade_execution_module = load_module(
         "master_flattrade_execution",
-        ROOT_DIR / "Dependencies" / "Flattrade API" / "flattrade_execution.py",
+        ROOT_DIR / "dependencies" / "flattrade_api" / "flattrade_execution.py",
     )
     flattrade_execution_client = _flattrade_execution_module.flattrade_execution_client
 except Exception as _flattrade_import_exc:
@@ -1353,7 +1350,7 @@ except Exception as _flattrade_import_exc:
 try:
     _dhan_execution_module = load_module(
         "master_dhan_execution",
-        ROOT_DIR / "Dependencies" / "Dhan API" / "dhan_execution.py",
+        ROOT_DIR / "dependencies" / "dhan_api" / "dhan_execution.py",
     )
     dhan_execution_client = _dhan_execution_module.dhan_execution_client
 except Exception as _dhan_import_exc:
@@ -1369,7 +1366,7 @@ except Exception as _dhan_import_exc:
 try:
     _zerodha_execution_module = load_module(
         "master_zerodha_execution",
-        ROOT_DIR / "Dependencies" / "Zerodha API" / "zerodha_execution.py",
+        ROOT_DIR / "dependencies" / "zerodha_api" / "zerodha_execution.py",
     )
     zerodha_execution_client = _zerodha_execution_module.zerodha_execution_client
 except Exception as _zerodha_import_exc:
@@ -1382,7 +1379,7 @@ except Exception as _zerodha_import_exc:
 try:
     _mstock_execution_module = load_module(
         "master_mstock_execution",
-        ROOT_DIR / "Dependencies" / "Mstock API" / "mstock_execution.py",
+        ROOT_DIR / "dependencies" / "mstock_api" / "mstock_execution.py",
     )
     mstock_execution_client = _mstock_execution_module.mstock_execution_client
 except Exception as _mstock_import_exc:
@@ -1441,7 +1438,7 @@ execution_client, LIVE_EXCHANGE_SEGMENT, LIVE_PRODUCT_TYPE = _select_execution_c
 # NIFTY/BANKNIFTY position at all. An operator who carries multi-week option
 # positions in the SAME account can never pass that, so this opt-in switch lets
 # the account audit excuse the carried legs they have DECLARED: legs inside a
-# group of Dependencies/position_groups.json, for this broker, NRML, matching
+# group of dependencies/position_groups.json, for this broker, NRML, matching
 # the broker row exactly. Off by default; with it off the audit is unchanged.
 # Independent of GROUP_MONITOR_ENABLED: the groups file is only read here.
 LIVE_TOLERATE_DECLARED_CARRIED_LEGS = _env_bool("LIVE_TOLERATE_DECLARED_CARRIED_LEGS", False)
@@ -1450,7 +1447,7 @@ LIVE_TOLERATE_DECLARED_CARRIED_LEGS = _env_bool("LIVE_TOLERATE_DECLARED_CARRIED_
 # SIGNAL GENERATOR PORTS (ATM single-leg strategies ported from public repos)
 # =============================================================================
 # Fourteen extra ATM single-leg strategies re-implemented from public projects,
-# kept alongside the other strategies under Signal Generators/: thirteen from the
+# kept alongside the other strategies under signal_generators/: thirteen from the
 # TradingBot project, plus the Regime Adaptive router from
 # workratananmol-hub/nifty-options-paper-trading-bot (MIT).
 # They are the SAME execution family as Renko/Goldmine/CPR (a LONG buys the ATM
@@ -1458,7 +1455,7 @@ LIVE_TOLERATE_DECLARED_CARRIED_LEGS = _env_bool("LIVE_TOLERATE_DECLARED_CARRIED_
 # name so every knob is independently tunable from .env, exactly like the
 # strategies above. (Pairs Trading is excluded - it needs two instruments;
 # ML Ensemble requires scikit-learn.)
-SIGNAL_GEN_DIR = ROOT_DIR / "Signal Generators"
+SIGNAL_GEN_DIR = ROOT_DIR / "signal_generators"
 
 SMA_CROSSOVER_LOGIC = load_module("master_sma_crossover", SIGNAL_GEN_DIR / "sma_crossover_signal_generator.py")
 BOLLINGER_BANDS_LOGIC = load_module("master_bollinger_bands", SIGNAL_GEN_DIR / "bollinger_bands_signal_generator.py")
@@ -1486,10 +1483,10 @@ VOLATILITY_BREAKOUT_LOGIC = load_module(
 # opening-range breakout and a VWAP fade on ADX. It lives in its own subfolder
 # with its two candidate rules, which are library code with NO worker of their
 # own, so the router can never double up on a candidate's signal -- see
-# Signal Generators/Regime Adaptive Strategy/REGIME_PORTING_NOTES.md.
+# signal_generators/regime_adaptive_strategy/regime_porting_notes.md.
 REGIME_ADAPTIVE_LOGIC = load_module(
     "master_regime_adaptive",
-    SIGNAL_GEN_DIR / "Regime Adaptive Strategy" / "regime_adaptive_signal_generator.py",
+    SIGNAL_GEN_DIR / "regime_adaptive_strategy" / "regime_adaptive_signal_generator.py",
 )
 
 # =============================================================================
@@ -1507,7 +1504,7 @@ REGIME_ADAPTIVE_LOGIC = load_module(
 # past the close. Everything else uses the normal <PREFIX>_* pattern.
 BTST_LOGIC = load_module(
     "master_btst_option_buying_signal_generator",
-    SIGNAL_GEN_DIR / "BTST Option Buying" / "btst_option_buying_signal_generator.py",
+    SIGNAL_GEN_DIR / "btst_option_buying" / "btst_option_buying_signal_generator.py",
 )
 # Size knobs go through the multiplier helpers (one BTST_SIZE_MULTIPLIER scales
 # both), exactly like every other strategy.
@@ -1518,7 +1515,7 @@ BTST_LOTS = _scaled_int("BTST", "BTST_LOTS", 1)
 BTST_MAX_LOSS = _scaled_float("BTST", "BTST_MAX_LOSS", 6000.0)
 # Where the overnight book (the file that remembers carried legs) is written.
 # A relative path is taken from the repository root (see `_btst_book_path`).
-BTST_BOOK_FILE = _env_str("BTST_BOOK_FILE", "Dependencies/btst_overnight_book.json")
+BTST_BOOK_FILE = _env_str("BTST_BOOK_FILE", "dependencies/btst_overnight_book.json")
 # How long after the scan time a FAILED option-chain read may be retried. After
 # this the day is skipped rather than arming a buy-stop off a late reference.
 BTST_SCAN_RETRY_WINDOW_MINUTES = 5
@@ -1700,7 +1697,7 @@ def _btst_config_range_errors(config: Any) -> list[str]:
 # to sys.path once and import by name (cleaner than load_module for a multi-file
 # folder; the unique prefix avoids any sys.modules collision).
 SL_HUNTING_ENABLED = _env_bool("SL_HUNTING_ENABLED", False)
-SL_HUNTING_DIR = SIGNAL_GEN_DIR / "SL Hunting AI Agent"
+SL_HUNTING_DIR = SIGNAL_GEN_DIR / "sl_hunting_ai_agent"
 SL_HUNTING_AVAILABLE = False
 # Annotated `Any` because that is what they genuinely are: handles to modules
 # resolved by importlib at runtime, whose attributes cannot be known statically.

@@ -11,6 +11,17 @@ target monitor (ADR-0022) is built and waited for here too.
 
 from __future__ import annotations
 
+import contextlib
+import glob
+import importlib
+import os
+import queue
+import time
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
 from ..alerts import (
     _put_runner_alert,
 )
@@ -25,23 +36,12 @@ from ..config import (
     INSTRUMENT_MASTER_GLOB,
     LIVE_BROKER,
     SESSION_STATE_HEARTBEAT_SECONDS,
-    Any,
     ExecutionClient,
-    Mapping,
-    Path,
-    Sequence,
     SessionStateStore,
     StartupExposureAudit,
     _env_str,
-    contextlib,
-    dataclass,
-    glob,
-    importlib,
     logger,
     mstock_execution_client,
-    os,
-    queue,
-    time,
     zerodha_execution_client,
 )
 from ..live_safety import (
@@ -162,11 +162,11 @@ def _build_position_group_monitor(
     the bid/ask the monitor re-prices a group at before any order.
     """
 
-    # importlib rather than `from Dependencies... import`: these modules import
+    # importlib rather than `from dependencies... import`: these modules import
     # their siblings by BARE name (as the broker adapters do), and a static
     # import here would make mypy see broker_contract under two module names --
     # the clash the CI workflow's separate master mypy run exists to avoid.
-    monitor_module = importlib.import_module("Dependencies.position_group_monitor")
+    monitor_module = importlib.import_module("dependencies.position_group_monitor")
     PositionGroupMonitor = monitor_module.PositionGroupMonitor
     build_dhan_contract_index = monitor_module.build_dhan_contract_index
 

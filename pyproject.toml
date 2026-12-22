@@ -1,5 +1,5 @@
 # Quality-tooling configuration only. This repo is not a packaged distribution
-# (strategy FOLDERS still have spaces in their names, so their modules are
+# (the strategy folders have no __init__.py and their modules are
 # loaded via importlib -- see load_module() in the master runner), so there is no
 # [project] section: this file centralizes ruff + mypy configuration, mirroring
 # the Streamlit Scanner App's setup (the house pattern for CI quality gates).
@@ -31,10 +31,10 @@ line-length = 120
 target-version = "py312"
 extend-exclude = [
     # Vendored third-party Shoonya SDK -- never linted, never rewritten locally.
-    "Dependencies/Shoonya API/NorenApi.py",
+    "dependencies/shoonya_api/NorenApi.py",
     # Generated outputs and reference-only backtests are not part of the
     # runtime quality gate (the backtests are kept as historical reference).
-    "Backtest Outputs",
+    "backtest_outputs",
 ]
 
 [tool.ruff.lint]
@@ -55,12 +55,12 @@ external = ["BLE"]
 [tool.ruff.lint.per-file-ignores]
 # B017: tests intentionally assert on bare Exception for defensive paths.
 # RUF012: test fakes use mutable class attributes as fixtures.
-# Every suite lives under Tests/ (mirroring the source tree); the glob covers
+# Every suite lives under tests/ (mirroring the source tree); the glob covers
 # them all; the runner facade suite is also named explicitly for discoverability.
 "**/test_*.py" = ["B017", "RUF012"]
-"Tests/test_nifty_multi_strategy_master.py" = ["B017", "RUF012"]
+"tests/test_nifty_multi_strategy_master.py" = ["B017", "RUF012"]
 # Reference-only backtests keep the deliberate sys.path-before-import pattern.
-"My Backtest Files (For Reference)/**" = ["E402"]
+"backtest_files/**" = ["E402"]
 
 [tool.mypy]
 # CI runs 3.12, 3.13 and 3.14; pin the oldest so local runs stay honest about what CI
@@ -74,63 +74,64 @@ python_version = "3.12"
 # covered by `compileall` plus the unittest suites.
 files = [
     "algo.py",
-    "Data Extractors/index_1m_5y_data_fetch_dhan_common.py",
+    "data_extractors/index_1m_5y_data_fetch_dhan_common.py",
     # Tier 3 of ADR-0014: renamed 2026-09-02 and admitted here in the same
     # commit. The engine was already checked; these three wrappers were outside
     # only because of their spaced names, and they pass unmodified.
-    "Data Extractors/nifty_1m_5y_data_fetch_dhan.py",
-    "Data Extractors/banknifty_1m_5y_data_fetch_dhan.py",
-    "Data Extractors/finnifty_1m_5y_data_fetch_dhan.py",
+    "data_extractors/nifty_1m_5y_data_fetch_dhan.py",
+    "data_extractors/banknifty_1m_5y_data_fetch_dhan.py",
+    "data_extractors/finnifty_1m_5y_data_fetch_dhan.py",
     # The expired-options extractor, typed from the start.
-    "Data Extractors/expiry_calendar.py",
-    "Data Extractors/expired_options_fetch_dhan_common.py",
-    "Data Extractors/nifty_expired_options_fetch_dhan.py",
-    "Dependencies/atomic_json.py",
-    "Dependencies/broker_contract.py",
-    "Dependencies/check_env_config.py",
-    "Dependencies/overnight_book.py",
+    "data_extractors/expiry_calendar.py",
+    "data_extractors/expired_options_fetch_dhan_common.py",
+    "data_extractors/nifty_expired_options_fetch_dhan.py",
+    "dependencies/atomic_json.py",
+    "dependencies/broker_contract.py",
+    "dependencies/check_env_config.py",
+    "dependencies/overnight_book.py",
     # The read-only monitoring dashboard. Typed from the start; the pure half
     # carries a 90% coverage budget in scripts/check_coverage_thresholds.py.
-    "Dependencies/dashboard_snapshot.py",
-    "Dependencies/dashboard_server.py",
-    "Dependencies/dashboard_indicators.py",
-    "Dependencies/diagnostic_preflight.py",
-    "Dependencies/next_open_entry.py",
-    "Dependencies/order_splitting.py",
-    "Dependencies/market_data_health.py",
-    "Dependencies/tick_bar_builder.py",
-    "Dependencies/risk_sizing.py",
-    "Dependencies/session_state.py",
-    "Dependencies/trading_lifecycle.py",
-    "Dependencies/dhan_token_setup.py",
+    "dependencies/dashboard_snapshot.py",
+    "dependencies/dashboard_server.py",
+    "dependencies/dashboard_indicators.py",
+    "dependencies/diagnostic_preflight.py",
+    "dependencies/next_open_entry.py",
+    "dependencies/order_splitting.py",
+    "dependencies/market_data_health.py",
+    "dependencies/tick_bar_builder.py",
+    "dependencies/risk_sizing.py",
+    "dependencies/session_state.py",
+    "dependencies/trading_lifecycle.py",
+    "dependencies/dhan_token_setup.py",
     # The position-group monitor, its file model and its two CLIs.
-    "Dependencies/position_broker_token_setup.py",
-    "Dependencies/position_groups.py",
-    "Dependencies/position_groups_cli.py",
-    "Dependencies/position_group_monitor.py",
+    "dependencies/position_broker_token_setup.py",
+    "dependencies/position_groups.py",
+    "dependencies/position_groups_cli.py",
+    "dependencies/position_group_monitor.py",
     # Added 2026-09-02. Nothing imports this script, so unlike every other
     # module here it was never reached transitively either -- a canary type
     # error planted in it escaped the gate entirely. It decides whether the
     # coverage build passes, so an unchecked type error here silently weakens
     # a gate rather than breaking a feature.
     "scripts/check_coverage_thresholds.py",
-    "Dependencies/Kotak API/kotak_execution.py",
-    "Dependencies/Kotak API/diagnose_kotak_symbol.py",
-    "Dependencies/Shoonya API/shoonya_execution.py",
-    "Dependencies/Shoonya API/diagnose_shoonya_symbol.py",
-    "Dependencies/Flattrade API/flattrade_execution.py",
-    "Dependencies/Flattrade API/diagnose_flattrade_symbol.py",
-    "Dependencies/Dhan API/dhan_execution.py",
-    "Dependencies/Dhan API/diagnose_dhan_symbol.py",
-    "Dependencies/Zerodha API/zerodha_execution.py",
-    "Dependencies/Zerodha API/diagnose_zerodha_symbol.py",
-    "Dependencies/Mstock API/mstock_execution.py",
-    "Dependencies/Mstock API/diagnose_mstock_symbol.py",
-    "Signal Generators/ema_trend_strategy_logic.py",
-    "Signal Generators/heikin_ashi_strategy_logic.py",
-    "Signal Generators/renko_strategy_logic.py",
-    "Signal Generators/renko_strategy_logic_9_21.py",
-    "Signal Generators/misc_strategy_common.py",
+    "scripts/migrate_folder_names.py",
+    "dependencies/kotak_api/kotak_execution.py",
+    "dependencies/kotak_api/diagnose_kotak_symbol.py",
+    "dependencies/shoonya_api/shoonya_execution.py",
+    "dependencies/shoonya_api/diagnose_shoonya_symbol.py",
+    "dependencies/flattrade_api/flattrade_execution.py",
+    "dependencies/flattrade_api/diagnose_flattrade_symbol.py",
+    "dependencies/dhan_api/dhan_execution.py",
+    "dependencies/dhan_api/diagnose_dhan_symbol.py",
+    "dependencies/zerodha_api/zerodha_execution.py",
+    "dependencies/zerodha_api/diagnose_zerodha_symbol.py",
+    "dependencies/mstock_api/mstock_execution.py",
+    "dependencies/mstock_api/diagnose_mstock_symbol.py",
+    "signal_generators/ema_trend_strategy_logic.py",
+    "signal_generators/heikin_ashi_strategy_logic.py",
+    "signal_generators/renko_strategy_logic.py",
+    "signal_generators/renko_strategy_logic_9_21.py",
+    "signal_generators/misc_strategy_common.py",
     # ADR-0014 tier 1, batch 1 (2026-09-02): the 13 TradingBot ports were
     # renamed off spaced basenames. NINE of them pass mypy unmodified and are
     # admitted here. The other four -- mean_reversion_zscore, parabolic_sar,
@@ -139,82 +140,82 @@ files = [
     # fixed on their own merits. Admitting only what passes keeps this tier a
     # rename; silencing four files with ignores would make it a typing change
     # wearing a rename's diff, which is what ADR-0014 exists to prevent.
-    "Signal Generators/bollinger_bands_signal_generator.py",
-    "Signal Generators/keltner_squeeze_signal_generator.py",
-    "Signal Generators/ml_ensemble_signal_generator.py",
-    "Signal Generators/multi_timeframe_signal_generator.py",
-    "Signal Generators/opening_range_breakout_signal_generator.py",
-    "Signal Generators/rsi_divergence_signal_generator.py",
-    "Signal Generators/sma_crossover_signal_generator.py",
-    "Signal Generators/stochastic_oscillator_signal_generator.py",
-    "Signal Generators/volatility_breakout_signal_generator.py",
+    "signal_generators/bollinger_bands_signal_generator.py",
+    "signal_generators/keltner_squeeze_signal_generator.py",
+    "signal_generators/ml_ensemble_signal_generator.py",
+    "signal_generators/multi_timeframe_signal_generator.py",
+    "signal_generators/opening_range_breakout_signal_generator.py",
+    "signal_generators/rsi_divergence_signal_generator.py",
+    "signal_generators/sma_crossover_signal_generator.py",
+    "signal_generators/stochastic_oscillator_signal_generator.py",
+    "signal_generators/volatility_breakout_signal_generator.py",
     # ADR-0014 tier 1, batch 2 (2026-09-02). Only the Supertrend Bullish
     # generator qualifies: donchian_signal_generator_bearish reports unused
     # TA-Lib `type: ignore` comments plus a union-attr on an optional module,
     # and opening_strike_pcr_vwap_atr reports 12 argument-type errors on its
     # decision dataclass. Both stay out until fixed on their own merits.
-    "Signal Generators/supertrend_signal_generator_bullish.py",
+    "signal_generators/supertrend_signal_generator_bullish.py",
     # ADR-0014 tier 1, batch 3 (2026-09-02). The Regime Adaptive router is
     # clean and joins here; cpr_algo3_signal_generator reports 6 errors and
     # stays out. Its two candidate rules in the same folder are already in
     # scope below, so the router's admission completes that strategy's set
     # apart from the candidates' own module.
-    "Signal Generators/Regime Adaptive Strategy/regime_adaptive_signal_generator.py",
-    "Signal Generators/CPR Strategy/cpr_strategy_logic.py",
+    "signal_generators/regime_adaptive_strategy/regime_adaptive_signal_generator.py",
+    "signal_generators/cpr_strategy/cpr_strategy_logic.py",
     # Tier 4 of ADR-0014: renamed from spaced basenames on 2026-09-02 and
     # admitted to the type gate in the same commit, which is the entire point
     # of the rename. All five passed mypy unmodified.
-    "Signal Generators/CPR Strategy/cpr_algo1_signal_generator.py",
-    "Signal Generators/CPR Strategy/cpr_algo2_signal_generator.py",
-    "Signal Generators/CPR Strategy/cpr_combined_signal_generator.py",
+    "signal_generators/cpr_strategy/cpr_algo1_signal_generator.py",
+    "signal_generators/cpr_strategy/cpr_algo2_signal_generator.py",
+    "signal_generators/cpr_strategy/cpr_combined_signal_generator.py",
     # CPR Algo 4 (the deterministic Intraday SRSI VWAP playbook), typed from the start.
-    "Signal Generators/CPR Strategy/cpr_algo4_signal_generator.py",
+    "signal_generators/cpr_strategy/cpr_algo4_signal_generator.py",
     # BTST momentum option buying (pure engine), typed from the start.
-    "Signal Generators/BTST Option Buying/btst_option_buying_signal_generator.py",
-    "Signal Generators/Subhamoy Strategies/goldmine_signal_generator.py",
-    "Signal Generators/Subhamoy Strategies/money_machine_signal_generator.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_agent.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_codex_runner.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_codex_subprocess.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_context.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_decision_log.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_mcp_server.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_prompt.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_runner.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_schema.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_signals.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_tools.py",
-    "Signal Generators/CPR AI Agent/cpr_ai_trend_day.py",
-    "Signal Generators/Regime Adaptive Strategy/regime_common.py",
-    "Signal Generators/Regime Adaptive Strategy/regime_candidates.py",
-    "Signal Generators/Subhamoy Strategies/goldmine_strategy_logic.py",
-    "Signal Generators/Subhamoy Strategies/money_machine_strategy_logic.py",
-    "Signal Generators/Subhamoy Strategies/profit_shooter_strategy_logic.py",
-    "Signal Generators/Subhamoy Strategies/subhamoy_strategy_common.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_agent.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_ai_validation.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_coach.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_executor.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_indicators.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_journal.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_knowledge.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_lessons.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_runner.py",
-    "Signal Generators/SL Hunting AI Agent/sl_hunting_tools.py",
+    "signal_generators/btst_option_buying/btst_option_buying_signal_generator.py",
+    "signal_generators/subhamoy_strategies/goldmine_signal_generator.py",
+    "signal_generators/subhamoy_strategies/money_machine_signal_generator.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_agent.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_codex_runner.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_codex_subprocess.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_context.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_decision_log.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_mcp_server.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_prompt.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_runner.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_schema.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_signals.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_tools.py",
+    "signal_generators/cpr_ai_agent/cpr_ai_trend_day.py",
+    "signal_generators/regime_adaptive_strategy/regime_common.py",
+    "signal_generators/regime_adaptive_strategy/regime_candidates.py",
+    "signal_generators/subhamoy_strategies/goldmine_strategy_logic.py",
+    "signal_generators/subhamoy_strategies/money_machine_strategy_logic.py",
+    "signal_generators/subhamoy_strategies/profit_shooter_strategy_logic.py",
+    "signal_generators/subhamoy_strategies/subhamoy_strategy_common.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_agent.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_ai_validation.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_coach.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_executor.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_indicators.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_journal.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_knowledge.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_lessons.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_runner.py",
+    "signal_generators/sl_hunting_ai_agent/sl_hunting_tools.py",
 ]
 # Sibling imports (sl_hunting_agent -> sl_hunting_knowledge, shoonya_execution
 # -> NorenApi, expired_options_fetch_dhan_common -> expiry_calendar, logic
 # modules -> *_strategy_common) resolve through these roots.
 mypy_path = [
-    "Dependencies",
-    "Data Extractors",
-    "Signal Generators",
-    "Signal Generators/CPR Strategy",
-    "Signal Generators/CPR AI Agent",
-    "Signal Generators/Regime Adaptive Strategy",
-    "Signal Generators/Subhamoy Strategies",
-    "Signal Generators/SL Hunting AI Agent",
-    "Dependencies/Shoonya API",
+    "dependencies",
+    "data_extractors",
+    "signal_generators",
+    "signal_generators/cpr_strategy",
+    "signal_generators/cpr_ai_agent",
+    "signal_generators/regime_adaptive_strategy",
+    "signal_generators/subhamoy_strategies",
+    "signal_generators/sl_hunting_ai_agent",
+    "dependencies/shoonya_api",
 ]
 # First-adoption strictness (Scanner App parity): check function bodies
 # everywhere without yet requiring annotations on every def. Stricter flags
@@ -260,17 +261,17 @@ relative_files = true
 concurrency = ["thread"]
 source = ["."]
 omit = [
-    # Every suite now lives under Tests/ (mirroring the source tree). Both
+    # Every suite now lives under tests/ (mirroring the source tree). Both
     # patterns are listed because Coverage.py's `*` does not cross a path
-    # separator: the first catches Tests/test_x.py, the second the nested
-    # Tests/<Component>/... suites.
-    "Tests/*",
-    "Tests/**/*",
+    # separator: the first catches tests/test_x.py, the second the nested
+    # tests/<Component>/... suites.
+    "tests/*",
+    "tests/**/*",
     "*/test_*.py",
     "*/tests/*",
-    "Backtest Outputs/*",
-    "My Backtest Files (For Reference)/*",
-    "Dependencies/Shoonya API/NorenApi.py",
+    "backtest_outputs/*",
+    "backtest_files/*",
+    "dependencies/shoonya_api/NorenApi.py",
 ]
 
 [tool.coverage.report]

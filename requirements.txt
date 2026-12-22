@@ -77,14 +77,14 @@ pandas-stubs==3.1.2.261202
 
 # ---- Exact optional dependency sets -----------------------------------------
 # Live broker compatibility manifest:
-#   requirements-brokers.txt
+#   requirements_brokers.txt
 # Kotak's official SDK (kotakneoapi) declares dependencies that conflict with
 # this audited set, so do not install both files together. README.md gives the
 # safe per-broker commands. Shoonya's NorenApi client remains vendored under
-# "Dependencies/Shoonya API/".
+# "dependencies/shoonya_api/".
 #
 # Both optional in-process AI agents (SL Hunting + CPR Codex):
-#   pip install -r requirements-ai.txt
+#   pip install -r requirements_ai.txt
 # This pins the Claude Agent SDK, the Codex runtime, and the MCP/schema stack
 # they share. Each strategy stays disabled when its half of the set is absent.
 #

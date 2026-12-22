@@ -10,6 +10,15 @@ Live orders use the carry product (`NRML`). It is off unless `BTST_ENABLED`.
 
 from __future__ import annotations
 
+import contextlib
+import threading
+import time
+import uuid
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from typing import Any
+
 from ..alerts import (
     _put_runner_alert,
 )
@@ -29,28 +38,17 @@ from ..config import (
     NIFTY_INDEX_SECURITY_ID,
     NOTE_STALE_PAPER_PREFIX,
     UNDERLYING,
-    Any,
     BookLoad,
     CarriedLeg,
     DayRecord,
     LegSpec,
     LiveLegState,
-    Mapping,
     OrderStatus,
     OvernightBook,
-    Sequence,
     _btst_book_path,
     _btst_previous_session,
-    contextlib,
-    dataclass,
-    date,
-    datetime,
-    field,
     load_overnight_book,
     pd,
-    threading,
-    time,
-    uuid,
 )
 from ..market_data import (
     OPTION_CHAIN_QUOTE_CACHE_SECONDS,
@@ -141,7 +139,7 @@ class BTSTWorker(BasePaperStrategyWorker):
        leg whose contract has already expired is sold at the very first poll
        from 09:15.
 
-    THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `Dependencies/overnight_book.py`)
+    THE OVERNIGHT BOOK (`BTST_BOOK_FILE`, `dependencies/overnight_book.py`)
     ----------------------------------------------------------------------
     A durable JSON file holding every OPEN leg. It is rewritten after every
     entry fill, every confirmed exit, at restore and at the carry, so a crash

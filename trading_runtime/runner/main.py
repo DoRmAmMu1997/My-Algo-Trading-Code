@@ -13,6 +13,12 @@ Start it through `python algo.py run` or `python nifty_multi_strategy_master.py`
 
 from __future__ import annotations
 
+import logging
+import os
+import queue
+import threading
+from datetime import datetime
+
 from ..config import (
     ACCESS_TOKEN,
     CLIENT_CODE,
@@ -45,16 +51,11 @@ from ..config import (
     SessionStateStore,
     _env_bool,
     dashboard_snapshot,
-    datetime,
     execution_client,
     logger,
-    logging,
-    os,
     parse_toggle_request,
-    queue,
     setup_logging,
     start_dashboard,
-    threading,
 )
 from ..market_data import (
     IST_TIMEZONE,
@@ -154,9 +155,9 @@ def main() -> None:
     if not CLIENT_CODE or not ACCESS_TOKEN:
         raise ValueError(
             "DHAN_CLIENT_CODE and DHAN_ACCESS_TOKEN must be set in "
-            "Multithreading/Dependencies/.env. If you have an API Key + "
+            "Multithreading/dependencies/.env. If you have an API Key + "
             "API Secret but no access token yet, run:\n"
-            "    python Multithreading/Dependencies/dhan_token_setup.py"
+            "    python Multithreading/dependencies/dhan_token_setup.py"
         )
 
     # Fail fast if the access token is invalid / expired. The user_profile
@@ -168,7 +169,7 @@ def main() -> None:
         raise ValueError(
             "DHAN_ACCESS_TOKEN failed validation against /v2/profile: "
             f"{exc}\nIf the token has expired, regenerate it with:\n"
-            "    python Multithreading/Dependencies/dhan_token_setup.py"
+            "    python Multithreading/dependencies/dhan_token_setup.py"
         ) from exc
 
     logger.info(
