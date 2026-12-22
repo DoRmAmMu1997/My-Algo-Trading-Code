@@ -160,6 +160,11 @@ def place_round_trip_test_order(client, symbol, qty, broker="Kotak"):
 
 
 def main():
+    """Log in, show how Kotak lists the chosen option, and try to resolve its symbol.
+
+    Read-only unless ``--place-order`` was given. Even then the quantity is checked first and the
+    operator must type YES before a real order goes out.
+    """
     # Without this the root logger sits at WARNING, so kotak_execution's INFO
     # diagnostics -- the scrip-master URL, download progress and byte counts --
     # are silently dropped. They are the whole point of running this script when

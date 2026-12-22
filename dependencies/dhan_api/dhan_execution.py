@@ -294,6 +294,15 @@ class DhanExecutionClient:
     """
 
     def __init__(self) -> None:
+        """Set up an empty, logged-out session; nothing connects until the first login.
+
+        Besides the session this holds the contract list, the resolved symbols, and the map from
+        each readable symbol to the numeric id that Dhan's order API wants.
+
+        Only one broker call runs at a time, through a one-thread executor with a deadline. A call
+        that overruns "poisons" the session: no new order is accepted until the account has been
+        reconciled, because the abandoned call may still be placing something.
+        """
         self.client: Any = None
         self.is_logged_in = False
         self._lock = threading.RLock()

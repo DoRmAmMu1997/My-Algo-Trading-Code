@@ -143,6 +143,12 @@ def place_round_trip_test_order(client, symbol, qty, broker="Shoonya"):
 
 
 def main():
+    """Log in, show what Shoonya's symbol list holds, and try to resolve one symbol.
+
+    Without an expiry it only prints sample symbols. It is read-only unless ``--place-order`` was
+    given. Even then the quantity is checked first and the operator must type YES before a real
+    order goes out.
+    """
     # Without this the root logger sits at WARNING, so shoonya_execution's INFO
     # diagnostics -- symbol-master load counts and lot-size availability -- are
     # silently dropped, which is exactly what someone runs this script to see.
