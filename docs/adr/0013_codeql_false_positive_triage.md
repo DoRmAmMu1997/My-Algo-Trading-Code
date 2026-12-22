@@ -138,3 +138,24 @@ The mStock adapter raises no such alert: its `checksum` field is the literal
 
 - [ ] Operator dismisses alert #9 in the Security tab as *false positive*,
       pointing at this ADR.
+
+## Addendum (2026-12-22): the folder rename reopened all six under new numbers
+
+GitHub identifies an alert partly by its file path. The snake_case rename (ADR-0025)
+moved every flagged file, so GitHub closed the old alerts as *fixed* and opened the
+same findings again as new, undismissed ones. All six were read against the source
+again on 2026-12-22: the flagged code does what this ADR describes, and nothing new
+is reported.
+
+| Old alert | New alert | Rule | Location |
+|---|---|---|---|
+| #1-#3 | #13, #14, #15 | `py/clear-text-logging-sensitive-data` | `tests/dependencies/test_secret_redaction.py:153`, `:157`, `:189` |
+| #4 | #10 | `py/weak-sensitive-data-hashing` | `dependencies/shoonya_api/NorenApi.py:229` |
+| #5 | #16 | `py/weak-sensitive-data-hashing` | `dependencies/flattrade_api/flattrade_execution.py:403` |
+| #9 | #12 | `py/weak-sensitive-data-hashing` | `dependencies/zerodha_api/zerodha_execution.py:239` |
+
+(#11 was the Flattrade finding too, replaced by #16 when that file was next edited.)
+Decision 4 names a file move as a recurrence to dismiss, so the code is unchanged.
+
+- [ ] Operator dismisses #13-#15 as *used in tests* and #10, #12 and #16 as *false
+      positive*, pointing at this ADR.

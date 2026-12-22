@@ -16912,3 +16912,113 @@ or v6n. Two conflicts with the note, both advisory:
   the gap (a short on a gap-up, a long on a gap-down) until 09:30, the opposite of the
   note in both gap branches.
 Neither notch is a trigger; the agent still needs a confirmed pattern.
+
+## December 22 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=Dg44ECVi2s0), 22 Dec,
+5:26. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY's weekly expiry. NIFTY opened FLAT (+0.10% off 21 Dec's 3:15 level of
+25,544.10, at 25,570.90), touched 25,609.55 in the first candle, closed under 21 Dec's
+low (25,532.85) by 09:18 and fell to 25,247.85 at 12:41. It then recovered: 3:15 level
+25,433.15 (-0.43%), the close at 0.51 of the range. BankNIFTY fell to 61,822.90 at 12:46
+and ended -0.24% at its 3:15 level. The note said BUY on a flat open; v6m (after a
+one-way selling day) read active and leaned SHORT.
+
+**The agent: two shorts, +7,886.50 (paper).**
+- 09:19 on a confirmed bearish engulfing, citing v6m: two lots, entry 25,507.75, stop
+  25,522, target 25,460. The target was hit at 09:28: NIFTY +3,646.50, the BankNIFTY
+  mirror +6,513.00. This is the first trade to cite v6m.
+- 10:14 on a fourth touch of a falling trendline: two lots, entry 25,428.10, stop
+  25,442, target 25,395. Cut at 10:22 when BankNIFTY's morning star traded through its
+  high: NIFTY -767.00, the mirror -1,506.00. The agent flagged it as the weaker,
+  same-side re-entry (v5m/v5n).
+- The 09:19 decision came back unparsed, so the journal holds the order tool's own
+  reason and no confidence. 75 decisions: 72 HOLD, 2 ENTER_SHORT, 1 EXIT.
+
+**IH: one long with his note, cut at his loss limit, -2,70,099.40.** He bought calls at
+09:21-09:22: BankNIFTY (two strikes, 1,170 qty each), Sensex (900 qty) and NIFTY (1,430
+qty). His reason: "after continuous selling only sellers are seated; a flat open that
+breaks down adds new ones, and both can be targeted". He cut all four at about 09:28 as
+the fall went on: "one breakdown was fine, but if the market makes a second one we are
+on the wrong side".
+
+**Comparison.** Opposite sides of the same flat open. The agent let the confirmed
+pattern and v6m outrank the note's BUY and was paid; IH traded the note.
+
+### Measured, not encoded
+
+**A baseline was missing from the recent rules.** A SHORT on ANY flat open is already
+positive in the book's shape: over 09:19-09:28, 953 sessions average +0.15R (+0.17 /
++0.13), above zero in both halves at every one of the ten minutes. "Every minute positive in
+both halves", the bar v6l, v6m and v6n were adopted on, is therefore a bar that an
+ordinary flat-open short also passes. Each rule against all other days with its own
+kind of open, over its own minutes:
+
+| Rule | Its days | Its short | Other days | Excess (se) | Excess by half | A random set does as well |
+|---|---|---|---|---|---|---|
+| v6k weekend fade, 09:16-09:25 | 41 | +0.60R | +0.12R | +0.47R (0.18) | +0.43 / +0.51 | 1% |
+| v6n opening rejection, 09:16-09:19 | 58 | +0.32R | +0.10R | +0.22R (0.23) | +0.24 / +0.20 | 14% |
+| v6g selling day into its middle, 09:20-09:30 | 19 | +0.41R | +0.12R | +0.30R (0.28) | +0.53 / +0.03 | 14% |
+| v6m selling-day fade, 09:16-09:22 | 159 | +0.23R | +0.12R | +0.11R (0.12) | +0.11 / +0.12 | 15% |
+| v6l retrace fade, 09:23-09:28 | 100 | +0.22R | +0.12R | +0.11R (0.14) | +0.14 / +0.09 | 22% |
+
+Only v6k clearly beats an ordinary short. The others lean the right way in both halves
+but are not distinguishable from one. None is negative, so no rule is changed here; the
+operator decides. From now on a claim is measured against this baseline. These are spot
+points, before option spread, slippage and time decay.
+
+**"After a down day that recovered into its middle, sell a flat open"** (the 23 Dec note's
+flat branch). Down day, 3:15 level at 0.35-0.65 of the range, low after 11:00 (the days
+v6l's 11:00 cut-off leaves out), FLAT open: 61 sessions, short +0.33R over 09:19-09:28
+(+0.43 / +0.27), all ten minutes positive in both halves. Against the baseline that is
++0.20R (se 0.16), and a random set of flat days does as well 11% of the time. It also
+rests on where the day closed and opened: +0.45R for a close at 0.35-0.50 but +0.07R at
+0.50-0.65, and +0.81R when the open was below the 3:15 level but -0.03R when above. Not
+encoded.
+
+**"A flat open that breaks down after a selling day is a trap; buy it."** After v6m's
+selling day, a FLAT open whose close broke the previous low by 09:45 (93 sessions). The
+long lost or did nothing for four minutes after the break, then gained: +0.38R at five
+minutes, +0.54R at six, +0.42R at nine. Averaged over the fourth to eighth minute it was
++0.27R, but +0.57R in 2021-23 against +0.09R in 2024-26, and negative in 2026 (-0.13R, 21
+sessions). The edge has faded. Not encoded.
+
+**"After such a day, buy a gap up"** (the 23 Dec note's other branch). Gap-ups of 0.5% or
+more: 18 sessions, the long +0.40R at 09:16 and +0.46R at 09:20, about zero by 09:22 and
+-0.55R at 09:30. Too few to encode; if it works at all, it works in the first minutes.
+
+### Already in the corpus
+
+- **"A second breakdown means we are on the wrong side":** ONE BREAKDOWN, NOT TWO (v3n).
+
+## December 23 pre-open note
+
+[Prediction For 23 DEC 2026](https://www.youtube.com/watch?v=Afmyb_p6BVc), uploaded
+2026-12-22, 1:55; the Hindi auto-caption track read in full.
+
+**Read.** The day sold off and then retraced well. The sellers either left in the
+retracement or are holding at a loss. A gap up forces the holders out, so there IH
+looks for buying-side setups; on a flat or gap-down open he moves with the market and
+looks for selling-side setups. All three indices read the same.
+
+| Open | Plan |
+|---|---|
+| GAP UP | BUY |
+| FLAT TO GAP DOWN | SELL, with the market |
+
+**Levels.** Every level was spoken clearly. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,560 / 25,700 | 25,360 / 25,260 |
+| BankNIFTY | 63,200 / 63,400 | 62,410 / 61,800 |
+| Sensex | 83,200 / 83,620 | 82,530 / 82,200 |
+
+**How it meets the corpus.** The agent's level code, run on simulated 23 Dec opens,
+reports `straight_up_days` 0 and yesterday's change -0.43%, with v6c, v6k, v6l, v6m and
+v6n all inactive (v6l because the low came after 11:00, v6m because the fall was under
+0.5%). v6g does not apply either, for the same fall and a close just above the half.
+On a FLAT open v6j applies from 09:30 and leans the note's way. 23 Dec is not a NIFTY
+expiry day. Nothing in the rules argues against the note this time.
