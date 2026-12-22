@@ -386,7 +386,10 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   `PascalCase` classes, `UPPER_SNAKE` constants and env keys. In library code use a module
   `logging.getLogger(__name__)` logger, **not `print()`**. Strategy FOLDERS still have spaces, so
   their modules are imported via `load_module()` (`trading_runtime/config.py`), not regular imports; the
-  filenames themselves were renamed to identifiers by ADR-0014.
+  filenames themselves were renamed to identifiers by ADR-0014. Every `trading_runtime` module imports
+  standard-library names (`os`, `datetime`, `Any`, ...) directly, never through `config.py`, which shares
+  only settings, helpers and project/third-party names
+  (`Tests/trading_runtime/test_trading_runtime_package.py` enforces it).
 - **CLI:** prefer `python algo.py <command>` (`fetch-data` / `fetch-expired-options` / `backtest` /
   `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
   script still runs standalone, and
@@ -422,7 +425,8 @@ Backtest Outputs/                                  # generated CSVs/logs (gitign
   `python -m unittest Tests.test_market_data_health`,
   `python -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
-  pip-audit of committed pins locally plus the clean resolved CI environment,
+  pip-audit of committed pins locally plus the clean resolved CI environment (both temporarily
+  skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
   Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
   the façade's imports into `trading_runtime/`), compileall,
   Bandit, and pre-commit. Coverage floors are 77% overall, 90% for new

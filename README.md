@@ -129,7 +129,7 @@ The full changelog of features is under [Recent additions](#recent-additions) at
     ├── Zerodha API/                                   # zerodha_execution.py + diagnose_zerodha_symbol.py
     └── Mstock API/                                    # mstock_execution.py + diagnose_mstock_symbol.py
 ```
-Each subfolder has its own `Readme.md` with the details.
+Each subfolder has its own `Readme.md` with the details. Inside `trading_runtime/`, every module imports standard-library names (`os`, `datetime`, ...) directly; `config.py` shares only settings, helpers and project/third-party names, and a test enforces this.
 
 # Setup
 1. Python 3.12+ (CI tests 3.12, 3.13 and 3.14; I'm running 3.14).
@@ -250,7 +250,7 @@ python -m coverage run --append -m unittest Tests.test_market_data_health
 python -m coverage run --append -m pytest "Tests/Signal Generators" "Tests/Dependencies" "Tests/Data Extractors" "Tests/My Backtest Files (For Reference)" -q
 python -m coverage json -o coverage.json
 python scripts/check_coverage_thresholds.py coverage.json
-python -m pip_audit -r requirements.txt --no-deps --progress-spinner off
+python -m pip_audit -r requirements.txt --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940
 python -m pip_audit -r requirements-ai.txt --no-deps --progress-spinner off
 python -m compileall -q .
 python -m ruff check .
@@ -258,7 +258,7 @@ python -m mypy
 python -m mypy nifty_multi_strategy_master.py
 python -m bandit -r . -q -x "./Backtest Outputs,./My Backtest Files (For Reference),./Dependencies/Shoonya API/NorenApi.py" --skip B101,B105,B110
 ```
-Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. `pyproject.toml` holds the coverage, Ruff, and mypy config (the plain `mypy` run covers the modules listed in `[tool.mypy] files`; the runner gets its own `mypy nifty_multi_strategy_master.py` run, which follows the façade's imports into `trading_runtime/`). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
+Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. The CI audit and the first local one temporarily skip a single advisory, CVE-2026-137940 in Pillow (pulled in by `backtesting`), because no fixed version is released yet. Remove `--ignore-vuln` from both once Pillow 13.1.0 is out. `pyproject.toml` holds the coverage, Ruff, and mypy config (the plain `mypy` run covers the modules listed in `[tool.mypy] files`; the runner gets its own `mypy nifty_multi_strategy_master.py` run, which follows the façade's imports into `trading_runtime/`). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
 
 # License
 Released under the MIT License — see [LICENSE](LICENSE).
