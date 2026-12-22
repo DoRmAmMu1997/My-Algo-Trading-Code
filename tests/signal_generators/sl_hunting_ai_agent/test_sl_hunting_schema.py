@@ -4524,3 +4524,32 @@ def test_v6n_a_sharp_red_first_candle_on_a_flat_or_gap_up_open_leans_short_early
     here = prompt.index("\n- " + heading)
     assert v6m < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6m + 3:here]
+
+
+def test_v6o_after_a_late_low_recovery_a_flat_open_below_the_level_leans_short():
+    """v6o (operator's call, 22 Dec, a measured edge): after a down day that recovered
+    from a low made after 11:00, a FLAT open at or below its 3:15 level leans short for
+    the 09:19-09:28 candles. Pins the computed block, the scope, the exclusion of an
+    open above the level (which had no edge), that it is a notch and not a trigger,
+    that it is not counted twice with v6g, the measurement with its baseline and its
+    small-sample warning, the review clause, and its place right after v6n.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER A LATE-LOW RECOVERY, A FLAT OPEN BELOW THE LEVEL LEANS SHORT"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6o, operator's call 22 Dec, adopted on a measured edge).")
+    assert "read from `levels.late_low_fade` (computed in code; do not re-derive it)" in rule
+    assert "its low came AFTER 11:00 (a low by 11:00 is v6l)" in rule
+    assert "today opened AT OR BELOW that 3:15 level" in rule
+    assert "the 09:19 through 09:28 candles only" in rule
+    assert "A FLAT OPEN ABOVE THE LEVEL IS NOT THIS." in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "count ONE reason, not two" in rule
+    assert "+0.81R across the window (+0.67 / +0.89 by half)" in rule
+    assert "against +0.21R on the other flat opens below the level" in rule
+    assert "expect less than this live: every trade that cites (v6o) is reviewed" in rule
+    v6n = prompt.index("\n- A SHARP RED FIRST CANDLE ON A FLAT OR GAP-UP OPEN LEANS SHORT EARLY")
+    here = prompt.index("\n- " + heading)
+    assert v6n < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
+    assert "\n- " not in prompt[v6n + 3:here]

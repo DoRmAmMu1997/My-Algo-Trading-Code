@@ -129,6 +129,18 @@ OPENING_REJECTION_MAX_BODY_PCT = -0.3
 OPENING_REJECTION_FIRST_CANDLE = dt_time(9, 16)
 OPENING_REJECTION_LAST_CANDLE = dt_time(9, 19)
 
+# v6o (2026-12-22): a DOWN day that made its low after 11:00 and recovered into the
+# middle of its range, then a FLAT open AT OR BELOW its 3:15 level, leans SHORT. Five
+# years of NIFTY, 26 such sessions: short +0.81R over 09:19-09:28 (+0.67 / +0.89 by
+# half) against +0.21R on other flat opens below the level. A flat open ABOVE the
+# level has no edge (35 sessions, -0.03R; -0.26R in 2024-26), so it is out of scope.
+# It is the late-low counterpart of v6l, whose low must come BY 11:00.
+LATE_LOW_FADE_LOW_AFTER = dt_time(11, 0)
+LATE_LOW_FADE_MIN_POSITION = 0.35
+LATE_LOW_FADE_MAX_POSITION = 0.65
+LATE_LOW_FADE_FIRST_CANDLE = dt_time(9, 19)
+LATE_LOW_FADE_LAST_CANDLE = dt_time(9, 28)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -718,6 +730,74 @@ def _opening_rejection(
     }
 
 
+def _late_low_fade(
+    prev_df: pd.DataFrame | None,
+    level_315: float | None,
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    up_run: dict[str, Any],
+) -> dict[str, Any]:
+    """v6o: did a down day recover from a late low, and did today open at or below it?
+
+    Worked example (22 Dec 2026): the 3:15 level fell 0.43% to 25,433.15, the low
+    came at 12:41 and the level sat at 0.51 of the range. A FLAT open on 23 Dec at or
+    below 25,433.15 reads active from the 09:19 through the 09:28 candle; a FLAT open
+    above it never does. Yesterday's change comes from `up_run`, so this block and
+    v6e's cannot disagree. Deterministic: the model reads it, it does not re-derive it.
+    """
+    window = "the 09:19 through 09:28 candles only"
+    if (
+        prev_df is None or prev_df.empty or level_315 is None
+        or not open_classification.get("available") or not up_run.get("available")
+    ):
+        return {"available": False, "active": False,
+                "reason": "no previous session (or no up-run read) to measure against"}
+    # The closing-auction prints from 15:15 on are left out, as in v6l.
+    pre = prev_df[prev_df["timestamp"].dt.time < SETTLEMENT_PRINTS_FROM]
+    pre = pre if not pre.empty else prev_df
+    high, low = float(pre["high"].max()), float(pre["low"].min())
+    if high <= low:
+        return {"available": False, "active": False,
+                "reason": "yesterday's range is empty"}
+    position = round((level_315 - low) / (high - low), 3)
+    low_time = pre["timestamp"].iloc[int(np.argmin(pre["low"].to_numpy()))].time()
+    change = cast(float, up_run.get("yesterday_change_pct"))
+    gap_points = cast(float, open_classification.get("gap_points"))
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if change >= 0:
+        reason = f"yesterday's 3:15 level changed {change:+.2f}%, not a fall"
+    elif low_time <= LATE_LOW_FADE_LOW_AFTER:
+        reason = "yesterday's low came by 11:00 (v6l's case, not this one)"
+    elif not LATE_LOW_FADE_MIN_POSITION <= position <= LATE_LOW_FADE_MAX_POSITION:
+        reason = "yesterday's 3:15 level did not close in the middle (0.35-0.65) of its range"
+    elif verdict != "FLAT":
+        reason = f"today's open is {verdict}, not FLAT"
+    elif gap_points > 0:
+        reason = "today opened above yesterday's 3:15 level"
+    elif last_time < LATE_LOW_FADE_FIRST_CANDLE:
+        reason = "not yet: the window opens with the 09:19 candle"
+    elif last_time > LATE_LOW_FADE_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:28 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "yesterday_change_pct": change,
+        "yesterday_low_time": low_time.strftime("%H:%M"),
+        "yesterday_close_position": position,
+        "open_gap_points": gap_points,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6o: while active, a SHORT on a CONFIRMED pattern + confirmation gets one "
+            "more reason. A notch, not a trigger: it creates no entry and no long."
+        ),
+    }
+
+
 def pivot_and_levels(
     candles: pd.DataFrame,
     cfg: SLHuntingIndicatorConfig | None = None,
@@ -895,6 +975,10 @@ def pivot_and_levels(
     ) | (
         # v6n: NIFTY's payload only; it reads the open verdict and the 09:15 candle.
         {"opening_rejection": _opening_rejection(open_classification, today_df)}
+        if up_run is not None else {}
+    ) | (
+        # v6o: NIFTY's payload only; it reads v6e's change and yesterday's late low.
+        {"late_low_fade": _late_low_fade(prev_df, level_315, open_classification, today_df, up_run)}
         if up_run is not None else {}
     )
 

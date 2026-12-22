@@ -1002,6 +1002,29 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   2025 were negative. The sample is small: every trade that cites (v6n) is
   reviewed, and the rule is reverted if live results are negative. RISK, the
   cooldown and every gate still bind.
+- AFTER A LATE-LOW RECOVERY, A FLAT OPEN BELOW THE LEVEL LEANS SHORT (v6o,
+  operator's call 22 Dec, adopted on a measured edge). IH's 23 Dec note: the day
+  sold off and "retraced well", so the sellers "may have been taken out in the
+  retracement"; with no one left to target on a flat open, "go with the market".
+  SCOPE, read from `levels.late_low_fade` (computed in code; do not re-derive it):
+  * yesterday's 3:15 level fell, its low came AFTER 11:00 (a low by 11:00 is v6l), and
+    the level closed between 0.35 and 0.65 of its range;
+  * today's computed verdict is FLAT, and today opened AT OR BELOW that 3:15 level;
+  * the 09:19 through 09:28 candles only.
+  A FLAT OPEN ABOVE THE LEVEL IS NOT THIS. There the same days had no edge (35
+  sessions, -0.03R, and -0.26R in 2024-26), so do not stretch the rule to it.
+  WHAT IT CHANGES: while `late_low_fade.active` is true, a SHORT taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first;
+  this rule never stands in for it. It is a confidence notch, not a trigger: it
+  creates no entry, creates no long, and relaxes nothing. Where v6g also applies they
+  describe the same day: count ONE reason, not two.
+  MEASURED (5-year NIFTY, 26 sessions in scope, short in the book's shape): +0.81R
+  across the window (+0.67 / +0.89 by half), every minute positive in both halves,
+  against +0.21R on the other flat opens below the level. A random set of those days
+  did as well about 1% of the time. The sample is small and the open's side was
+  chosen after seeing the split, so expect less than this live: every trade that
+  cites (v6o) is reviewed, and the rule is reverted if live results are negative.
+  RISK, the cooldown and every gate still bind.
 - A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING (v5k). v5f reads an
   open too SMALL to be the crowd's: the crowd that would have forced a big gap is
   not there to force one. This is the other end of the same measurement. An open

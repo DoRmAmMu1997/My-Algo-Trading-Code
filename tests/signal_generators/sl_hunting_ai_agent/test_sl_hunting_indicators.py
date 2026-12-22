@@ -214,6 +214,56 @@ def test_v6n_opening_rejection_is_unavailable_without_a_0915_candle():
     assert block["reason"] == "today's first candle is not the 09:15 candle"
 
 
+def _v6o_frame(minutes, today_open=99.9, low_bar="2026-06-25 13:00", close=100.0, prior=100.6):
+    """Wednesday at `prior`; Thursday 98-102 with its low at `low_bar`; then 1-min bars."""
+    wed = _ohlc([(100, 101, 99.5, prior)], start="2026-06-24 09:15")
+    thu = pd.concat([
+        _ohlc([(100.5, 102, 100, 100.2)], start="2026-06-25 09:15"),
+        _ohlc([(100.2, 100.3, 98, 98.5)], start=low_bar),
+        _ohlc([(98.5, 100.2, 98.4, close)], start="2026-06-25 15:00"),
+    ])
+    today = pd.DataFrame({
+        "timestamp": pd.date_range("2026-06-26 09:15", periods=minutes, freq="1min"),
+        "open": today_open, "high": today_open + 0.1, "low": today_open - 0.1,
+        "close": today_open, "volume": 100,
+    })
+    return pd.concat([wed, thu, today], ignore_index=True)
+
+
+def test_v6o_late_low_fade_is_active_from_0919_to_0928_on_a_flat_open_below_the_level():
+    early = pivot_and_levels(_v6o_frame(4))["late_low_fade"]  # ends 09:18
+    assert early["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6o_frame(5))["late_low_fade"]  # ends 09:19
+    assert block["active"] is True
+    assert block["yesterday_low_time"] == "13:00"
+    assert block["yesterday_close_position"] == 0.5
+    assert block["yesterday_change_pct"] < 0
+    assert pivot_and_levels(_v6o_frame(14))["late_low_fade"]["active"] is True  # 09:28
+    assert pivot_and_levels(_v6o_frame(15))["late_low_fade"]["reason"].startswith("expired")  # 09:29
+
+
+def test_v6o_late_low_fade_needs_an_open_at_or_below_the_level():
+    assert pivot_and_levels(_v6o_frame(8, today_open=100.0))["late_low_fade"]["active"] is True
+    above = pivot_and_levels(_v6o_frame(8, today_open=100.2))["late_low_fade"]
+    assert above["active"] is False
+    assert above["open_verdict"] == "FLAT"
+    assert above["reason"] == "today opened above yesterday's 3:15 level"
+    gap = pivot_and_levels(_v6o_frame(8, today_open=99.0))["late_low_fade"]
+    assert gap["reason"] == "today's open is GAP_DOWN, not FLAT"
+
+
+def test_v6o_late_low_fade_needs_a_fall_a_late_low_and_a_middle_close():
+    rose = pivot_and_levels(_v6o_frame(8, prior=99.5))["late_low_fade"]
+    assert rose["reason"].endswith("not a fall")
+    # A low by 11:00 belongs to v6l, so the two blocks never fire on the same day.
+    morning = pivot_and_levels(_v6o_frame(10, low_bar="2026-06-25 10:30"))
+    assert morning["late_low_fade"]["reason"].startswith("yesterday's low came by 11:00")
+    assert morning["retrace_fade"]["active"] is True
+    assert pivot_and_levels(_v6o_frame(10))["retrace_fade"]["active"] is False
+    one_way = pivot_and_levels(_v6o_frame(8, today_open=98.7, close=98.8))["late_low_fade"]
+    assert "middle" in one_way["reason"]
+
+
 def test_fibo_levels_available_with_swings():
     closes = (
         list(range(100, 116))      # up to ~115
