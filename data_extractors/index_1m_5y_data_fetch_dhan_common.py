@@ -65,8 +65,8 @@ else:
         validate_ohlc_frame,
     )
 
-from dependencies.secret_redaction import protect_process_output  # noqa: E402
 from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
+from dependencies.secret_redaction import protect_process_output  # noqa: E402
 
 # Credentials live in dependencies/.env like everywhere else in this repo.
 # Without this the extractors could only see variables already exported in the

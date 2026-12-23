@@ -132,8 +132,8 @@ from broker_contract import (  # noqa: E402
 # read `<module>._exact_int`. The implementation now lives in broker_contract.
 _exact_int = exact_int
 
-from dependencies.secret_redaction import redact_text  # noqa: E402
 from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
+from dependencies.secret_redaction import redact_text  # noqa: E402
 
 try:
     from dotenv import load_dotenv

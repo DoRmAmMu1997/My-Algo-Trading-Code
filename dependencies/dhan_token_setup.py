@@ -95,8 +95,8 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from dependencies.env_file import replace_env_value  # noqa: E402
 from dependencies.dhan_access_token import decode_jwt_payload  # noqa: E402
+from dependencies.env_file import replace_env_value  # noqa: E402
 from dependencies.secret_redaction import (  # noqa: E402
     protect_process_output,
     redact_payload,

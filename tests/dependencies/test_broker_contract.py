@@ -12,9 +12,9 @@ still only import a module -- no session, no flag, no network.
 
 from __future__ import annotations
 
+import base64
 import importlib
 import importlib.util
-import base64
 import io
 import json
 import logging
