@@ -1830,6 +1830,18 @@ def kotak_module() -> ModuleType:
     )
 
 
+@pytest.mark.parametrize("broker", ["Kotak", "Shoonya"])
+def test_the_authenticator_code_is_asked_with_the_prompt_that_cannot_freeze(broker, request, monkeypatch) -> None:
+    """A bare getpass() waits forever when the runner starts without a keyboard."""
+    module = request.getfixturevalue(f"{broker.lower()}_module")
+    questions: list[str] = []
+    monkeypatch.setattr(module, "ask_hidden", lambda text: questions.append(text) or " 654321 ", raising=False)
+    monkeypatch.setattr(module, "getpass", lambda _text: "from a bare getpass", raising=False)
+
+    assert getattr(module, f"{broker}ExecutionClient")._prompt_totp() == "654321"
+    assert len(questions) == 1 and broker in questions[0]
+
+
 def test_kotak_adapter_fixture_does_not_require_optional_sdk(
     kotak_module: ModuleType,
 ) -> None:

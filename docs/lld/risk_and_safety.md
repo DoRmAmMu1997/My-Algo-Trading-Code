@@ -192,8 +192,9 @@ What the operator *types* is a separate problem: `input()` shows it on the scree
 before any log exists. Broker logins therefore ask with `ask_hidden`
 (`dependencies/hidden_prompt.py`). It uses `getpass`, but first checks that a keyboard
 is attached: on Windows a bare `getpass` in a background start waits forever, and
-the login runs before any strategy starts. A policy test allows plain `input()`
-only for the "type exactly YES" questions.
+the login runs before any strategy starts. Policy tests allow plain `input()`
+only for the "type exactly YES" questions, and a bare `getpass` only in the Dhan
+token setup, which a person always starts by hand.
 
 Short all-digit values (a 4-6 digit MPIN or OTP) are deliberately not matched by
 value — they would blank strike prices and quantities — and are caught by

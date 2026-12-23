@@ -71,7 +71,6 @@ import threading
 import time
 from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
-from getpass import getpass
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +109,7 @@ from broker_contract import (  # noqa: E402
 # read `<module>._exact_int`. The implementation now lives in broker_contract.
 _exact_int = exact_int
 
+from dependencies.hidden_prompt import ask_hidden  # noqa: E402
 from dependencies.secret_redaction import (  # noqa: E402
     redact_payload,
     redact_text,
@@ -531,10 +531,7 @@ class KotakExecutionClient:
         For the live runner this is called once at startup (see main()), never
         from a worker thread mid-session, so it cannot stall trading.
         """
-        try:
-            return getpass("Enter Kotak Neo TOTP (input hidden): ").strip()
-        except (EOFError, OSError):
-            return ""
+        return ask_hidden("Enter Kotak Neo TOTP").strip()
 
     def _login_locked(self) -> bool:
         """

@@ -392,8 +392,10 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   a new program that sets up logging must call `protect_process_output()` right after (a policy test
   fails otherwise); a login that receives a NEW secret (session token, typed password) must pass it to
   `register_secrets` / `register_payload_secrets`; a secret the operator TYPES must be asked for with
-  `ask_hidden` (`dependencies/hidden_prompt.py`), because `input()` shows it on the screen (a policy test
-  allows `input()` only for the typed-YES confirmations); a script that `print()`s an error must wrap it in
+  `ask_hidden` (`dependencies/hidden_prompt.py`), because `input()` shows it on the screen and a bare
+  `getpass()` waits forever on Windows when no keyboard is attached (policy tests allow `input()` only for
+  the typed-YES confirmations and `getpass` only in the Dhan setup script);
+  a script that `print()`s an error must wrap it in
   `redact_text`; and new alerts or journal rows go through `redact_free_text`, which never judges by
   field name. `OrderResult` and `BrokerQueryResult` clean their own `reason`. Short all-digit values
   (MPIN, OTP) are deliberately not matched by value — they would blank strike prices and quantities —

@@ -1237,6 +1237,21 @@ def test_plain_input_is_only_used_for_the_typed_yes_confirmations():
     assert visible == [], "ask for these with dependencies.hidden_prompt.ask_hidden()"
 
 
+def test_only_the_shared_prompt_and_the_dhan_setup_script_use_getpass():
+    """A bare ``getpass()`` waits forever on Windows when no keyboard is attached.
+
+    ``ask_hidden()`` checks for one first. The Dhan setup script may keep the bare
+    call: a person always starts it by hand, and nothing else waits for it.
+    """
+    users = {
+        path.relative_to(ROOT).as_posix()
+        for path in ROOT.rglob("*.py")
+        if not path.relative_to(ROOT).parts[0].startswith(("tests", ".", "backtest_o"))
+        and re.search(r"^\s*(?:from|import) getpass\b", path.read_text(encoding="utf-8"), re.MULTILINE)
+    }
+    assert users == {"dependencies/hidden_prompt.py", "dependencies/dhan_token_setup.py"}
+
+
 # Names this repository does not get to choose. Everything else is snake_case.
 _FIXED_NAMES = frozenset({
     "README.md",  # GitHub shows this file on a folder's page.
