@@ -159,8 +159,10 @@ live orders with the carry product.
   **This adapter has not been tried on a real account yet.**
 
 Passwords, login codes and redirect URLs are typed at hidden prompts: nothing appears as you
-paste, so paste once and press Enter. With no keyboard attached (a scheduled or background
-start) the question is skipped and the strategies stay on paper.
+paste, so paste once and press Enter. If Ctrl+V does not paste in your window, the prompt says
+so: right-click instead. A start without a keyboard skips the question. A start in a window
+nobody sees looks the same as one with a person in front of it, so there the question is
+skipped after five minutes without a key press. Either way the strategies stay on paper.
 
 The exact upstream broker compatibility environment is recorded in:
 ```

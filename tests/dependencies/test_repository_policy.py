@@ -1238,10 +1238,10 @@ def test_plain_input_is_only_used_for_the_typed_yes_confirmations():
 
 
 def test_only_the_shared_prompt_and_the_dhan_setup_script_use_getpass():
-    """A bare ``getpass()`` waits forever on Windows when no keyboard is attached.
+    """On Windows a bare ``getpass()`` can wait forever, and it blocks Ctrl+C meanwhile.
 
-    ``ask_hidden()`` checks for one first. The Dhan setup script may keep the bare
-    call: a person always starts it by hand, and nothing else waits for it.
+    ``ask_hidden()`` does neither. The Dhan setup script may keep the bare call: a
+    person always starts it by hand, and nothing else waits for it.
     """
     users = {
         path.relative_to(ROOT).as_posix()

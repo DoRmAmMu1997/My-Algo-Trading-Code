@@ -190,9 +190,12 @@ row of the table removes it.
 
 What the operator *types* is a separate problem: `input()` shows it on the screen
 before any log exists. Broker logins therefore ask with `ask_hidden`
-(`dependencies/hidden_prompt.py`). It uses `getpass`, but first checks that a keyboard
-is attached: on Windows a bare `getpass` in a background start waits forever, and
-the login runs before any strategy starts. Policy tests allow plain `input()`
+(`dependencies/hidden_prompt.py`). A bare `getpass` is not safe enough on Windows: it
+waits forever when nobody can answer, and the login runs before any strategy starts;
+and while it waits, Ctrl+C does not stop the bot. `ask_hidden` skips the question when
+no keyboard is attached, gives up after five minutes without a key press (a start in an
+invisible window cannot be told apart from a visible one), and leaves Ctrl+C working.
+Policy tests allow plain `input()`
 only for the "type exactly YES" questions, and a bare `getpass` only in the Dhan
 token setup, which a person always starts by hand.
 
