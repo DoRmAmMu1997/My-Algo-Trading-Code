@@ -80,7 +80,6 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FuturesTimeoutError
 from dataclasses import dataclass
 from datetime import date, datetime
-from getpass import getpass
 from pathlib import Path
 from typing import Any
 
@@ -110,6 +109,7 @@ from broker_contract import (  # noqa: E402
 )
 from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
+from dependencies.hidden_prompt import ask_hidden  # noqa: E402
 from dependencies.secret_redaction import redact_text, register_secrets  # noqa: E402
 
 try:
@@ -559,7 +559,7 @@ class MstockExecutionClient:
             )
             return False
         if threading.current_thread() is not threading.main_thread():
-            # A strategy or monitor thread must never sit on a hidden prompt
+            # A strategy or monitor thread must never sit on an unnoticed prompt
             # while holding the session lock.
             log.error(
                 "mStock session is not valid and the password/OTP login only runs on "
@@ -568,10 +568,7 @@ class MstockExecutionClient:
             )
             return False
 
-        try:
-            password = getpass("mStock password: ")
-        except (EOFError, OSError):
-            password = ""
+        password = ask_hidden("mStock password")
         if not password:
             log.error("mStock login aborted: no password supplied.")
             return False
@@ -587,11 +584,7 @@ class MstockExecutionClient:
             return False
 
         totp_enabled = _env_str("MSTOCK_TOTP_ENABLED").lower() in _TRUE_WORDS
-        prompt = "Authenticator (TOTP) code: " if totp_enabled else "OTP sent to your phone: "
-        try:
-            code = input(prompt).strip()
-        except (EOFError, OSError):
-            code = ""
+        code = ask_hidden("Authenticator (TOTP) code" if totp_enabled else "OTP sent to your phone").strip()
         if not code:
             log.error("mStock login aborted: no code supplied.")
             return False

@@ -152,9 +152,14 @@ def test_login_needs_an_api_key(monkeypatch) -> None:
     assert session.calls == []
 
 
+def _typed(password: str, code: str):
+    """Answer the password question and the OTP/TOTP question like an operator would."""
+    return lambda question: password if "password" in question else code
+
+
 def test_login_without_token_or_username_fails_before_any_prompt(monkeypatch) -> None:
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
-    monkeypatch.setattr(ms, "getpass", lambda *_: pytest.fail("must not prompt"))
+    monkeypatch.setattr(ms, "ask_hidden", lambda *_: pytest.fail("must not prompt"))
     client, session = mstock({})
     assert client.ensure_logged_in() is False
     assert session.calls == []
@@ -174,8 +179,7 @@ def test_interactive_login_uses_password_then_otp_or_totp(
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
     monkeypatch.setenv("MSTOCK_USERNAME", "trader01")
     monkeypatch.setenv("MSTOCK_TOTP_ENABLED", totp_enabled)
-    monkeypatch.setattr(ms, "getpass", lambda *_: "hunter2-password")
-    monkeypatch.setattr("builtins.input", lambda *_: "654321")
+    monkeypatch.setattr(ms, "ask_hidden", _typed("hunter2-password", "654321"))
     client, session = mstock(
         {
             ("POST", "/connect/login"): ok({"ugid": "x", "flag": 0}),
@@ -189,6 +193,7 @@ def test_interactive_login_uses_password_then_otp_or_totp(
     assert next(call[3] for call in session.calls if call[1] == exchange_path) == expected_form
     shown = caplog.text + capsys.readouterr().out
     assert "hunter2-password" not in shown and "fresh.jwt.token_1" not in shown
+    assert "654321" not in shown
     later = redact_text("a later error: hunter2-password fresh.jwt.token_1")
     assert "hunter2" not in later and "fresh.jwt" not in later
 
@@ -196,7 +201,7 @@ def test_interactive_login_uses_password_then_otp_or_totp(
 def test_refused_password_login_never_echoes_the_password(monkeypatch, caplog) -> None:
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
     monkeypatch.setenv("MSTOCK_USERNAME", "trader01")
-    monkeypatch.setattr(ms, "getpass", lambda *_: "hunter2-password")
+    monkeypatch.setattr(ms, "ask_hidden", lambda *_: "hunter2-password")
     client, _ = mstock(
         # mStock answers some refusals with HTTP 200 and status "error".
         {("POST", "/connect/login"): error(200, "MiraeException", "bad hunter2-password")}
@@ -209,7 +214,7 @@ def test_interactive_login_never_runs_off_the_main_thread(monkeypatch) -> None:
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
     monkeypatch.setenv("MSTOCK_USERNAME", "trader01")
     prompted: list[bool] = []
-    monkeypatch.setattr(ms, "getpass", lambda *_: prompted.append(True) or "pw")
+    monkeypatch.setattr(ms, "ask_hidden", lambda *_: prompted.append(True) or "pw")
     client, session = mstock({})
     result: list[bool] = []
     worker = threading.Thread(target=lambda: result.append(client.ensure_logged_in()))
@@ -510,8 +515,7 @@ def test_an_empty_password_or_code_aborts_the_login(monkeypatch, typed) -> None:
     password, code = typed
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
     monkeypatch.setenv("MSTOCK_USERNAME", "trader01")
-    monkeypatch.setattr(ms, "getpass", lambda *_: password)
-    monkeypatch.setattr("builtins.input", lambda *_: code)
+    monkeypatch.setattr(ms, "ask_hidden", _typed(password, code))
     client, session = mstock({("POST", "/connect/login"): ok({"flag": 0})})
     assert client.ensure_logged_in() is False
     assert not any(call[1].startswith("/session") for call in session.calls)
@@ -520,8 +524,7 @@ def test_an_empty_password_or_code_aborts_the_login(monkeypatch, typed) -> None:
 def test_a_code_exchange_without_a_token_fails_the_login(monkeypatch) -> None:
     monkeypatch.delenv("MSTOCK_ACCESS_TOKEN")
     monkeypatch.setenv("MSTOCK_USERNAME", "trader01")
-    monkeypatch.setattr(ms, "getpass", lambda *_: "hunter2-password")
-    monkeypatch.setattr("builtins.input", lambda *_: "654321")
+    monkeypatch.setattr(ms, "ask_hidden", _typed("hunter2-password", "654321"))
     client, _ = mstock(
         {("POST", "/connect/login"): ok({"flag": 0}), ("POST", "/session/token"): ok({"other": 1})}
     )

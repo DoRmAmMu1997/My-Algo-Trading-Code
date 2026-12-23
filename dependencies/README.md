@@ -21,6 +21,7 @@ dependencies/
 ├── next_open_entry.py       # "enter at next candle open" pending-entry primitive (Goldmine/Money Machine)
 ├── risk_sizing.py           # shared risk-budget position sizing (whole lots, skip-over-budget)
 ├── secret_redaction.py      # strips credentials/tokens from logs, crash reports, alerts and journals
+├── hidden_prompt.py         # asks for a password or login code without showing it on the screen
 ├── diagnostic_preflight.py  # safety checks before a diagnostic test order's typed-YES prompt
 ├── broker_rate_limit.py     # request limiter shared by the broker adapters
 ├── order_splitting.py       # splits an oversized order into chunks the exchange accepts
@@ -158,6 +159,12 @@ live orders with the carry product.
   log in with an authenticator app. The password and code are typed at login and never
   stored. `setup-broker-token --broker mstock` writes the daily `MSTOCK_ACCESS_TOKEN`.
   **This adapter has not been tried on a real account yet.**
+
+Passwords, login codes and redirect URLs are typed at hidden prompts: nothing appears as you
+paste, so paste once and press Enter. If Ctrl+V does not paste in your window, the prompt says
+so: right-click instead. A start without a keyboard skips the question. A start in a window
+nobody sees looks the same as one with a person in front of it, so there the question is
+skipped after five minutes without a key press. Either way the strategies stay on paper.
 
 The exact upstream broker compatibility environment is recorded in:
 ```

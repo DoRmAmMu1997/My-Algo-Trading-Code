@@ -26,6 +26,7 @@ tests/
 │   ├── test_order_splitting.py                test_repository_policy.py
 │   ├── test_risk_sizing.py                    test_secret_redaction.py
 │   ├── test_secret_redaction_gaps.py          test_migrate_folder_names.py
+│   ├── test_hidden_prompt.py
 │   ├── test_startup_exposure.py               test_tick_bar_builder.py
 │   ├── test_trading_lifecycle.py
 │   ├── dhan_api/test_dhan_execution.py

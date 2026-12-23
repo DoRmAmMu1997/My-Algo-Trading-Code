@@ -1831,6 +1831,18 @@ def kotak_module() -> ModuleType:
     )
 
 
+@pytest.mark.parametrize("broker", ["Kotak", "Shoonya"])
+def test_the_authenticator_code_is_asked_with_the_prompt_that_cannot_freeze(broker, request, monkeypatch) -> None:
+    """A bare getpass() waits forever when the runner starts without a keyboard."""
+    module = request.getfixturevalue(f"{broker.lower()}_module")
+    questions: list[str] = []
+    monkeypatch.setattr(module, "ask_hidden", lambda text: questions.append(text) or " 654321 ", raising=False)
+    monkeypatch.setattr(module, "getpass", lambda _text: "from a bare getpass", raising=False)
+
+    assert getattr(module, f"{broker}ExecutionClient")._prompt_totp() == "654321"
+    assert len(questions) == 1 and broker in questions[0]
+
+
 def test_kotak_adapter_fixture_does_not_require_optional_sdk(
     kotak_module: ModuleType,
 ) -> None:
@@ -3249,7 +3261,7 @@ def test_flattrade_browser_token_exchange_is_validated_before_login(
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("FLATTRADE_ACCESS_TOKEN", raising=False)
-    monkeypatch.setattr("builtins.input", lambda _prompt: "REQUEST-CODE")
+    monkeypatch.setattr(flattrade_module, "ask_hidden", lambda _question: "REQUEST-CODE")
     monkeypatch.setattr(flattrade_module.webbrowser, "open", lambda _url: True)
 
     client = flattrade_module.FlattradeExecutionClient()
@@ -3287,7 +3299,7 @@ def test_flattrade_login_rejects_missing_identity_or_authorization_inputs(
 
     monkeypatch.setenv("FLATTRADE_API_KEY", "API-KEY")
     monkeypatch.setenv("FLATTRADE_API_SECRET", "API-SECRET")
-    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    monkeypatch.setattr(flattrade_module, "ask_hidden", lambda _question: "")
     assert flattrade_module.FlattradeExecutionClient().ensure_logged_in() is False
 
 

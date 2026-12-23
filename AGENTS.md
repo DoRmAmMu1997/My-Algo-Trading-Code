@@ -285,7 +285,9 @@ dependencies/
   dashboard_snapshot.py / dashboard_server.py      # the optional read-only dashboard: pure
   dashboard_assets/                                #   shaping, transport, and the page (+ the
                                                    #   vendored Apache-2.0 lightweight-charts)
-  dhan_token_setup.py                              # one-time DhanHQ OAuth token setup
+  dhan_token_setup.py                              # DhanHQ OAuth token setup (tokens last ~24h: run it before each session)
+  dhan_access_token.py                             # reads the client code and expiry out of a Dhan token
+  hidden_prompt.py                                 # ask_hidden(): how every broker login asks for a secret
   check_env_config.py                              # `algo.py check-env` config-drift audit (read-only)
   overnight_book.py / atomic_json.py               # BTST's crash-durable overnight book (pure, no broker) and
                                                    #   the atomic temp+fsync+rename writer it shares with session_state
@@ -313,6 +315,9 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   not ad-hoc `os.getenv`; size-bearing knobs go through `_scaled_int` / `_scaled_float` instead (see
   size multiplier below). Per-strategy knobs are namespaced `<PREFIX>_*` (e.g. `RENKO_*`, `CPR_*`); the
   name→prefix map is `STRATEGY_ENV_PREFIX`. **Never commit secrets** — `env.example` holds blank placeholders.
+  `DHAN_CLIENT_CODE` may be blank once a Dhan token exists, so never use it on its own: pass it through
+  `resolve_dhan_client_code` (`dependencies/dhan_access_token.py`). The setting wins, otherwise the code comes
+  from the token, and only that function hides a derived code from the logs.
 - **Live-trading safety (critical):** paper by default. A strategy trades live ONLY when the global
   `LIVE_TRADING_ENABLED` **and** that strategy's `<PREFIX>_LIVE_TRADING` are both true. `LIVE_BROKER`
   (`KOTAK` | `SHOONYA` | `FLATTRADE` | `DHAN` | `ZERODHA` | `MSTOCK`) selects the broker; an
@@ -364,7 +369,7 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   sent AND before it is searched for; `REJECTED` needs a 4xx refusal AND an order-book search that
   finds no order with that tag (5xx, 429, `NetworkException`/`GeneralException` are `UNKNOWN`); and
   their interactive login runs on the MAIN thread only -- a worker or monitor thread gets `False`,
-  never a hidden prompt. The mStock adapter was written from documentation that contradicts
+  never a prompt nobody would notice. The mStock adapter was written from documentation that contradicts
   itself and is UNTESTED against a real account: order-details fields go as query and body, a
   terminal history row wins wherever it sits, and an error body on HTTP 200 is not a refusal.
   The startup flat-account audit applies to them like any broker, so `LIVE_BROKER=ZERODHA` will
@@ -388,10 +393,14 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   record — lazy `%s` args and exception tracebacks included — is scrubbed before it reaches the console
   or the append-mode log. This matters concretely: dhanhq's marketfeed puts the live access token in its
   websocket URL, so a connect error would otherwise write it verbatim into a log operators routinely
-  share. Do not hand-redact new LOG calls; the guard covers them. Four things it cannot do for you:
+  share. Do not hand-redact new LOG calls; the guard covers them. Five things it cannot do for you:
   a new program that sets up logging must call `protect_process_output()` right after (a policy test
   fails otherwise); a login that receives a NEW secret (session token, typed password) must pass it to
-  `register_secrets` / `register_payload_secrets`; a script that `print()`s an error must wrap it in
+  `register_secrets` / `register_payload_secrets`; a secret the operator TYPES must be asked for with
+  `ask_hidden` (`dependencies/hidden_prompt.py`), because `input()` shows it on the screen and a bare
+  `getpass()` on Windows can wait forever and blocks Ctrl+C (policy tests allow `input()` only for
+  the typed-YES confirmations and `getpass` only in the Dhan setup script);
+  a script that `print()`s an error must wrap it in
   `redact_text`; and new alerts or journal rows go through `redact_free_text`, which never judges by
   field name. `OrderResult` and `BrokerQueryResult` clean their own `reason`. Short all-digit values
   (MPIN, OTP) are deliberately not matched by value — they would blank strike prices and quantities —

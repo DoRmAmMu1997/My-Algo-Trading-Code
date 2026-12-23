@@ -1214,6 +1214,44 @@ def test_every_program_that_sets_up_logging_also_guards_its_output():
     assert unguarded == [], "call protect_process_output() after setting up logging in these files"
 
 
+def test_plain_input_is_only_used_for_the_typed_yes_confirmations():
+    """``input()`` shows what is typed, so a login must use ``ask_hidden()`` instead.
+
+    Zerodha, Flattrade and mStock logins showed a pasted login code on the screen
+    until 2026-12-23. The redaction guard cannot help there: it cleans what the
+    program writes, not what the operator types. The "type exactly YES" questions
+    before a real test order hold no secret and are meant to be seen.
+    """
+    visible = []
+    for path in sorted(ROOT.rglob("*.py")):
+        relative = path.relative_to(ROOT)
+        if relative.parts[0] == "tests" or relative.parts[0].startswith((".", "backtest_o")):
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "input(" not in source:
+            continue  # Reading the syntax of every file would take far longer.
+        for node in ast.walk(ast.parse(source)):
+            is_input = isinstance(node, ast.Call) and getattr(node.func, "id", "") == "input"
+            if is_input and "YES" not in ast.unparse(node):
+                visible.append(f"{relative.as_posix()}:{node.lineno}")
+    assert visible == [], "ask for these with dependencies.hidden_prompt.ask_hidden()"
+
+
+def test_only_the_shared_prompt_and_the_dhan_setup_script_use_getpass():
+    """On Windows a bare ``getpass()`` can wait forever, and it blocks Ctrl+C meanwhile.
+
+    ``ask_hidden()`` does neither. The Dhan setup script may keep the bare call: a
+    person always starts it by hand, and nothing else waits for it.
+    """
+    users = {
+        path.relative_to(ROOT).as_posix()
+        for path in ROOT.rglob("*.py")
+        if not path.relative_to(ROOT).parts[0].startswith(("tests", ".", "backtest_o"))
+        and re.search(r"^\s*(?:from|import) getpass\b", path.read_text(encoding="utf-8"), re.MULTILINE)
+    }
+    assert users == {"dependencies/hidden_prompt.py", "dependencies/dhan_token_setup.py"}
+
+
 # Names this repository does not get to choose. Everything else is snake_case.
 _FIXED_NAMES = frozenset({
     "README.md",  # GitHub shows this file on a folder's page.

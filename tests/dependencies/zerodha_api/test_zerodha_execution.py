@@ -149,7 +149,7 @@ def test_login_needs_an_api_key(monkeypatch) -> None:
 
 def test_login_without_token_or_secret_fails_before_any_prompt(monkeypatch) -> None:
     monkeypatch.delenv("ZERODHA_ACCESS_TOKEN")
-    monkeypatch.setattr("builtins.input", lambda *_: pytest.fail("must not prompt"))
+    monkeypatch.setattr(ze, "ask_hidden", lambda *_: pytest.fail("must not prompt"))
     client, session = zerodha({})
     assert client.ensure_logged_in() is False
     assert session.calls == []
@@ -178,7 +178,8 @@ def test_interactive_login_exchanges_the_request_token(monkeypatch, caplog, caps
     opened: list[str] = []
     monkeypatch.setattr(ze.webbrowser, "open", lambda url: opened.append(url) or True)
     monkeypatch.setattr(
-        "builtins.input",
+        ze,
+        "ask_hidden",
         lambda *_: "https://127.0.0.1/?request_token=REQ123&action=login&status=success",
     )
     client, session = zerodha(
@@ -193,7 +194,7 @@ def test_interactive_login_exchanges_the_request_token(monkeypatch, caplog, caps
     assert "api_key=kite_key_123" in opened[0]
     shown = caplog.text + capsys.readouterr().out
     assert "kite_key_123" not in shown and "kite_secret_xyz_987" not in shown
-    assert "fresh_token_value_1" not in shown
+    assert "fresh_token_value_1" not in shown and "REQ123" not in shown
     assert "fresh_token_value_1" not in redact_text("a later error: fresh_token_value_1")
 
 
@@ -201,7 +202,7 @@ def test_interactive_login_never_runs_off_the_main_thread(monkeypatch) -> None:
     monkeypatch.delenv("ZERODHA_ACCESS_TOKEN")
     monkeypatch.setenv("ZERODHA_API_SECRET", "kite_secret_xyz_987")
     prompted: list[bool] = []
-    monkeypatch.setattr("builtins.input", lambda *_: prompted.append(True) or "REQ123")
+    monkeypatch.setattr(ze, "ask_hidden", lambda *_: prompted.append(True) or "REQ123")
     client, session = zerodha({})
     result: list[bool] = []
     worker = threading.Thread(target=lambda: result.append(client.ensure_logged_in()))

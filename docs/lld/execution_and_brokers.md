@@ -228,7 +228,8 @@ positions through -- the same two singletons in both roles.
   `GeneralException`, any 5xx, a 429 and a non-JSON gateway page are `UNKNOWN`.
 - **Login on the main thread only.** `_login_locked` validates the `.env` token first and
   otherwise runs the interactive flow -- but only on the main thread. A worker or the
-  monitor gets `False` and a log line, never a hidden `input()` under the session lock.
+  monitor gets `False` and a log line, never an unnoticed prompt under the session lock.
+  The prompts themselves hide what is typed (`dependencies/hidden_prompt.py`).
 - **`logout()` is local.** The remote logout would end the token for the day while the
   monitor may still be sharing it.
 - **One extra method.** `list_position_details()` (`PositionDetailClient`) adds average
