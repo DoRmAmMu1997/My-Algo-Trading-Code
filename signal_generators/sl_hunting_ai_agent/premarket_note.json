@@ -1,16 +1,16 @@
 {
-  "for_date": "2026-12-23",
-  "source": "Intraday Hunter, 'Prediction For 23 DEC 2026' (Afmyb_p6BVc, uploaded 2026-12-22)",
-  "context": "December 22 sold off, then retraced well. Sellers either left in the retracement or are holding at a loss: only a gap up forces those holders out. On a flat or gap-down open IH moves with the market.",
+  "for_date": "2026-12-24",
+  "source": "Intraday Hunter, 'Prediction For 24 DEC 2026' (SA0I7L-9O8g, uploaded 2026-12-23)",
+  "context": "December 23 sold off, then recovered well in all three indices, so buyers are seated. A flat or gap-down open targets them; a gap up cannot, so IH moves with the market there. Sensex's weekly expiry.",
   "plan": [
-    "GAP UP -> BUY: target the sellers holding at a loss; identify buying-side setups.",
-    "FLAT TO GAP DOWN -> SELL: move with the market, as the sellers may already have left; identify selling-side setups."
+    "GAP UP -> BUY: the seated buyers cannot be targeted directly; identify buying-side setups.",
+    "FLAT TO GAP DOWN -> SELL: target the seated buyers; identify selling-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25560,
+        25530,
         25700
       ],
       "support": [
@@ -21,18 +21,18 @@
     {
       "index": "BANKNIFTY",
       "resistance": [
-        63200,
+        63060,
         63400
       ],
       "support": [
-        62410,
-        61800
+        62400,
+        62000
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        83200,
+        83140,
         83620
       ],
       "support": [

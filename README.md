@@ -42,7 +42,7 @@ You need Python 3.12+ and a DhanHQ account with API access (for market data).
    ```
    ```
    # dependencies/.env  (git-ignored; never commit it)
-   DHAN_CLIENT_CODE=your_client_code
+   DHAN_CLIENT_CODE=your_client_code   # only needed to create your first token
    DHAN_API_KEY=your_api_key
    DHAN_API_SECRET=your_api_secret
    LIVE_TRADING_ENABLED=false      # the default: everything stays on paper
@@ -52,6 +52,7 @@ You need Python 3.12+ and a DhanHQ account with API access (for market data).
    python algo.py setup-token
    python algo.py check-env        # read-only: lists missing or mistyped settings, never prints values
    ```
+   **The client ID (`DHAN_CLIENT_CODE`) is optional once you have a token.** `setup-token` needs it only to create the first one. After that you can leave it blank: every command reads the ID from the token in `DHAN_ACCESS_TOKEN`, and `setup-token` reads it from the old token even after it expires. A token you generated on web.dhan.co and pasted into `DHAN_ACCESS_TOKEN` works the same way. If you clear the token, fill the client ID in again.
 3. **Download some data.** Three months keeps the first backtest quick:
    ```
    python algo.py fetch-data --index nifty --start-date 2026-09-01 --end-date 2026-12-04 --output "backtest_outputs/nifty_3m.csv"
