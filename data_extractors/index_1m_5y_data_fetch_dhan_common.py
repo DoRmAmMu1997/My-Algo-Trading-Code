@@ -65,6 +65,7 @@ else:
         validate_ohlc_frame,
     )
 
+from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
 from dependencies.secret_redaction import protect_process_output  # noqa: E402
 
 # Credentials live in dependencies/.env like everywhere else in this repo.
@@ -188,6 +189,7 @@ def parse_args(defaults: IndexFetchDefaults):
         or os.getenv("DHAN_TOKEN_ID")
         or defaults.default_access_token
     )
+    args.client_id = resolve_dhan_client_code(args.access_token, args.client_id)
     return args
 
 
@@ -955,9 +957,10 @@ def run_index_fetcher(defaults: IndexFetchDefaults) -> None:
 
     if not args.client_id or not args.access_token:
         raise ValueError(
-            "Missing credentials. Set DHAN_CLIENT_CODE and DHAN_ACCESS_TOKEN in "
+            "Missing credentials. Set DHAN_ACCESS_TOKEN in "
             "dependencies/.env (run `python algo.py setup-token` to refresh the "
-            "token). Only --client-id may be overridden on the command line; "
+            "token). Set DHAN_CLIENT_CODE or use a JWT with a dhanClientId claim. "
+            "Only --client-id may be overridden on the command line; "
             "the token is environment-only."
         )
 
