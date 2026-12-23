@@ -17049,3 +17049,108 @@ On a FLAT open at or below 25,433.15 v6o reads active for 09:19-09:28 and leans
 SHORT, with the note; above that level it stays off. v6j applies from 09:30 and leans
 the note's way too. 23 Dec is not a NIFTY
 expiry day. Nothing in the rules argues against the note this time.
+
+## December 23 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=uiy29Dn72us), 23 Dec,
+6:49. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (-0.11% off 22 Dec's 3:15 level of 25,433.15, at
+25,406.20), flushed to 25,354.60 in the first candle, then chopped upward to 25,472 by
+09:50. It broke down after 10:20 to a low of 25,312.40 at 10:28 and recovered to
+25,517.40 at 14:26: 3:15 level 25,432.35 (unchanged), the close at 0.59 of the range.
+BankNIFTY opened -0.26% and ended +0.03%. The note said SELL on a flat open, and v6o
+was in scope on its first day (a flat open below the level).
+
+**The agent: four shorts with the note, +855.75 (paper).**
+- 09:19 on a double top, citing v6o: entry 25,383, stop 25,408. The order filled with
+  spot at 25,405.80, 2.2 points from the stop, and was stopped 33 seconds later:
+  -1,089.75 with the mirror.
+- 09:32 on a second double top: entry 25,414.70, stop 25,453. Cut at 09:43 on a bounce:
+  -1,633.00.
+- 09:48 on a third: entry 25,447.45, stop 25,474. Cut at 09:51: -704.75.
+- 10:03 on a lower high at 25,400: entry 25,401.20, stop 25,422, target 25,360. The
+  target was hit at 10:22: NIFTY +1,569.75, the BankNIFTY mirror +2,713.50.
+- 73 decisions: 67 HOLD, 4 ENTER_SHORT, 2 EXIT. The note is cited 17 times, v6o 9.
+
+**IH: one short with his note, about +10,600 on a single lot in each index.** He
+bought puts at 09:19: "the retracement already threw out whoever sold, so no seller
+stops are left; follow the selling". He named his exit before the move (NIFTY 25,480,
+BankNIFTY 62,950, Sensex 82,920), held 70 minutes through the chop, and booked at 10:29
+on the breakdown: "take the continuous move; a retracement only costs premium".
+
+**Comparison.** Same side, same reason, entered in the same minute. IH's exit level sat
+above the whole morning's chop, so one trade caught the breakdown. The agent's
+first three stops sat 25-38 points away, inside the chop; the fourth trade caught the move.
+
+### Measured, not encoded
+
+**A wide stop on a flat-open short.** Short on a flat open, target 2.8 times the stop,
+out by 10:30, in R per unit of stop. At a 09:19 entry on every flat open (954 sessions)
+width does not pay: +0.19R at 16 points, +0.18R at 25, +0.14R at 35, +0.06R at 70. On
+v6o days, averaged over entries from 09:19 to 09:28 (27 sessions), it makes no
+difference:
+
+| Stop | v6o days | 2021-23 / 2024-26 | Other flat opens below the level |
+|---|---|---|---|
+| 16 | +0.86R | +1.05 / +0.76 | +0.18R |
+| 25 | +0.78R | +1.07 / +0.64 | +0.11R |
+| 35 | +0.84R | +1.02 / +0.75 | +0.07R |
+| 50 | +0.77R | +0.83 / +0.75 | +0.04R |
+
+A wider honest stop costs nothing on these days, but it is no edge either, and at one lot
+the 2,500 budget allows about 38 points, short of the 50 that would have survived 23
+Dec's chop at most of these entries. The existing rule stands: the stop goes at the
+real invalidation, and HOLD if that does not fit the budget (SLH-025).
+
+**v6o's first live session.** In the book's shape the ten 09:19-09:28 shorts averaged
++0.27R: six lost (-1.02R to -1.5R, at 09:19-09:22, 09:24 and 09:26) and four reached
+target (+2.81R, at 09:23, 09:25, 09:27 and 09:28). With 23 Dec added the window is 27 sessions, +0.79R (+0.67 / +0.85) against
++0.21R on other flat opens below the level. Unchanged; the one live trade that cited it
+lost, on a fill beside its stop.
+
+**The 24 Dec note's plan.** Its flat branch is v6l's shape. Across all 124 sessions
+(expiry days included) v6l's short is +0.18R over 09:23-09:28 against +0.12R on other
+flat and gap-down opens: an excess of +0.06R (se 0.13), so the lean is real only as far
+as any morning short is. The gap-up branch has no support: the long after such a day
+(21 sessions) was +0.07R over 09:16-09:22 and -0.34R over 09:23-09:28.
+
+**Stop room (SLH-032, off by default).** The 09:19 fill is another case for the guard: a
+5-point minimum would have refused it and saved 1,089.75. Over the 40
+entries logged when the guard was built, the same setting would have refused 8,275 of net
+profit (two winners, one loser), so on balance it still costs money: recorded only.
+
+### Already in the corpus
+
+- **"Book the continuous move; a retracement only costs premium":** BOOK WHEN THE
+  PROFIT STOPS GROWING (v4f).
+
+## December 24 pre-open note
+
+[Prediction For 24 DEC 2026](https://www.youtube.com/watch?v=SA0I7L-9O8g), uploaded
+2026-12-23, 1:44; the Hindi auto-caption track read in full.
+
+**Read.** The day sold off and then recovered well in all three indices, so buyers are
+seated. On a flat or gap-down open IH targets them with selling-side setups; on a gap up
+he cannot, so he looks for buying-side setups. 24 Dec is Sensex's weekly expiry.
+
+| Open | Plan |
+|---|---|
+| GAP UP | BUY |
+| FLAT TO GAP DOWN | SELL |
+
+**Levels.** Every level was spoken clearly. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,530 / 25,700 | 25,360 / 25,260 |
+| BankNIFTY | 63,060 / 63,400 | 62,400 / 62,000 |
+| Sensex | 83,140 / 83,620 | 82,530 / 82,200 |
+
+**How it meets the corpus.** The agent's level code, run on simulated 24 Dec opens,
+reports `straight_up_days` 0 and yesterday's change 0.00%. On a FLAT or GAP_DOWN open
+v6l reads active for 09:23-09:28 (the low came at 10:28 and the level closed mid-range)
+and leans SHORT, with the note. v6o is off (the low came by 11:00), as are v6c, v6k and
+v6m; v6n would join only on a sharp red first candle. On a FLAT open v6j applies from
+09:30 and leans the note's way. No rule leans against the note.
