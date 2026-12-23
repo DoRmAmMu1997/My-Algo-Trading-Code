@@ -89,7 +89,6 @@ if str(_REPO_ROOT) not in sys.path:
 if str(_HERE) not in sys.path:
     sys.path.insert(0, str(_HERE))
 
-from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
 from expiry_calendar import (  # noqa: E402
     build_expiry_map,
     trading_days_to_expiry,
@@ -99,6 +98,7 @@ from index_1m_5y_data_fetch_dhan_common import (  # noqa: E402
     resolve_date_range,
     validate_single_epoch_unit,
 )
+from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
 
 if TYPE_CHECKING:
     # mypy_path lists dependencies/, so these modules are known there by their
