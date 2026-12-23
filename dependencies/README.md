@@ -147,7 +147,8 @@ live orders with the carry product.
   static IP registered against your Flattrade API key.
 - **Dhan:** reuses the market-data `DHAN_ACCESS_TOKEN`; the runner derives
   `DHAN_CLIENT_CODE` from its JWT claim when the optional env value is blank.
-  `dhan_token_setup.py` still needs the client code to create a token. Execution runs
+  `dhan_token_setup.py` needs the client code only for the first token; later runs
+  read it from the old one, even after it expired. Execution runs
   on its own SDK session, separate from the market-data session, and resolves
   option contracts from the local `all_instrument <date>.csv` instrument master.
 - **Zerodha:** `ZERODHA_API_KEY` and `ZERODHA_API_SECRET`. The daily `ZERODHA_ACCESS_TOKEN`
