@@ -93,6 +93,7 @@ from expiry_calendar import (  # noqa: E402
     build_expiry_map,
     trading_days_to_expiry,
 )
+from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
 from index_1m_5y_data_fetch_dhan_common import (  # noqa: E402
     infer_epoch_unit,
     resolve_date_range,
@@ -296,6 +297,7 @@ def parse_args(defaults: ExpiredOptionsDefaults, argv: Sequence[str] | None = No
 
     # Attached after parsing so it can never arrive from the command line.
     args.access_token = os.getenv("DHAN_ACCESS_TOKEN") or os.getenv("DHAN_TOKEN_ID") or ""
+    args.client_id = resolve_dhan_client_code(args.access_token, args.client_id)
     return args
 
 
@@ -1083,9 +1085,10 @@ def build_client(args: argparse.Namespace) -> Any:
 
     if not args.client_id or not args.access_token:
         raise ValueError(
-            "Missing credentials. Set DHAN_CLIENT_CODE and DHAN_ACCESS_TOKEN in "
+            "Missing credentials. Set DHAN_ACCESS_TOKEN in "
             "dependencies/.env (run `python algo.py setup-token` to refresh the "
-            "token). Only --client-id may be overridden on the command line; "
+            "token). Set DHAN_CLIENT_CODE or use a JWT with a dhanClientId claim. "
+            "Only --client-id may be overridden on the command line; "
             "the token is environment-only."
         )
     return dhanhq(DhanContext(args.client_id, args.access_token))

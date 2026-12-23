@@ -70,6 +70,7 @@ from dhanhq import DhanContext, DhanLogin, MarketFeed, dhanhq
 
 # --- This repository's own helpers (the dependencies/ folder) -----------------
 from dependencies import dashboard_history, dashboard_indicators, dashboard_snapshot
+from dependencies.dhan_access_token import resolve_dhan_client_code
 from dependencies.broker_contract import ExecutionClient, OrderResult, OrderStatus
 from dependencies.dashboard_server import DashboardEventSink, DashboardServer, LiveToggleRoute, start_dashboard
 from dependencies.execution_ledger import ExecutionLedger, LegSpec, LiveLegState, OrderAttemptHandle, OrderIntent
@@ -308,9 +309,9 @@ def _scaled_float(prefix: str, name: str, default: float) -> float:
 # =============================================================================
 # DHANHQ CREDENTIALS (read STRICTLY from .env; no in-code defaults)
 # =============================================================================
-# All four values are populated by the user / by `dependencies/dhan_token_setup.py`.
-# The runner refuses to start if `CLIENT_CODE` or `ACCESS_TOKEN` is missing -
-# see `main()` for the validation message.
+# The client code is optional when the access token contains Dhan's
+# `dhanClientId` JWT claim. The explicit value remains supported for older or
+# non-JWT tokens. The setup script still needs it before an access token exists.
 #
 # DHAN_CLIENT_CODE  : 10-digit dhanClientId (e.g. "1100000000").
 # DHAN_API_KEY      : long-lived "app_id" used by the OAuth setup script.
@@ -320,10 +321,12 @@ def _scaled_float(prefix: str, name: str, default: float) -> float:
 #                     stamped into the token by DhanHQ and is NOT 12 months --
 #                     web.dhan.co currently issues 24-hour tokens, so refresh
 #                     it outside market hours before each trading day.
-CLIENT_CODE = _env_str("DHAN_CLIENT_CODE", "")
+_CONFIGURED_CLIENT_CODE = _env_str("DHAN_CLIENT_CODE", "")
 API_KEY = _env_str("DHAN_API_KEY", "")
 API_SECRET = _env_str("DHAN_API_SECRET", "")
 ACCESS_TOKEN = _env_str("DHAN_ACCESS_TOKEN", "")
+
+CLIENT_CODE = resolve_dhan_client_code(ACCESS_TOKEN, _CONFIGURED_CLIENT_CODE)
 
 
 # =============================================================================

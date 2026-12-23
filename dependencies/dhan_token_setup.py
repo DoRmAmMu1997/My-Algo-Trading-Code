@@ -83,8 +83,6 @@ from __future__ import annotations
 # `re`     - small regex helpers for parsing the redirect URL and rewriting .env.
 # `sys`    - used to exit cleanly with an exit code on errors.
 # `Path`   - cross-platform path object for locating the sibling `.env` file.
-import base64
-import json
 import os
 import re
 import sys
@@ -98,6 +96,7 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from dependencies.env_file import replace_env_value  # noqa: E402
+from dependencies.dhan_access_token import decode_jwt_payload  # noqa: E402
 from dependencies.secret_redaction import (  # noqa: E402
     protect_process_output,
     redact_payload,
@@ -278,12 +277,11 @@ def _describe_token_expiry(access_token: str) -> str:
         cosmetic decode problem must not fail an otherwise good setup run.
     """
     try:
-        segments = access_token.split(".")
-        if len(segments) != 3:
+        payload = decode_jwt_payload(access_token)
+        if payload is None:
             return "Token validity: unknown (token is not a JWT); check web.dhan.co."
-        padded = segments[1] + "=" * (-len(segments[1]) % 4)
         expires_at = datetime.fromtimestamp(
-            json.loads(base64.urlsafe_b64decode(padded))["exp"], UTC
+            payload["exp"], UTC
         ).astimezone()
     except Exception:
         return "Token validity: could not be read from the token; check web.dhan.co."

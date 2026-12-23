@@ -133,6 +133,7 @@ from broker_contract import (  # noqa: E402
 _exact_int = exact_int
 
 from dependencies.secret_redaction import redact_text  # noqa: E402
+from dependencies.dhan_access_token import resolve_dhan_client_code  # noqa: E402
 
 try:
     from dotenv import load_dotenv
@@ -491,13 +492,15 @@ class DhanExecutionClient:
         self.is_logged_in = False
         self.client = None
         self._context = None
-        self._client_code = _env_str("DHAN_CLIENT_CODE")
         access_token = _env_str("DHAN_ACCESS_TOKEN")
+        self._client_code = resolve_dhan_client_code(
+            access_token, _env_str("DHAN_CLIENT_CODE")
+        )
         missing = [
             name
             for name, value in (
-                ("DHAN_CLIENT_CODE", self._client_code),
                 ("DHAN_ACCESS_TOKEN", access_token),
+                ("DHAN_CLIENT_CODE or token dhanClientId", self._client_code),
             )
             if not value
         ]

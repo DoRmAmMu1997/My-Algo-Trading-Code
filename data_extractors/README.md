@@ -19,7 +19,7 @@ These scripts download market history from DhanHQ for the backtests. There are t
 
 # Credentials
 
-Set `DHAN_CLIENT_CODE` and `DHAN_ACCESS_TOKEN` in `dependencies/.env`; `python algo.py setup-token` writes the token for you. The older name `DHAN_TOKEN_ID` still works as a fallback.
+Set `DHAN_ACCESS_TOKEN` in `dependencies/.env`. The runner and extractors derive the client code from the token's `dhanClientId` claim; `DHAN_CLIENT_CODE` remains available as an override. `python algo.py setup-token` needs the client code when creating a new token. The older name `DHAN_TOKEN_ID` still works as a token fallback.
 
 The client id may also be passed with `--client-id`. The token has no flag on purpose: anything typed on the command line ends up in the shell history.
 
