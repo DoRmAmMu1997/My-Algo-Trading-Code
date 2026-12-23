@@ -39,10 +39,11 @@ WHEN TO RUN THIS SCRIPT
 WHAT YOU NEED FIRST (before running this)
 -----------------------------------------
 Open `Multithreading/dependencies/.env` and fill in:
-    DHAN_CLIENT_CODE       <- your 10-digit dhan client id
+    DHAN_CLIENT_CODE       <- your 10-digit dhan client id (needed for the first
+                              token; later runs can read it from the old one)
     DHAN_API_KEY           <- the API Key  (also called "app_id"  in DhanHQ docs)
     DHAN_API_SECRET        <- the API Secret (also called "app_secret")
-Leave DHAN_ACCESS_TOKEN blank; this script populates it for you.
+Leave DHAN_ACCESS_TOKEN blank the first time; this script populates it for you.
 
 HOW TO RUN THIS SCRIPT
 ----------------------
@@ -83,8 +84,6 @@ from __future__ import annotations
 # `re`     - small regex helpers for parsing the redirect URL and rewriting .env.
 # `sys`    - used to exit cleanly with an exit code on errors.
 # `Path`   - cross-platform path object for locating the sibling `.env` file.
-import base64
-import json
 import os
 import re
 import sys
@@ -97,6 +96,10 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+from dependencies.dhan_access_token import (  # noqa: E402
+    decode_jwt_payload,
+    resolve_dhan_client_code,
+)
 from dependencies.env_file import replace_env_value  # noqa: E402
 from dependencies.secret_redaction import (  # noqa: E402
     protect_process_output,
@@ -202,6 +205,22 @@ def _require(env_var: str) -> str:
     return value
 
 
+def _client_code() -> str:
+    """
+    Return the Dhan client code from `.env`, or from the token being replaced.
+
+    Tokens last about a day, so this script runs before every trading day. When
+    DHAN_CLIENT_CODE is blank, the old token still names the account: expiry
+    stops DhanHQ from accepting a token, but its text can still be read. Only
+    the very first token has nothing to read, so then we exit with a clear error.
+    """
+    if not (os.getenv("DHAN_CLIENT_CODE") or "").strip():
+        derived = resolve_dhan_client_code(os.getenv("DHAN_ACCESS_TOKEN") or "")
+        if derived:
+            return derived
+    return _require("DHAN_CLIENT_CODE")
+
+
 def _write_access_token_to_env(new_token: str) -> None:
     """
     Update DHAN_ACCESS_TOKEN inside the `.env` file in place.
@@ -278,12 +297,11 @@ def _describe_token_expiry(access_token: str) -> str:
         cosmetic decode problem must not fail an otherwise good setup run.
     """
     try:
-        segments = access_token.split(".")
-        if len(segments) != 3:
+        payload = decode_jwt_payload(access_token)
+        if payload is None:
             return "Token validity: unknown (token is not a JWT); check web.dhan.co."
-        padded = segments[1] + "=" * (-len(segments[1]) % 4)
         expires_at = datetime.fromtimestamp(
-            json.loads(base64.urlsafe_b64decode(padded))["exp"], UTC
+            payload["exp"], UTC
         ).astimezone()
     except Exception:
         return "Token validity: could not be read from the token; check web.dhan.co."
@@ -336,7 +354,7 @@ def main() -> None:
     # them is missing we abort here -- the rest of the flow can't proceed.
     _load_env()
     protect_process_output()  # Also covers a crash, whose report could quote a request.
-    client_code = _require("DHAN_CLIENT_CODE")
+    client_code = _client_code()
     api_key = _require("DHAN_API_KEY")
     api_secret = _require("DHAN_API_SECRET")
 

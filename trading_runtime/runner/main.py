@@ -152,12 +152,14 @@ def main() -> None:
 
     # Credentials must come from `.env` (or the shell env). We never carry
     # in-code defaults for these because they are secrets.
-    if not CLIENT_CODE or not ACCESS_TOKEN:
+    if not ACCESS_TOKEN or not CLIENT_CODE:
         raise ValueError(
-            "DHAN_CLIENT_CODE and DHAN_ACCESS_TOKEN must be set in "
+            "DHAN_ACCESS_TOKEN must be set in "
             "Multithreading/dependencies/.env. If you have an API Key + "
             "API Secret but no access token yet, run:\n"
-            "    python Multithreading/dependencies/dhan_token_setup.py"
+            "    python Multithreading/dependencies/dhan_token_setup.py\n"
+            "If the token is not a JWT with a dhanClientId claim, also set "
+            "DHAN_CLIENT_CODE."
         )
 
     # Fail fast if the access token is invalid / expired. The user_profile

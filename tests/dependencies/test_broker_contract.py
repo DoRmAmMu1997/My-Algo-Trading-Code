@@ -12,6 +12,7 @@ still only import a module -- no session, no flag, no network.
 
 from __future__ import annotations
 
+import base64
 import importlib
 import importlib.util
 import io
@@ -4108,6 +4109,41 @@ def test_dhan_login_fails_closed_without_credentials(
     client = dhan_module.DhanExecutionClient()
 
     assert client.ensure_logged_in() is False
+
+
+def test_dhan_login_derives_client_code_from_access_token(
+    dhan_module: ModuleType,
+    monkeypatch,
+) -> None:
+    """A JWT claim supplies the account ID when the env value is absent."""
+
+    payload = base64.urlsafe_b64encode(
+        json.dumps({"dhanClientId": "1100000001"}).encode()
+    ).decode().rstrip("=")
+    token = f"header.{payload}.signature"
+    contexts = []
+
+    class _Http:
+        timeout = 60
+
+    class _Context:
+        def __init__(self, client_code, access_token) -> None:
+            self.client_code = client_code
+            self.http = _Http()
+            contexts.append(self)
+
+        def get_dhan_http(self):
+            return self.http
+
+    monkeypatch.delenv("DHAN_CLIENT_CODE", raising=False)
+    monkeypatch.setenv("DHAN_ACCESS_TOKEN", token)
+    monkeypatch.setattr(dhan_module, "DhanContext", _Context)
+    monkeypatch.setattr(dhan_module, "dhanhq", lambda context: _FakeDhanSdk([_ok({})]))
+
+    client = dhan_module.DhanExecutionClient()
+
+    assert client.ensure_logged_in() is True
+    assert contexts[0].client_code == "1100000001"
 
 
 def test_dhan_login_failure_never_logs_the_access_token(
