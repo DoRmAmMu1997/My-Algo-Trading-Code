@@ -6,6 +6,8 @@ import base64
 import json
 from typing import Any
 
+from dependencies.secret_redaction import register_secrets
+
 
 def decode_jwt_payload(access_token: str) -> dict[str, Any] | None:
     """Return a JWT payload when the token is well-formed, otherwise ``None``.
@@ -26,7 +28,12 @@ def decode_jwt_payload(access_token: str) -> dict[str, Any] | None:
 
 
 def resolve_dhan_client_code(access_token: str, configured: str = "") -> str:
-    """Use the configured client code, or derive it from the token's claim."""
+    """Use the configured client code, or derive it from the token's claim.
+
+    A derived code is also registered with the redaction guard.  The guard learns
+    the configured one from ``.env``, but this one never appears there, so without
+    this step the account number could show up in a log line or an alert.
+    """
     configured = configured.strip()
     if configured:
         return configured
@@ -34,5 +41,7 @@ def resolve_dhan_client_code(access_token: str, configured: str = "") -> str:
     payload = decode_jwt_payload(access_token)
     client_code = payload.get("dhanClientId") if payload else None
     if isinstance(client_code, (str, int)) and not isinstance(client_code, bool):
-        return str(client_code).strip()
+        derived = str(client_code).strip()
+        register_secrets((derived,))
+        return derived
     return ""

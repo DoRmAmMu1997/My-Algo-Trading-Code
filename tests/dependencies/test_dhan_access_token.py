@@ -6,6 +6,7 @@ import base64
 import json
 
 from dependencies.dhan_access_token import decode_jwt_payload, resolve_dhan_client_code
+from dependencies.secret_redaction import REDACTED, redact_text
 
 
 def _token(payload: object) -> str:
@@ -32,3 +33,13 @@ def test_missing_or_malformed_client_claim_resolves_to_empty() -> None:
 
 def test_payload_decode_rejects_non_object_payloads() -> None:
     assert decode_jwt_payload(_token(["not", "a", "claim", "object"])) is None
+
+
+def test_a_derived_client_code_is_hidden_from_logs_like_a_configured_one() -> None:
+    """The redaction guard reads the environment, and a derived value is never there."""
+    token = _token({"dhanClientId": "1100000000"})
+
+    assert redact_text("user 1100000000 not subscribed") == "user 1100000000 not subscribed"
+    resolve_dhan_client_code(token)
+
+    assert redact_text("user 1100000000 not subscribed") == f"user {REDACTED} not subscribed"
