@@ -338,7 +338,7 @@ class TestFlattradeAuthentication(unittest.TestCase):
         }
         with patch.dict(os.environ, env, clear=False), \
              patch.object(flattrade_module.webbrowser, "open", return_value=True) as open_browser, \
-             patch("builtins.input", return_value="request-code"):
+             patch.object(flattrade_module, "ask_hidden", return_value="request-code"):
             self.assertTrue(self.client.ensure_logged_in())
 
         expected_hash = hashlib.sha256(
@@ -382,7 +382,7 @@ class TestFlattradeAuthentication(unittest.TestCase):
         }
         with patch.dict(os.environ, env, clear=False), \
              patch.object(flattrade_module.webbrowser, "open", return_value=True), \
-             patch("builtins.input", return_value="request-code"), \
+             patch.object(flattrade_module, "ask_hidden", return_value="request-code"), \
              self.assertLogs(flattrade_module.log, level="ERROR") as captured:
             self.assertFalse(self.client.ensure_logged_in())
         joined = "\n".join(captured.output)

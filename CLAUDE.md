@@ -388,10 +388,12 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   record — lazy `%s` args and exception tracebacks included — is scrubbed before it reaches the console
   or the append-mode log. This matters concretely: dhanhq's marketfeed puts the live access token in its
   websocket URL, so a connect error would otherwise write it verbatim into a log operators routinely
-  share. Do not hand-redact new LOG calls; the guard covers them. Four things it cannot do for you:
+  share. Do not hand-redact new LOG calls; the guard covers them. Five things it cannot do for you:
   a new program that sets up logging must call `protect_process_output()` right after (a policy test
   fails otherwise); a login that receives a NEW secret (session token, typed password) must pass it to
-  `register_secrets` / `register_payload_secrets`; a script that `print()`s an error must wrap it in
+  `register_secrets` / `register_payload_secrets`; a secret the operator TYPES must be asked for with
+  `ask_hidden` (`dependencies/hidden_prompt.py`), because `input()` shows it on the screen (a policy test
+  allows `input()` only for the typed-YES confirmations); a script that `print()`s an error must wrap it in
   `redact_text`; and new alerts or journal rows go through `redact_free_text`, which never judges by
   field name. `OrderResult` and `BrokerQueryResult` clean their own `reason`. Short all-digit values
   (MPIN, OTP) are deliberately not matched by value — they would blank strike prices and quantities —

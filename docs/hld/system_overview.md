@@ -183,6 +183,7 @@ repository (90%; see [`../lld/testing_and_ci.md`](../lld/testing_and_ci.md)):
 | `next_open_entry.py` | One-bar lifetime and price rebasing for `NEXT_OPEN` signals |
 | `order_splitting.py` | Split oversized orders into exchange-legal chunks |
 | `secret_redaction.py` | Scrub credentials from logs, crash reports, alerts and journals |
+| `hidden_prompt.py` | Ask for a password or login code without showing it on the screen |
 | `diagnostic_preflight.py` | Local checks shared by the four broker diagnostics |
 
 ---

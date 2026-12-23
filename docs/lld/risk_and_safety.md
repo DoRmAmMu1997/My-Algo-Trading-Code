@@ -188,6 +188,13 @@ Session tokens do not exist at start-up. Each broker login registers what it
 receives (`register_secrets`, `register_payload_secrets`), and from then on every
 row of the table removes it.
 
+What the operator *types* is a separate problem: `input()` shows it on the screen
+before any log exists. Broker logins therefore ask with `ask_hidden`
+(`dependencies/hidden_prompt.py`). It uses `getpass`, but first checks that a keyboard
+is attached: on Windows a bare `getpass` in a background start waits forever, and
+the login runs before any strategy starts. A policy test allows plain `input()`
+only for the "type exactly YES" questions.
+
 Short all-digit values (a 4-6 digit MPIN or OTP) are deliberately not matched by
 value — they would blank strike prices and quantities — and are caught by
 `redact_text`'s `name=value` pass instead. Alerts and journals skip the

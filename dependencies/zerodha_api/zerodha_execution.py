@@ -21,7 +21,7 @@ Safety rules followed here (the same ones every broker helper follows):
 * Without a valid token, the operator completes Kite's browser login and pastes
   the redirect URL; the API secret never leaves this process.  That interactive
   step runs ONLY on the main thread: a strategy or monitor thread that finds the
-  session gone gets ``False`` and a log line, never a hidden ``input()`` prompt.
+  session gone gets ``False`` and a log line, never a prompt nobody would notice.
 * Every HTTP call keeps a native timeout; one total ten-second deadline also
   covers rate-limit wait, session-lock wait, and slow-dribble response bodies.
 * ``place_market_order`` returns a typed result only after the order's history
@@ -109,6 +109,7 @@ from broker_contract import (  # noqa: E402
 )
 from broker_rate_limit import RollingWindowRateLimiter  # noqa: E402
 
+from dependencies.hidden_prompt import ask_hidden  # noqa: E402
 from dependencies.secret_redaction import redact_text, register_secrets  # noqa: E402
 
 try:
@@ -593,7 +594,7 @@ class ZerodhaExecutionClient:
             )
             return False
         if threading.current_thread() is not threading.main_thread():
-            # A strategy or monitor thread must never sit on a hidden prompt
+            # A strategy or monitor thread must never sit on an unnoticed prompt
             # while holding the session lock.
             log.error(
                 "Zerodha session is not valid and the browser login only runs on the "
@@ -616,11 +617,8 @@ class ZerodhaExecutionClient:
                 "place of <key>), log in, then paste the URL you are redirected to.",
                 _LOGIN_URL.format(api_key="<key>"),
             )
-        try:
-            pasted = input("Kite redirect URL (or request_token): ")
-        except (EOFError, OSError):
-            pasted = ""
-        request_token = extract_request_token(pasted)
+        # The redirect URL contains the request token, so it must not be shown.
+        request_token = extract_request_token(ask_hidden("Kite redirect URL or request_token"))
         if not request_token:
             log.error("Zerodha login aborted: no request_token supplied.")
             return False

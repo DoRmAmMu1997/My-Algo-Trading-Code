@@ -95,6 +95,7 @@ from broker_contract import (  # noqa: E402
     normalize_order_result,
 )
 
+from dependencies.hidden_prompt import ask_hidden  # noqa: E402
 from dependencies.secret_redaction import register_secrets  # noqa: E402
 
 # This module and its tests refer to the helper by its historical private name,
@@ -387,10 +388,7 @@ class FlattradeExecutionClient:
             # A browser-launch problem is recoverable: the operator can open the
             # logged URL manually and still paste the request code.
             log.warning("Could not open the Flattrade browser automatically: %s", exc)
-        try:
-            request_code = input("Flattrade request_code: ").strip()
-        except (EOFError, OSError):
-            request_code = ""
+        request_code = ask_hidden("Flattrade request_code").strip()
         if not request_code:
             log.error("Flattrade login aborted: no request_code supplied.")
             return False

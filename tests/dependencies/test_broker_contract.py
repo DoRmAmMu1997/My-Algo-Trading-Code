@@ -3248,7 +3248,7 @@ def test_flattrade_browser_token_exchange_is_validated_before_login(
     }.items():
         monkeypatch.setenv(name, value)
     monkeypatch.delenv("FLATTRADE_ACCESS_TOKEN", raising=False)
-    monkeypatch.setattr("builtins.input", lambda _prompt: "REQUEST-CODE")
+    monkeypatch.setattr(flattrade_module, "ask_hidden", lambda _question: "REQUEST-CODE")
     monkeypatch.setattr(flattrade_module.webbrowser, "open", lambda _url: True)
 
     client = flattrade_module.FlattradeExecutionClient()
@@ -3286,7 +3286,7 @@ def test_flattrade_login_rejects_missing_identity_or_authorization_inputs(
 
     monkeypatch.setenv("FLATTRADE_API_KEY", "API-KEY")
     monkeypatch.setenv("FLATTRADE_API_SECRET", "API-SECRET")
-    monkeypatch.setattr("builtins.input", lambda _prompt: "")
+    monkeypatch.setattr(flattrade_module, "ask_hidden", lambda _question: "")
     assert flattrade_module.FlattradeExecutionClient().ensure_logged_in() is False
 
 

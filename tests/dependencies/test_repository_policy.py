@@ -1214,6 +1214,29 @@ def test_every_program_that_sets_up_logging_also_guards_its_output():
     assert unguarded == [], "call protect_process_output() after setting up logging in these files"
 
 
+def test_plain_input_is_only_used_for_the_typed_yes_confirmations():
+    """``input()`` shows what is typed, so a login must use ``ask_hidden()`` instead.
+
+    Zerodha, Flattrade and mStock logins showed a pasted login code on the screen
+    until 2026-12-23. The redaction guard cannot help there: it cleans what the
+    program writes, not what the operator types. The "type exactly YES" questions
+    before a real test order hold no secret and are meant to be seen.
+    """
+    visible = []
+    for path in sorted(ROOT.rglob("*.py")):
+        relative = path.relative_to(ROOT)
+        if relative.parts[0] == "tests" or relative.parts[0].startswith((".", "backtest_o")):
+            continue
+        source = path.read_text(encoding="utf-8")
+        if "input(" not in source:
+            continue  # Reading the syntax of every file would take far longer.
+        for node in ast.walk(ast.parse(source)):
+            is_input = isinstance(node, ast.Call) and getattr(node.func, "id", "") == "input"
+            if is_input and "YES" not in ast.unparse(node):
+                visible.append(f"{relative.as_posix()}:{node.lineno}")
+    assert visible == [], "ask for these with dependencies.hidden_prompt.ask_hidden()"
+
+
 # Names this repository does not get to choose. Everything else is snake_case.
 _FIXED_NAMES = frozenset({
     "README.md",  # GitHub shows this file on a folder's page.

@@ -470,8 +470,10 @@ def main() -> None:
         if isinstance(profile, dict):
             maybe_data = profile.get("data")
             data = maybe_data if isinstance(maybe_data, dict) else profile
-            client_id_back = data.get("dhanClientId") or data.get("clientId") or "?"
-            print(f"OK: token validated. Client ID returned by DhanHQ = {client_id_back}")
+            client_id_back = str(data.get("dhanClientId") or data.get("clientId") or "?")
+            # The last digits are enough to recognise the account, and this output
+            # is often pasted into a chat when asking for help.
+            print(f"OK: token validated for the Dhan account ending in {client_id_back[-4:]}.")
 
     # All good -> persist the token into .env so the trading scripts pick
     # it up on their next start.

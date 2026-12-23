@@ -21,7 +21,7 @@ from dataclasses import dataclass
 import pytest
 from broker_contract import BrokerQueryResult, OrderStatus, normalize_order_result
 
-from dependencies import secret_redaction
+from dependencies import dhan_token_setup, secret_redaction
 from dependencies.secret_redaction import (
     REDACTED,
     RedactingFilter,
@@ -449,3 +449,27 @@ def test_a_broker_reason_is_clean_as_soon_as_it_exists() -> None:
     # An alert must still tell the operator why the broker refused.
     assert BrokerQueryResult.indeterminate("Session: Expired").reason == "Session: Expired"
     assert query.is_indeterminate
+
+
+def test_the_dhan_token_setup_shows_only_the_end_of_the_client_id(monkeypatch, capsys) -> None:
+    """Its output is often pasted into a chat, so it must not carry the account number."""
+    login = types.SimpleNamespace(
+        generate_login_session=lambda *_: "consent-id",
+        consume_token_id=lambda *_: {"accessToken": "fresh-access-token"},
+        user_profile=lambda *_: {"dhanClientId": "1100004321"},
+    )
+    written: list[str] = []
+    for name, value in {"CLIENT_CODE": "1100004321", "API_KEY": "app-id", "API_SECRET": "app-secret"}.items():
+        monkeypatch.setenv(f"DHAN_{name}", value)
+    monkeypatch.setattr(dhan_token_setup, "_load_env", dict)  # Never read the real .env.
+    monkeypatch.setattr(dhan_token_setup, "protect_process_output", lambda: None)
+    monkeypatch.setattr(dhan_token_setup, "DhanLogin", lambda _code: login)
+    monkeypatch.setattr(dhan_token_setup, "getpass", lambda _text: "typed-token-id")
+    monkeypatch.setattr(dhan_token_setup, "_write_access_token_to_env", written.append)
+
+    dhan_token_setup.main()
+
+    shown = capsys.readouterr().out
+    assert written == ["fresh-access-token"]
+    assert "account ending in 4321." in shown
+    assert "1100004321" not in shown and "typed-token-id" not in shown and "fresh-access-token" not in shown
