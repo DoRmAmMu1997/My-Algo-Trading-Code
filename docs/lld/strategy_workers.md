@@ -139,6 +139,22 @@ default off, and it needs two flags. The asymmetry is intentional (see
 
 ---
 
+### 5.1 Renko loads its own candles
+
+`RenkoStrategyWorker` needs 60 bricks before it trades. A brick is 30 points, so the shared
+`INTRADAY_LOOKBACK_DAYS` window (7 days) usually holds only about 40. The worker therefore fetches
+`RENKO_HISTORY_DAYS` (default 40) once per session and adds today's candles from the shared store.
+
+- **Only finished minutes count.** Bricks from the running minute vanish again when the price turns
+  back, and the worker then buys and sells the same signal repeatedly.
+- **The first look comes after 09:15 has closed.** After an overnight gap, yesterday's last brick
+  points the wrong way.
+- **No history, no trades.** A failed fetch is logged and repeated every 30 seconds. The worker does
+  not fall back to the short window, because the later switch would redraw every brick. The daily loss
+  limit and the 15:15 square-off do not depend on it.
+
+The measurements are in [`../renko_box_size_study_2026_12_23.md`](../renko_box_size_study_2026_12_23.md).
+
 ## 6. Multi-leg workers
 
 Three workers manage baskets rather than a single option:
@@ -178,6 +194,7 @@ can never take the same signal twice. See [`regime_adaptive.md`](regime_adaptive
 | `tests/signal_generators/test_deterministic_strategy_safety.py` | Shared safety properties across the deterministic strategies |
 | `tests/signal_generators/test_trading_bot_ports.py` | The 13 ported signal modules |
 | `tests/signal_generators/test_renko_bounds.py` | Renko brick bounds |
+| `tests/signal_generators/test_renko_9_21_rules.py` | Renko brick size and entry rules |
 | `tests/signal_generators/cpr_strategy/`, `subhamoy_strategies/` | Per-family signal logic |
 
 ---

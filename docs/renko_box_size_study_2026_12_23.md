@@ -54,3 +54,27 @@ Year-by-year `OptNet~` (₹) for **`30.0` + fresh only + ORB `09:15–09:30`**:
 - 2022: `+₹32,499` | 2023: `+₹49,187` | 2024: `+₹77,234` | 2025: `+₹16,893` | 2026: `+₹85,913`
 
 *(Note on `RENKO_MAX_LOSS`: a `30.0`-pt brick creates a `60`-pt 2-brick initial stop, ~`₹1,950–₹2,200` on 1 ATM lot. Operators enabling `box_size = 30.0` should review their per-strategy `.env` `RENKO_MAX_LOSS` budget accordingly; `config.py`'s default is left unchanged here.)*
+
+---
+
+## 4. What the live worker earns with these rules
+
+Sections 1-3 use one chain of bricks over all years. The runner starts a new process every day, so the
+same rules were replayed the way it works: a fresh window of candles each morning, a decision after every
+finished minute, the ₹5,500 daily loss limit and the 15:15 square-off. One lot of 65, 2022-01-03 to
+2026-12-23. On nine random days the real `RenkoStrategyWorker` made exactly the replayed trades.
+
+| Setup | Days without enough bricks | Trades | `OptNet~` (₹) | Real option prices (₹) |
+| :--- | ---: | ---: | ---: | ---: |
+| `12.5`, pullback ON, 7 days of candles (old) | 0% | 7,265 | −415,889 | −1,057,122 |
+| `30.0`, fresh only, 7 days of candles | 63% | 864 | −14,838 | −247,258 |
+| **`30.0`, fresh only, 40 days of candles (now)** | **0%** | **1,977** | **+213,767** | **−70,112** |
+| Same + ORB 15m | 0% | 1,268 | +196,675 | −95,370 |
+
+- **Real option prices** are 1-minute premiums of the ATM option of the *current* week, with 0.5% slippage
+  per side, brokerage and taxes. The runner buys the *next* week's contract, for which complete data was not
+  available, so read this column as an indication. It includes the time decay that `OptNet~` leaves out.
+- The wider brick is a large improvement on every measure, but the strategy has not made money at real option
+  prices. Keep it on paper until it does.
+- With 40 days or more of candles, bricks from 25 to 40 points all did clearly better than 12.5, so 30 is not
+  a single lucky value.
