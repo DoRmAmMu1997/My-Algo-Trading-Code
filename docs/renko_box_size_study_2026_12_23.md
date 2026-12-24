@@ -59,22 +59,28 @@ Year-by-year `OptNet~` (₹) for **`30.0` + fresh only + ORB `09:15–09:30`**:
 
 ## 4. What the live worker earns with these rules
 
-Sections 1-3 use one chain of bricks over all years. The runner starts a new process every day, so the
-same rules were replayed the way it works: a fresh window of candles each morning, a decision after every
-finished minute, the ₹5,500 daily loss limit and the 15:15 square-off. One lot of 65, 2022-01-03 to
-2026-12-23. On nine random days the real `RenkoStrategyWorker` made exactly the replayed trades.
+Sections 1-3 use one chain of bricks over all years. The runner starts a new process every day, so the same
+rules were replayed the way it works: a fresh window of candles each morning, a decision after every finished
+minute, the ₹5,500 daily loss limit and the 15:15 square-off. One lot of 65, 2021-12-15 to 2026-12-23, with
+0.5% slippage per side, brokerage and taxes. On ten random days the real `RenkoStrategyWorker` made exactly
+the trades of this backtest.
 
-| Setup | Days without enough bricks | Trades | `OptNet~` (₹) | Real option prices (₹) |
-| :--- | ---: | ---: | ---: | ---: |
-| `12.5`, pullback ON, 7 days of candles (old) | 0% | 7,265 | −415,889 | −1,057,122 |
-| `30.0`, fresh only, 7 days of candles | 63% | 864 | −14,838 | −247,258 |
-| **`30.0`, fresh only, 40 days of candles (now)** | **0%** | **1,977** | **+213,767** | **−70,112** |
-| Same + ORB 15m | 0% | 1,268 | +196,675 | −95,370 |
+| Setup | Days it never had 60 bricks | Trades | Spot points | Net with option prices (₹) | PF |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| Old rules: `12.5`, pullback ON, 7 days of candles | 0% | 7,564 | +2,435 | −11,21,619 | 0.78 |
+| `30.0`, fresh only, 7 days of candles | 63% | 866 | +1,610 | −2,60,538 | 0.78 |
+| **`30.0`, fresh only, 40 days of candles (live)** | **0%** | **1,967** | **+10,715** | **−1,00,075** | **0.96** |
+| Same + ORB 15m | 0% | 1,264 | +8,775 | −1,14,578 | 0.92 |
 
-- **Real option prices** are 1-minute premiums of the ATM option of the *current* week, with 0.5% slippage
-  per side, brokerage and taxes. The runner buys the *next* week's contract, for which complete data was not
-  available, so read this column as an indication. It includes the time decay that `OptNet~` leaves out.
+- The option is the ATM contract of the *current* week. The runner buys the *next* week's, for which complete
+  prices were not available, so read the rupees as an indication. They include the time decay and the slippage
+  that `OptNet~` leaves out.
 - The wider brick is a large improvement on every measure, but the strategy has not made money at real option
   prices. Keep it on paper until it does.
-- With 40 days or more of candles, bricks from 25 to 40 points all did clearly better than 12.5, so 30 is not
+- With enough candles, bricks from 25 to 40 points all did clearly better than 12.5 in spot points, so 30 is not
   a single lucky value.
+
+Repeat it with `python algo.py backtest --strategy renko-live --start 2021-12-15 --options-dir
+backtest_outputs/expired_options/nifty`, plus `--orb-minutes 15` or `--history-days 7`. The old rules were run with
+the same script on the strategy file as it was before this change. The results by year are in the
+[backtest README](../backtest_files/README.md#renko-30-point-bricks).

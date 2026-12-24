@@ -114,6 +114,8 @@ EXPIRED_OPTIONS_SCRIPTS = {
 # `backtest --strategy <key>`
 BACKTEST_SCRIPTS = {
     "renko": "backtest_files/renko_strategy_backtest.py",
+    # Renko as the live worker trades it, priced with option history.
+    "renko-live": "backtest_files/renko_live_replay_backtest.py",
     "ema": "backtest_files/ema_trend_strategy_backtest.py",
     "heikin": "backtest_files/heikin_ashi_futures_5y_backtest.py",
     "cpr": "backtest_files/cpr_strategy_backtest.py",

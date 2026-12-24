@@ -272,8 +272,8 @@ data_extractors/                                   # DhanHQ downloaders (shared 
                                                    #   are RELATIVE (ATM+/-n), not contracts, and the expiry
                                                    #   date is derived rather than returned by the API
 backtest_files/                                    # backtesting.py backtests (+ subhamoy_strategies/), plus
-                                                   #   replay backtests: the 14 ATM ports share
-                                                   #   signal_port_backtest_common.py, the two hedged sellers
+                                                   #   replay backtests: the 14 ATM ports and Renko's live replay
+                                                   #   share signal_port_backtest_common.py, the two hedged sellers
                                                    #   hedged_option_selling_backtest_common.py; option
                                                    #   premiums come from expired_option_book.py. Long Strangle,
                                                    #   Delta-0.2 and SL Hunting have none. MEASURED RESULTS

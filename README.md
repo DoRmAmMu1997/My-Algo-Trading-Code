@@ -95,6 +95,7 @@ The full changelog of features is under [Recent additions](#recent-additions) at
 # Backtest results
 About five years of NIFTY data up to late 2026, one lot, after costs:
 - **Buying ATM options:** all 16 strategies tested lost money, including the six that gained index points.
+- **Renko** (30-point bricks): a small loss, profit factor 0.96 over 1,967 trades, priced with a nearer option than the bot buys. It stays on paper.
 - **Selling a hedged option:** both strategies lost a little (profit factor 0.93).
 - **BTST** (buy today, sell tomorrow): ₹3,30,296 profit over 905 trades with the live default settings, profit factor 1.25, weakest in 2025 and 2026.
 - **CPR AI's Trend-Day Rider:** profit factor 1.69 over 264 trades, before its daily loss limit.
