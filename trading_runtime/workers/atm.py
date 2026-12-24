@@ -176,7 +176,6 @@ from ..config import (
     SizingDecision,
     newest_completed_minute_timestamp,
     pd,
-    validate_ohlc_frame,
 )
 from ..market_data import (
     IST_TIMEZONE,
@@ -1145,14 +1144,8 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
                 NIFTY_INDEX_EXCHANGE_SEGMENT,
                 NIFTY_INDEX_INSTRUMENT_TYPE,
                 lookback_days=RENKO_HISTORY_DAYS,
+                drop_impossible=True,  # One faulty candle in 40 days must not cost the whole day.
             )
-            # Dhan's history rarely holds a candle that contradicts itself, such as a
-            # high below its own close. One must not cost the day; many mean wrong data.
-            body = frame[["open", "close"]]
-            possible = (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
-            if possible.mean() < 0.999:
-                raise ValueError(f"{int((~possible).sum())} of {len(frame)} candles contradict themselves")
-            frame = validate_ohlc_frame(frame.loc[possible], now=_ist_now())
             earlier = frame.loc[frame["timestamp"].dt.date < today, ["timestamp", "open", "high", "low", "close"]]
             if earlier.empty:
                 raise ValueError("no candles before today")

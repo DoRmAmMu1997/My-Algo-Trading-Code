@@ -892,16 +892,27 @@ class TestRenkoFrame(_RenkoWorkerCase):
     def test_one_impossible_candle_is_dropped_but_many_mean_wrong_data(self):
         """Dhan's history rarely holds a candle whose high is below its own close.
 
-        Refusing 40 days for one of them would keep Renko from trading all day.
+        Refusing 40 days for one of them would keep Renko from trading all day. The
+        real Dhan client is used here, because its own strict check runs first.
         """
-        long_history = _candles("2026-12-22 04:00", [23_000 + 30 * (i // 30) for i in range(2_100)])
+        closes = [23_000.0 + 30 * (i // 30) for i in range(2_100)]
+        stamps = pd.date_range("2026-12-22 04:00", periods=2_100, freq="1min", tz="Asia/Kolkata")
         today = _candles("2026-12-24 09:15", [25_070])
         for bad_rows, bricks in ((0, 69), (1, 69), (50, 0)):
             with self.subTest(bad_rows=bad_rows), self.at("09:16:30"):
-                history = long_history.copy()
-                history.loc[100 : 99 + bad_rows, "close"] = 90_000.0  # Far above the candle's own high.
                 self.setUp()
-                self.broker.fetch_index_1m_ohlc.return_value = history
+                client = object.__new__(master_file.DhanBrokerClient)
+                client.dhan = MagicMock()
+                client.dhan.intraday_minute_data.return_value = {
+                    "status": "success",
+                    "data": {
+                        "timestamp": [int(stamp.timestamp()) for stamp in stamps],
+                        "open": closes, "high": closes, "low": closes,
+                        # Far above the candle's own high.
+                        "close": [90_000.0 if 100 <= i < 100 + bad_rows else c for i, c in enumerate(closes)],
+                    },
+                }
+                self.worker.broker = client
                 self.assertEqual(len(self.worker.build_strategy_frame(today)), bricks)
 
     def test_too_few_bricks_are_reported_once_a_day(self):
