@@ -159,11 +159,13 @@ from ..config import (
     RENKO_NO_TRADE_END_MINUTE,
     RENKO_NO_TRADE_START_HOUR,
     RENKO_NO_TRADE_START_MINUTE,
+    RENKO_ORB_MINUTES,
     RENKO_POLL_SECONDS,
     RENKO_SQUARE_OFF_HOUR,
     RENKO_SQUARE_OFF_MINUTE,
     RENKO_TRADING_START_HOUR,
     RENKO_TRADING_START_MINUTE,
+    RENKO_USE_ORB_FILTER,
     LifecycleState,
     LiveLegState,
     OrderStatus,
@@ -1027,6 +1029,7 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         """
         super().__init__(store, stop_event, broker)
         self.signal_engine = RENKO_LOGIC.RenkoSignalEngine()
+        self._latest_ohlc: pd.DataFrame | None = None
 
     def minimum_strategy_rows(self) -> int:
         """Renko rows needed before a signal is evaluated (base-class hook)."""
@@ -1056,8 +1059,72 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         # direction, so we keep that memory in the signal engine.
         self.signal_engine.update_previous_trade_direction(closed_position.direction)
 
+    def _orb_allows_entry(self, direction: str) -> bool:
+        """
+        Optional Opening Range Breakout (ORB) gate for fresh Renko entries.
+
+        Fails closed when enabled if the opening range has not finished or if
+        today's 09:15 -> (09:15 + RENKO_ORB_MINUTES) bars are unavailable.
+        """
+        if not RENKO_USE_ORB_FILTER or RENKO_ORB_MINUTES <= 0:
+            return True
+
+        now = _ist_now()
+        orb_start = now.replace(hour=9, minute=15, second=0, microsecond=0)
+        orb_end = orb_start + pd.Timedelta(minutes=RENKO_ORB_MINUTES)
+        if now < orb_end:
+            self.log.info(
+                "ORB filter waiting for opening range (%s-%s). Skipping fresh %s entry.",
+                orb_start.strftime("%H:%M"),
+                orb_end.strftime("%H:%M"),
+                direction,
+            )
+            return False
+
+        ohlc = self._latest_ohlc
+        if ohlc is None or ohlc.empty:
+            self.log.warning("ORB filter blocked %s entry: 1m OHLC unavailable.", direction)
+            return False
+
+        ts = pd.to_datetime(ohlc["timestamp"])
+        if ts.dt.tz is not None:
+            ts = ts.dt.tz_convert(IST_TIMEZONE).dt.tz_localize(None)
+        today_mask = ts.dt.date == now.date()
+        orb_mask = (
+            today_mask
+            & (ts.dt.time >= orb_start.time())
+            & (ts.dt.time < orb_end.time())
+        )
+        orb_bars = ohlc.loc[orb_mask]
+        if orb_bars.empty:
+            self.log.warning(
+                "ORB filter blocked %s entry: no %s-%s bars found for %s.",
+                direction,
+                orb_start.strftime("%H:%M"),
+                orb_end.strftime("%H:%M"),
+                now.date(),
+            )
+            return False
+
+        or_high = float(orb_bars["high"].max())
+        or_low = float(orb_bars["low"].min())
+        spot = float(ohlc["close"].iloc[-1])
+
+        allowed = (spot > or_high) if direction == "LONG" else (spot < or_low)
+        if not allowed:
+            self.log.info(
+                "ORB filter blocked %s entry | Spot=%.2f | ORB=[%.2f, %.2f] (%dm).",
+                direction,
+                spot,
+                or_low,
+                or_high,
+                RENKO_ORB_MINUTES,
+            )
+        return allowed
+
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
         """Turn the 1-minute candles into Renko bricks with the strategy's indicators (base-class hook)."""
+        self._latest_ohlc = ohlc
         return RENKO_LOGIC.build_renko_with_indicators(ohlc)
 
     def process_strategy_frame(self, strategy_frame: pd.DataFrame) -> None:
@@ -1099,9 +1166,13 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
             return
 
         if decision.action == "ENTER_LONG":
+            if not self._orb_allows_entry("LONG"):
+                return
             self.enter_position("LONG", decision.entry_underlying, decision.stop_underlying)
             return
         if decision.action == "ENTER_SHORT":
+            if not self._orb_allows_entry("SHORT"):
+                return
             self.enter_position("SHORT", decision.entry_underlying, decision.stop_underlying)
             return
 

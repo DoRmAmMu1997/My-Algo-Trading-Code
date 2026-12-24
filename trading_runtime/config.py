@@ -626,6 +626,14 @@ RENKO_NO_TRADE_START_MINUTE = _env_int("RENKO_NO_TRADE_START_MINUTE", 30)
 RENKO_NO_TRADE_END_HOUR = _env_int("RENKO_NO_TRADE_END_HOUR", 12)
 RENKO_NO_TRADE_END_MINUTE = _env_int("RENKO_NO_TRADE_END_MINUTE", 30)
 
+# Optional Opening Range Breakout (ORB) filter for fresh Renko entries.
+# When enabled, LONG requires the latest completed 1m close > opening-range
+# high and SHORT requires < opening-range low, where the range spans
+# 09:15 + RENKO_ORB_MINUTES (default 15 -> 09:15-09:30 IST).
+# Off by default unless opted in via .env.
+RENKO_USE_ORB_FILTER = _env_bool("RENKO_USE_ORB_FILTER", False)
+RENKO_ORB_MINUTES = _env_int("RENKO_ORB_MINUTES", 15)
+
 
 # =============================================================================
 # EMA TREND STRATEGY CONSTANTS (Tier 3)

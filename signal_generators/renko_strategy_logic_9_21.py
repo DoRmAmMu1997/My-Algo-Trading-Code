@@ -225,10 +225,10 @@ def build_renko_with_indicators(ohlc: pd.DataFrame) -> pd.DataFrame:
     - ema21
     - box_size
     """
-    # Box size is FIXED at 12.5 points. The ATR(21)-dynamic sizing that defined
-    # this variant is deliberately disabled — see git history to restore
-    # ``float(atr(ohlc, 21).iloc[-1])``.
-    box_size = 12.5
+    # Box size is FIXED at 30.0 points (no pullback re-entries; see
+    # docs/renko-box-size-study-2026-12-23.md). Previous values: 12.5 fixed,
+    # and originally ``float(atr(ohlc, 21).iloc[-1])``.
+    box_size = 30.0
     if pd.isna(box_size) or box_size <= 0:
         # ATR can be invalid during warm-up or when incoming data is malformed.
         return pd.DataFrame()
@@ -261,8 +261,15 @@ class RenkoSignalEngine:
     - RR-based exits depend on whether the trade had already reached RR >= 1.5.
     """
 
-    def __init__(self):
-        """Start with no pullback seen and no earlier trade remembered."""
+    def __init__(self, allow_pullback_reentries: bool = False):
+        """Start with no pullback seen and no earlier trade remembered.
+
+        Pullback re-entries are disabled by default (fresh entries only):
+        2022-2026 and 2024-2026 ablations showed fresh-only entries reduced
+        trade count and improved gross points/PF on both 12.5 and 30.0 bricks.
+        """
+        self.allow_pullback_reentries = bool(allow_pullback_reentries)
+
         # Bullish pullback flags.
         # These are armed while flat if price pulls below EMA 9 or EMA 21.
         self.ce_pullback_ema9 = False
@@ -431,28 +438,40 @@ class RenkoSignalEngine:
         if position is not None:
             return self._evaluate_exit(position, c, color, ema9, ema21)
 
-        # Fresh trend-following entries.
-        # Long requires green candle and close above both EMAs.
-        # Short requires red candle and close below both EMAs.
-        ce_fresh = color == "green" and c > ema9 and c > ema21
-        pe_fresh = color == "red" and c < ema9 and c < ema21
+        # EMA trend alignment filter: only trade in direction of EMA crossover.
+        ema_bullish = ema9 > ema21
+        ema_bearish = ema9 < ema21
 
-        # Pullback re-entries.
+        # Fresh trend-following entries.
+        # Long requires green candle, close above both EMAs, and EMA9 > EMA21.
+        # Short requires red candle, close below both EMAs, and EMA9 < EMA21.
+        ce_fresh = color == "green" and c > ema9 and c > ema21 and ema_bullish
+        pe_fresh = color == "red" and c < ema9 and c < ema21 and ema_bearish
+
+        # Pullback re-entries (also require EMA trend alignment).
         # Example long idea:
         # - price had dipped below an EMA earlier while flat
         # - now a green Renko candle closes back above that EMA
-        ce_re_ema9 = self.ce_pullback_ema9 and color == "green" and c > ema9
-        ce_re_ema21 = self.ce_pullback_ema21 and color == "green" and c > ema21
-        pe_re_ema9 = self.pe_pullback_ema9 and color == "red" and c < ema9
-        pe_re_ema21 = self.pe_pullback_ema21 and color == "red" and c < ema21
+        ce_re_ema9 = self.ce_pullback_ema9 and color == "green" and c > ema9 and ema_bullish
+        ce_re_ema21 = self.ce_pullback_ema21 and color == "green" and c > ema21 and ema_bullish
+        pe_re_ema9 = self.pe_pullback_ema9 and color == "red" and c < ema9 and ema_bearish
+        pe_re_ema21 = self.pe_pullback_ema21 and color == "red" and c < ema21 and ema_bearish
 
         long_reentry = ce_re_ema9 or ce_re_ema21
         short_reentry = pe_re_ema9 or pe_re_ema21
 
         # Re-entry is direction-gated by the most recently closed trade.
         # Fresh entries are not blocked by this rule.
-        allow_long_reentry = long_reentry and self.previous_trade_direction in ("", "LONG")
-        allow_short_reentry = short_reentry and self.previous_trade_direction in ("", "SHORT")
+        allow_long_reentry = (
+            self.allow_pullback_reentries
+            and long_reentry
+            and self.previous_trade_direction in ("", "LONG")
+        )
+        allow_short_reentry = (
+            self.allow_pullback_reentries
+            and short_reentry
+            and self.previous_trade_direction in ("", "SHORT")
+        )
 
         long_entry_trigger = ce_fresh or allow_long_reentry
         short_entry_trigger = pe_fresh or allow_short_reentry
