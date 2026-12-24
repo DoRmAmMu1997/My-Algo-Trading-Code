@@ -852,7 +852,22 @@ def _validate_single_epoch_unit(values: pd.Series) -> None:
         raise MarketDataValidationError(f"Dhan timestamp payload mixes epoch units: {', '.join(sorted(units))}")
 
 
-def normalize_dhan_intraday_response(resp) -> pd.DataFrame:
+def _drop_rare_impossible_candles(frame: pd.DataFrame) -> pd.DataFrame:
+    """Drop the odd candle that contradicts itself; refuse the data when there are many.
+
+    Dhan's history rarely holds one, such as a high below its own close. The history
+    downloader (`drop_impossible_candles` in `data_extractors/`) tolerates the same
+    share: up to one in a thousand is noise, more means that the answer is wrong.
+    """
+    body = frame[["open", "close"]]
+    possible = (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
+    dropped = int((~possible).sum())
+    if dropped > len(frame) / 1000:
+        raise MarketDataValidationError(f"{dropped} of {len(frame)} candles contradict themselves")
+    return frame.loc[possible].reset_index(drop=True)
+
+
+def normalize_dhan_intraday_response(resp, *, drop_impossible: bool = False) -> pd.DataFrame:
     """
     Normalize a `dhanhq.intraday_minute_data` response into a standard
     OHLC DataFrame with columns: timestamp, open, high, low, close.
@@ -867,6 +882,10 @@ def normalize_dhan_intraday_response(resp) -> pd.DataFrame:
 
     All quirks (UTC vs IST, second/ms/us epoch, etc.) are flattened here so
     the rest of the pipeline can assume one consistent schema.
+
+    One impossible candle normally rejects the whole answer, because the live feed
+    asks again two seconds later. ``drop_impossible`` is for a long history that is
+    requested once per session: there, a rare one is dropped instead.
     """
     if not isinstance(resp, dict):
         raise ValueError(f"Unexpected dhanhq response type: {type(resp).__name__}")
@@ -923,6 +942,8 @@ def normalize_dhan_intraday_response(resp) -> pd.DataFrame:
         }
     )
 
+    if drop_impossible:
+        out = _drop_rare_impossible_candles(out)
     out = validate_ohlc_frame(out)
     if len(out) < MIN_BARS:
         raise ValueError(f"Need >= {MIN_BARS} bars, got {len(out)}")
@@ -1076,8 +1097,13 @@ class DhanBrokerClient:
         exchange_segment: str,
         instrument_type: str,
         lookback_days: int = INTRADAY_LOOKBACK_DAYS,
+        *,
+        drop_impossible: bool = False,
     ) -> pd.DataFrame:
-        """Pull a rolling window of 1-minute OHLC candles for the given index."""
+        """Pull a rolling window of 1-minute OHLC candles for the given index.
+
+        ``drop_impossible``: see `normalize_dhan_intraday_response`.
+        """
         today = datetime.now().date()
         from_date = (today - timedelta(days=max(1, int(lookback_days)))).strftime("%Y-%m-%d")
         to_date = today.strftime("%Y-%m-%d")
@@ -1090,7 +1116,7 @@ class DhanBrokerClient:
             to_date=to_date,
             interval=1,
         )
-        return normalize_dhan_intraday_response(resp)
+        return normalize_dhan_intraday_response(resp, drop_impossible=drop_impossible)
 
     def fetch_ltp_map(
         self,

@@ -104,7 +104,8 @@ on. Pacing goes through the shared `RollingWindowRateLimiter`.
    ema_trend_strategy_backtest.py
    heikin_ashi_futures_5y_backtest.py
    cpr_strategy_backtest.py
-   signal_port_backtest_common.py             (candle replay shared by the 14 ATM strategies)
+   renko_live_replay_backtest.py              (Renko as the live worker trades it, with option prices)
+   signal_port_backtest_common.py             (candle replay shared by the 14 ATM strategies and Renko)
    hedged_option_selling_backtest_common.py   (the same for the two hedged sellers)
    expired_option_book.py                     (prices one exact contract from the option history)
    cpr_algo4_backtest.py        (plain replay of the live engine, spot points -- see cpr_algo4.md)
@@ -124,6 +125,13 @@ engine candle by candle. Both run against the CSVs from §2:
 ```bash
 python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"
 ```
+
+Renko has one of each kind, and they answer different questions:
+
+| `--strategy` | Trades | Bricks | Use it for |
+|---|---|---|---|
+| `renko` | the index, like a future | one chain over the whole file | comparing rule changes in index points |
+| `renko-live` | the ATM option, with slippage and charges | rebuilt every morning from the last 40 days, like the worker | what the worker would have earned |
 
 These are explicitly **reference material**. They are excluded from Ruff's
 default treatment (`E402` is allowed — they keep the deliberate

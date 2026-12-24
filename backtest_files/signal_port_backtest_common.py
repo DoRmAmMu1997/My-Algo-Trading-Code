@@ -8,10 +8,15 @@ Crossover, Bollinger Bands, Keltner Squeeze, Mean Reversion Z-score, ML
 Ensemble, Multi Timeframe, Opening Range Breakout, Parabolic SAR, RSI
 Divergence, RSI Reversal, Stochastic Oscillator, Supertrend, Volatility
 Breakout) plus the Regime Adaptive router through ONE worker factory
-(``_build_signal_gen_worker_class`` in ``nifty_multi_strategy_master.py``).
+(``_build_signal_gen_worker_class`` in ``trading_runtime/workers/signal_gen.py``).
 They differ only in the engine they plug in, so they share this harness and
 each strategy's own script (``sma_crossover_backtest.py`` ...) only names its
 engine.
+
+Renko is not one of them, but ``renko_live_replay_backtest.py`` borrows the parts
+that are the same for every option buyer: the candle loop, the fills, the costs,
+the daily loss limit and the reports. It brings its own bricks and starts at 09:15
+(``trading_start``).
 
 Every one of those engines has the same four pieces, which is what lets one
 harness drive them all:
@@ -316,6 +321,7 @@ def replay_signal_engine(
     settings: RunSettings,
     start: date | None = None,
     end: date | None = None,
+    trading_start: int = TRADING_START,
 ) -> tuple[list[Trade], dict[str, int]]:
     """Walk completed bars and act on the engine exactly as the live worker does.
 
@@ -324,8 +330,10 @@ def replay_signal_engine(
     ``book``          option premiums, or None for spot points only;
     ``make_engine``   builds a fresh engine at the start of every session (engines
                       may keep state, which must not carry overnight);
-    ``build_frame``   turns a window of bars into the engine's input frame;
-    ``make_position`` builds the strategy's position-context object.
+    ``build_frame``   turns a window of bars into the engine's input frame; None
+                      means "nothing new", and the engine is not asked;
+    ``make_position`` builds the strategy's position-context object;
+    ``trading_start`` first decision, in minutes after midnight (09:25 for the ports).
 
     Returns the finished trades and a dict of counters for the report.
     """
@@ -411,15 +419,15 @@ def replay_signal_engine(
             # engine is rebuilt -- the master is a fresh process every trading
             # day, so no engine state (an ML model, a "last signal" memory)
             # survives overnight live, and none may survive here either.
-            current_session, realized_today, last_mark_minute = session, 0.0, TRADING_START
+            current_session, realized_today, last_mark_minute = session, 0.0, trading_start
             engine = make_engine()
         if (first is not None and session < first) or (last is not None and session > last):
             continue  # outside --start/--end (bars before --start are warm-up only)
         if session == halted_session:
             continue  # the worker has stopped for the day
         decision_minute = int(bar_starts[i]) + settings.timeframe  # the bar has just completed
-        if decision_minute < TRADING_START:
-            continue  # before 09:25 the worker only waits
+        if decision_minute < trading_start:
+            continue  # before its start time the worker only waits
         # The live loop checks, in this order: max loss, then the clock, then the strategy.
         if check_max_loss(session, min(decision_minute, SQUARE_OFF), last_mark_minute):
             notes["max_loss_days"] += 1

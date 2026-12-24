@@ -27,6 +27,11 @@ One process, cooperating threads:
   **Regime Adaptive** router), two **hedged option-selling** workers (Supertrend Bullish sells puts,
   Donchian Bearish sells calls), one **Delta-0.2** hedged-spread worker,
   and one **long-strangle** worker (time-based dual-leg BUY of OTM1 CE+PE, with momentum re-entry).
+  **Renko** is the one ATM worker with candles of its own: its 30-point bricks are rare, so it loads
+  `RENKO_HISTORY_DAYS` (default 40) once per session. It decides on finished minutes only, and waits up to
+  15 seconds for a minute's official candle, because bricks built from a provisional price appear and
+  vanish again; see `docs/renko_box_size_study_2026_12_23.md`. `renko_live_replay_backtest.py` replays
+  these rules, so change both together.
   **Regime Adaptive** (ported from the MIT-licensed
   `workratananmol-hub/nifty-options-paper-trading-bot`) is one worker that switches RULE on ADX:
   opening-range breakout when trending, VWAP fade when ranging, no trade when ADX is missing. Its two
@@ -269,8 +274,8 @@ data_extractors/                                   # DhanHQ downloaders (shared 
                                                    #   are RELATIVE (ATM+/-n), not contracts, and the expiry
                                                    #   date is derived rather than returned by the API
 backtest_files/                                    # backtesting.py backtests (+ subhamoy_strategies/), plus
-                                                   #   replay backtests: the 14 ATM ports share
-                                                   #   signal_port_backtest_common.py, the two hedged sellers
+                                                   #   replay backtests: the 14 ATM ports and Renko's live replay
+                                                   #   share signal_port_backtest_common.py, the two hedged sellers
                                                    #   hedged_option_selling_backtest_common.py; option
                                                    #   premiums come from expired_option_book.py. Long Strangle,
                                                    #   Delta-0.2 and SL Hunting have none. MEASURED RESULTS

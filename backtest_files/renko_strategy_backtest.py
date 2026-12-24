@@ -7,10 +7,15 @@ Flow:
 3. Build Renko candles + EMA indicators using shared logic file.
 4. Ask shared signal engine for entry/exit decisions.
 5. Restrict fresh entries to the allowed intraday window (09:15 to before 15:15).
-6. Block fresh entries during the midday no-trade window (11:00 AM to 1:30 PM).
+6. Block fresh entries during the midday no-trade window (11:30 AM to 1:00 PM).
 7. Force square-off any open position at/after 15:15 each day.
-8. Enforce daily max-loss cap (2% of capital); halt for that day if breached.
+8. Enforce daily max-loss cap (3% of capital); halt for that day if breached.
 9. Save stats, trades, and daily equity.
+
+This script trades the INDEX like a future and keeps one chain of bricks over the
+whole file, so its result is not what the live worker would have earned. For that,
+use `renko_live_replay_backtest.py` (`--strategy renko-live`): it buys the ATM
+option, pays slippage and charges, and rebuilds the bricks every morning.
 
 Beginner mental model:
 - `load_ohlc_data()` prepares clean historical candles.
@@ -56,9 +61,9 @@ DATA_PATH = os.path.join(_REPO_ROOT, "backtest_outputs", "nifty_renko_futures_5y
 OUTPUT_DIR = os.path.join(_REPO_ROOT, "backtest_outputs")
 LOG_FILE = os.path.join(OUTPUT_DIR, "nifty_renko_futures_5y_backtest.log")
 
-# Starting capital: 2.5 lakh INR
+# Starting capital: 6 lakh INR
 STARTING_CAPITAL = 600000
-# Lot size and quantity (1 lot)
+# Lot size and quantity (3 lots)
 LOT_SIZE = 65
 LOTS = 3
 POSITION_SIZE = LOT_SIZE * LOTS
@@ -262,7 +267,7 @@ class NiftyRenkoFutures5YStrategy(Strategy):
 
     def _can_afford_entry(self, entry_price: float):
         """
-        Check if a new 1-lot entry is affordable using current running equity.
+        Check if a new entry (`LOTS` lots) is affordable using current running equity.
 
         Returns:
             (can_enter, effective_margin, required_margin, equity, notional)
@@ -305,13 +310,13 @@ class NiftyRenkoFutures5YStrategy(Strategy):
 
         Sequence:
         - Enforce intraday time rules (entry window, midday entry block, and 3:15 square-off)
-        - Enforce per-day max loss cap (2% of capital)
+        - Enforce per-day max loss cap (3% of capital)
         - Warm-up check
         - Rebuild Renko + indicators from history so far (shared utility)
         - Process one fresh Renko candle only once
         - Ask shared signal engine for one decision
         - If in trade: only process exit decisions
-        - If flat: process entry decisions only outside 11:00-13:30 (subject to margin rules)
+        - If flat: process entry decisions only outside 11:30-13:00 (subject to margin rules)
         """
         # Safety: if engine is flat but local state wasn't cleared, reset it.
         if not self.position and self.trade_direction:

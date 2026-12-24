@@ -295,6 +295,19 @@ class TestStartupLiveExposureWiring(unittest.TestCase):
 
         self.assertIn("RENKO_TRADING_START_HOUR is not numeric", errors)
 
+    def test_renko_settings_that_would_disarm_a_guard_are_refused_for_live(self):
+        """Paper replaces or blocks a bad value; live must not start with one at all."""
+        worker = MagicMock(lots=1, max_loss=5500.0)
+        for name, bad_values in {
+            "RENKO_ORB_MINUTES": ("0", "-15", "7.5", "fifteen"),
+            "RENKO_HISTORY_DAYS": ("0", "91", "forty"),
+        }.items():
+            for raw in bad_values:
+                with self.subTest(name=name, raw=raw), patch.dict(os.environ, {name: raw}):
+                    self.assertTrue(any(name in error for error in master_file._live_config_errors(worker, "RENKO")))
+            with self.subTest(name=name, raw="15"), patch.dict(os.environ, {name: "15"}):
+                self.assertFalse(any(name in error for error in master_file._live_config_errors(worker, "RENKO")))
+
     def test_option_ltp_freshness_bound_is_strictly_validated_for_live(self):
         """A non-finite or non-positive global bound cannot disable stale-price safety."""
         worker = self._Worker("Renko")

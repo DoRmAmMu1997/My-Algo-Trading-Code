@@ -14,6 +14,7 @@ Runs from 6-11 December 2026 on NIFTY data from November 2021 to early December 
 
 **In short:**
 - **All 16 strategies that buy ATM options lost money after costs**, and would have lost even without brokerage and taxes. Six of them did gain index points. An ATM option captures only part of an index move and loses value with time, and every trade pays slippage.
+- **Renko lost a little** (PF 0.96) with its new 30-point bricks, measured with a nearer option than the bot buys. Keep it on paper.
 - **Both hedged option sellers lost a little** (PF 0.93).
 - **BTST and the Trend-Day Rider made money in every year tested**, but both were weakest in 2025 and 2026.
 - **CPR Algo 1 made money on a futures-style test.** That test does not price options, which is what the live worker buys.
@@ -42,6 +43,19 @@ One lot (65), buying the ATM option of the second-nearest weekly expiry like the
 | Mean Reversion Z-Score | `mean-reversion-zscore` | 3,054 | −12,082 | 0.81 | −₹9,14,835 | 50.4% | 0.56 | ₹9,17,172 |
 
 The daily loss limit was ₹5,500 for Opening Strike and CPR Algo 3, and ₹18,000 for the rest. A few trades had no option price (at most 63 per strategy); they count in spot points but not in rupees.
+
+## Renko (30-point bricks)
+
+Run on 24 December 2026 for 15 December 2021 to 23 December 2026: one lot (65), the same costs as above, and Renko's own daily loss limit of ₹5,500. It replays the live worker: 40 days of candles, finished minutes only. The optional midday window (`RENKO_NO_TRADE_*`, empty by default) is not included.
+
+**These rows use the current week's ATM option.** The bot buys the second-nearest expiry, for which complete prices were not available. The current-week option loses value faster, so do not compare the rupees directly with the table above.
+
+| Settings of `--strategy renko-live` | Trades | Spot points | Spot PF | Net P&L | Win rate | PF | Max drawdown |
+|---|---|---|---|---|---|---|---|
+| Live defaults | 1,967 | +10,715 | 1.19 | −₹1,00,075 | 34.6% | 0.96 | ₹2,60,736 |
+| With the opening-range filter: `--orb-minutes 15` | 1,264 | +8,775 | 1.25 | −₹1,14,578 | 36.1% | 0.92 | ₹1,82,695 |
+
+Renko has gained index points in every year so far, but slippage and charges of about ₹130 per trade turn that into a loss. Of these trades, 25 and 13 had no option price; they count in spot points only. To repeat a run, add `--start 2021-12-15 --options-dir backtest_outputs/expired_options/nifty`. How the brick size was chosen is in the [brick-size study](../docs/renko_box_size_study_2026_12_23.md).
 
 ## Strategies that sell a hedged option
 
@@ -131,6 +145,8 @@ Net P&L for one lot, in thousands of rupees (+84 means a profit of about ₹84,0
 | Regime Adaptive | −28 | −148 | −164 | −257 | −270 | −295 |
 | RSI Reversal | −20 | −106 | −89 | −144 | −87 | −71 |
 | Mean Reversion Z-Score | −31 | −250 | −92 | −183 | −169 | −189 |
+| Renko (current-week option; from 15 Dec 2021 to 23 Dec 2026) | +16 | +4 | +46 | −10 | −120 | −35 |
+| Renko with the opening-range filter (same) | −1 | −7 | +1 | +22 | −100 | −30 |
 | Supertrend Bullish (sells puts) | +8 | +24 | −75 | −8 | −41 | −33 |
 | Donchian Bearish (sells calls) | +23 | −56 | −45 | −12 | −24 | −30 |
 | BTST (live settings) | +50 | +118 | +59 | +84 | +13 | +7 |
@@ -140,7 +156,7 @@ Net P&L for one lot, in thousands of rupees (+84 means a profit of about ₹84,0
 | Strategy | Status |
 |---|---|
 | EMA Trend | Only a three-month sample (Sep-Dec 2026, futures-style): 816 trades, +13.0% return, PF 1.08, max drawdown −16.2%. Too short to judge the strategy. |
-| Renko, Heikin Ashi, Profit Shooter, Goldmine, Money Machine | A backtest script exists, but no result is on record. |
+| Heikin Ashi, Profit Shooter, Goldmine, Money Machine | A backtest script exists, but no result is on record. |
 | Long Strangle, Delta-0.2 | No backtest script yet. |
 | SL Hunting AI Agent | No backtest: a model makes the decisions. Its trade journal is the record. |
 
@@ -171,9 +187,9 @@ Any other flag goes straight to the script, for example `--start 2025-01-01 --en
 |---|---|---|
 | `nifty/` | `python algo.py fetch-expired-options --index nifty --lookback 5y` | BTST, Trend-Day Rider, the hedged sellers, CPR Algo 3 |
 | `nifty_next/` | the same, plus `--expiry-code 2 --output-dir backtest_outputs/expired_options/nifty_next` | BTST on expiry days |
-| `nifty_next_all/` | the same, plus `--expiry-code 2 --strike-range 5 --output-dir backtest_outputs/expired_options/nifty_next_all` | the 14 shared-harness strategies, Opening Strike, CPR Algo 3 |
+| `nifty_next_all/` | the same, plus `--expiry-code 2 --strike-range 5 --output-dir backtest_outputs/expired_options/nifty_next_all` | the 14 shared-harness strategies, Renko (`renko-live`), Opening Strike, CPR Algo 3 |
 
-Without `nifty_next_all/`, the 14 shared-harness strategies still report spot points.
+Without `nifty_next_all/`, the 14 shared-harness strategies and `renko-live` still report spot points.
 
 ## Where the results go
 
@@ -197,7 +213,7 @@ There are three kinds of script:
 
 | File | Strategy |
 |---|---|
-| `renko_strategy_backtest.py` | Renko with 9/21 EMA |
+| `renko_strategy_backtest.py` | Renko with 9/21 EMA. For the live rules with option prices use `renko_live_replay_backtest.py` |
 | `ema_trend_strategy_backtest.py` | 4/11/18 EMA trend with an ADX filter |
 | `heikin_ashi_futures_5y_backtest.py` | Heikin Ashi with Bollinger Bands (has its own copy of the rules) |
 | `profit_shooter_backtest.py` | Profit Shooter; `--dataset` picks NIFTY, BANKNIFTY or FINNIFTY |
@@ -210,6 +226,7 @@ There are three kinds of script:
 | File | Strategy |
 |---|---|
 | 14 short scripts: Bollinger Bands, Keltner Squeeze, Mean Reversion Z-Score, ML Ensemble, Multi-Timeframe, Opening Range Breakout, Parabolic SAR, Regime Adaptive, RSI Divergence, RSI Reversal, SMA Crossover, Stochastic, Supertrend, Volatility Breakout | One per ATM strategy; the work is done in `signal_port_backtest_common.py` |
+| `renko_live_replay_backtest.py` | Renko as the live worker trades it: 40 days of candles, finished minutes only; `--orb-minutes 15` adds the opening-range filter |
 | `opening_strike_pcr_backtest.py` | Opening Strike PCR/VWAP/ATR; also reads option open interest |
 | `cpr_algo3_backtest.py` | CPR Algo 3: the index plus an ITM call and an ITM put |
 | `cpr_algo4_backtest.py` | CPR Algo 4, in spot points |
@@ -221,7 +238,7 @@ There are three kinds of script:
 
 | File | What it does |
 |---|---|
-| `signal_port_backtest_common.py` | Candle replay, session rules, costs and reports for the 14 ATM strategies |
+| `signal_port_backtest_common.py` | Candle replay, session rules, costs and reports for the 14 ATM strategies and the Renko replay |
 | `hedged_option_selling_backtest_common.py` | The same for the two hedged sellers |
 | `expired_option_book.py` | Finds the price of one exact contract in the option history |
 | `subhamoy_strategies/subhamoy_backtest_common.py` | Shared code for Goldmine and Money Machine |

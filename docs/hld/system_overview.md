@@ -142,12 +142,14 @@ silently affect order placement, or vice versa.
  │  │    └─ AtmSingleLegStrategyWorker ── Renko, EMA, HeikinAshi,            │  │
  │  │        │                            ProfitShooter, OpeningStrike,      │  │
  │  │        │                            CPR, CPRAlgo3, CPRAlgo4, CPR AI,   │  │
+ │  │        │                            SL Hunting AI (optional),          │  │
  │  │        │                            + 14 factory-built ports           │  │
  │  │        └─ NextOpenAtmStrategyWorker ── Goldmine, MoneyMachine          │  │
- │  │    ├─ SupertrendBullishWorker / DonchianBearishWorker (hedged puts)    │  │
+ │  │    ├─ SupertrendBullishWorker    (sells puts, hedged)                  │  │
+ │  │    ├─ DonchianBearishWorker      (sells calls, hedged)                 │  │
  │  │    ├─ Delta20HedgedSpreadWorker  (4-leg spread)                        │  │
  │  │    ├─ LongStrangleWorker         (dual-leg OTM basket)                 │  │
- │  │    └─ SLHuntingAIWorker          (optional, Claude)                    │  │
+ │  │    └─ BTSTWorker                 (optional, holds overnight)           │  │
  │  └───────────────┬─────────────────────────────────┬──────────────────────┘  │
  │                  │ enter_position/exit_position    │ event dicts             │
  │                  ▼                                 ▼                         │
@@ -164,7 +166,9 @@ silently affect order placement, or vice versa.
         ├─ kotak_api/kotak_execution.py
         ├─ shoonya_api/shoonya_execution.py   (+ vendored NorenApi.py)
         ├─ flattrade_api/flattrade_execution.py
-        └─ dhan_api/dhan_execution.py
+        ├─ dhan_api/dhan_execution.py
+        ├─ zerodha_api/zerodha_execution.py
+        └─ mstock_api/mstock_execution.py
 ```
 
 Shared, broker-neutral primitives live in `dependencies/` and are deliberately
@@ -184,7 +188,7 @@ repository (90%; see [`../lld/testing_and_ci.md`](../lld/testing_and_ci.md)):
 | `order_splitting.py` | Split oversized orders into exchange-legal chunks |
 | `secret_redaction.py` | Scrub credentials from logs, crash reports, alerts and journals |
 | `hidden_prompt.py` | Ask for a password or login code without showing it on the screen |
-| `diagnostic_preflight.py` | Local checks shared by the four broker diagnostics |
+| `diagnostic_preflight.py` | Local checks shared by the six broker diagnostics |
 
 ---
 
@@ -213,6 +217,12 @@ repository (90%; see [`../lld/testing_and_ci.md`](../lld/testing_and_ci.md)):
                                                        └─► poll status → typed OrderResult
                                                              └─► execution_ledger applies filled qty
 ```
+
+A few workers also fetch candles of their own, because the shared 7-day NIFTY frame is
+not enough for them: CPR Algo 3 (two option charts), SL Hunting (BankNIFTY) and Renko
+(40 days of NIFTY, once per session; see
+[`../lld/strategy_workers.md`](../lld/strategy_workers.md) §5.1). A request that fails
+affects only the worker that made it.
 
 The critical property of this loop is that **every gate fails closed**. A
 missing quote, a malformed candle, a malformed size multiplier, an unknown

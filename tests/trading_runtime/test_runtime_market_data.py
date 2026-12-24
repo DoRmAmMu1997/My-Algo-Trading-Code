@@ -445,6 +445,20 @@ class TestNormalizeDhanResponse(unittest.TestCase):
         with self.assertRaises(master_file.MarketDataValidationError):
             master_file.normalize_dhan_intraday_response(resp)
 
+    def test_a_rare_impossible_candle_is_dropped_only_when_the_caller_allows_it(self):
+        """Long history may lose one; the live feed must keep refusing the whole answer."""
+        def answer(bad_rows):
+            resp = self._make_dict_resp(2_000)
+            for i in range(bad_rows):
+                resp["data"]["high"][3 + i] = resp["data"]["close"][3 + i] - 1.0
+            return resp
+
+        with self.assertRaises(master_file.MarketDataValidationError):
+            master_file.normalize_dhan_intraday_response(answer(1))
+        self.assertEqual(len(master_file.normalize_dhan_intraday_response(answer(1), drop_impossible=True)), 1_999)
+        with self.assertRaises(master_file.MarketDataValidationError):
+            master_file.normalize_dhan_intraday_response(answer(3), drop_impossible=True)
+
     def test_normalize_rejects_mixed_epoch_units(self):
         """One millisecond value among second epochs cannot corrupt the whole timeline."""
         resp = self._make_dict_resp(master_file.MIN_BARS + 1)

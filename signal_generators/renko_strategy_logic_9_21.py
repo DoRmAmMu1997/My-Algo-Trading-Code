@@ -12,6 +12,15 @@ Public API parity with the original file:
 3. The key signal-engine method names are the same.
 4. This lets caller files switch imports with minimal code changes.
 
+What a Renko brick is:
+- A normal candle covers one minute, whatever the price did. A Renko brick covers
+  one price move of 30 points, however long that took.
+- Example: the last brick closed at 25,000 after a rise. The next green brick
+  appears when a 1-minute close reaches 25,030. A red one needs 24,940: the price
+  must first give back the whole last brick (down to 24,970) and then 30 points more.
+- Small moves back and forth therefore print nothing, which is the point of Renko:
+  a quiet hour may add no brick, a fast minute several at once.
+
 Beginner quick-start:
 1. Pass normal OHLC candles to `build_renko_with_indicators(...)`.
 2. This file will build Renko candles and add `ema9` and `ema21`.
@@ -28,8 +37,11 @@ Why this file exists:
 What this file contains:
 1. ATR utility.
 2. Renko builder utility.
-3. Renko + indicator builder using ATR(21) as box size.
+3. Renko + indicator builder with a fixed brick size of 30 points.
 4. Stateful signal engine for entries, re-entries, and exits.
+
+Who uses it: the live `RenkoStrategyWorker` (`trading_runtime/workers/atm.py`) and
+both Renko backtests in `backtest_files/`. A change here changes all three.
 """
 
 from dataclasses import dataclass
@@ -95,8 +107,9 @@ def atr(df: pd.DataFrame, period: int = 21) -> pd.Series:
     - A higher ATR produces larger Renko box sizes.
     - A lower ATR produces smaller Renko box sizes.
 
-    In this variant, `build_renko_with_indicators()` uses the latest ATR(21)
-    value as the Renko box size.
+    Not used at the moment: `build_renko_with_indicators()` first took its box
+    size from here and now has a fixed one. The function stays for callers that
+    want to size their own bricks with `build_renko_from_close()`.
     """
     values = talib.ATR(
         df["high"].to_numpy(dtype=float),
@@ -212,10 +225,14 @@ def build_renko_with_indicators(ohlc: pd.DataFrame) -> pd.DataFrame:
     Convert OHLC candles into Renko candles plus EMA indicators.
 
     Steps:
-    1. Compute ATR(21).
-    2. Use the latest ATR value as Renko box size.
-    3. Build Renko bricks from close prices.
-    4. Add EMA(9) and EMA(21) on Renko close.
+    1. Build Renko bricks of 30 points from the close prices.
+    2. Add EMA(9) and EMA(21) on the Renko closes.
+
+    Two things to know before calling it:
+    - Every brick starts where the one before it ended, so the bricks depend on the
+      FIRST candle passed in. A different start date gives different bricks.
+    - The averages count bricks, not minutes: EMA(21) needs 21 bricks, which is about
+      630 points of movement and can take days.
 
     Output columns include:
     - timestamp
@@ -225,10 +242,12 @@ def build_renko_with_indicators(ohlc: pd.DataFrame) -> pd.DataFrame:
     - ema21
     - box_size
     """
-    # Box size is FIXED at 12.5 points. The ATR(21)-dynamic sizing that defined
-    # this variant is deliberately disabled — see git history to restore
-    # ``float(atr(ohlc, 21).iloc[-1])``.
-    box_size = 12.5
+    # Box size is FIXED at 30.0 points (no pullback re-entries; see
+    # docs/renko_box_size_study_2026_12_23.md). Previous values: 12.5 fixed,
+    # and originally ``float(atr(ohlc, 21).iloc[-1])``.
+    # The initial stop is two bricks away (see `evaluate_candle`), so a bigger brick
+    # also means a bigger loss per losing trade: about 60 index points at this size.
+    box_size = 30.0
     if pd.isna(box_size) or box_size <= 0:
         # ATR can be invalid during warm-up or when incoming data is malformed.
         return pd.DataFrame()
@@ -261,8 +280,18 @@ class RenkoSignalEngine:
     - RR-based exits depend on whether the trade had already reached RR >= 1.5.
     """
 
-    def __init__(self):
-        """Start with no pullback seen and no earlier trade remembered."""
+    def __init__(self, allow_pullback_reentries: bool = False):
+        """Start with no pullback seen and no earlier trade remembered.
+
+        Pullback re-entries are disabled by default (fresh entries only):
+        2022-2026 and 2024-2026 ablations showed fresh-only entries reduced
+        trade count and improved gross points/PF on both 12.5 and 30.0 bricks.
+
+        Fresh entry: a brick beyond BOTH averages. Re-entry: after a dip, a brick
+        back beyond only ONE of them, so it comes earlier in the move.
+        """
+        self.allow_pullback_reentries = bool(allow_pullback_reentries)
+
         # Bullish pullback flags.
         # These are armed while flat if price pulls below EMA 9 or EMA 21.
         self.ce_pullback_ema9 = False
@@ -407,6 +436,13 @@ class RenkoSignalEngine:
 
         Output:
         - `RenkoDecision` with action and relevant payload fields
+
+        Example of a long entry: a green brick closes at 25,130, above EMA9 (25,080)
+        and EMA21 (25,040), and EMA9 is above EMA21. The brick before it ran from
+        25,070 to 25,100, so the stop is its low, 25,070: 60 points, two bricks.
+
+        Call it once per NEW brick. The caller must not ask again about a brick it has
+        already acted on, or a trade that was just stopped out would open again.
         """
         # We need at least 3 rows so stop anchoring and state logic are safe.
         # If the caller passes too little data, safest output is HOLD.
@@ -431,28 +467,42 @@ class RenkoSignalEngine:
         if position is not None:
             return self._evaluate_exit(position, c, color, ema9, ema21)
 
-        # Fresh trend-following entries.
-        # Long requires green candle and close above both EMAs.
-        # Short requires red candle and close below both EMAs.
-        ce_fresh = color == "green" and c > ema9 and c > ema21
-        pe_fresh = color == "red" and c < ema9 and c < ema21
+        # EMA trend alignment filter: only trade in direction of EMA crossover.
+        # In a falling market one strong green brick can close above both averages while
+        # the fast one is still below the slow one. That is a bounce, not a new uptrend.
+        ema_bullish = ema9 > ema21
+        ema_bearish = ema9 < ema21
 
-        # Pullback re-entries.
+        # Fresh trend-following entries.
+        # Long requires green candle, close above both EMAs, and EMA9 > EMA21.
+        # Short requires red candle, close below both EMAs, and EMA9 < EMA21.
+        ce_fresh = color == "green" and c > ema9 and c > ema21 and ema_bullish
+        pe_fresh = color == "red" and c < ema9 and c < ema21 and ema_bearish
+
+        # Pullback re-entries (also require EMA trend alignment).
         # Example long idea:
         # - price had dipped below an EMA earlier while flat
         # - now a green Renko candle closes back above that EMA
-        ce_re_ema9 = self.ce_pullback_ema9 and color == "green" and c > ema9
-        ce_re_ema21 = self.ce_pullback_ema21 and color == "green" and c > ema21
-        pe_re_ema9 = self.pe_pullback_ema9 and color == "red" and c < ema9
-        pe_re_ema21 = self.pe_pullback_ema21 and color == "red" and c < ema21
+        ce_re_ema9 = self.ce_pullback_ema9 and color == "green" and c > ema9 and ema_bullish
+        ce_re_ema21 = self.ce_pullback_ema21 and color == "green" and c > ema21 and ema_bullish
+        pe_re_ema9 = self.pe_pullback_ema9 and color == "red" and c < ema9 and ema_bearish
+        pe_re_ema21 = self.pe_pullback_ema21 and color == "red" and c < ema21 and ema_bearish
 
         long_reentry = ce_re_ema9 or ce_re_ema21
         short_reentry = pe_re_ema9 or pe_re_ema21
 
         # Re-entry is direction-gated by the most recently closed trade.
         # Fresh entries are not blocked by this rule.
-        allow_long_reentry = long_reentry and self.previous_trade_direction in ("", "LONG")
-        allow_short_reentry = short_reentry and self.previous_trade_direction in ("", "SHORT")
+        allow_long_reentry = (
+            self.allow_pullback_reentries
+            and long_reentry
+            and self.previous_trade_direction in ("", "LONG")
+        )
+        allow_short_reentry = (
+            self.allow_pullback_reentries
+            and short_reentry
+            and self.previous_trade_direction in ("", "SHORT")
+        )
 
         long_entry_trigger = ce_fresh or allow_long_reentry
         short_entry_trigger = pe_fresh or allow_short_reentry
