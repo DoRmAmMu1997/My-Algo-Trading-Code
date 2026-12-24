@@ -15,6 +15,7 @@ component folder's own `README.md`.
 | [`hld/`](hld/) | One high-level design covering the whole repository | First. Start with [`hld/system_overview.md`](hld/system_overview.md). |
 | [`lld/`](lld/) | One low-level design per component | When changing that component. |
 | [`adr/`](adr/) | Architecture Decision Records — the *why* behind decisions already baked in | Before proposing to reverse one. |
+| [`renko_box_size_study_2026_12_23.md`](renko_box_size_study_2026_12_23.md) | How Renko's 30-point bricks were chosen, and what the live worker earns with them | Before changing Renko's brick size, history or filters. |
 | `superpowers/` | Per-session agent plans and specs. **Untracked** (`.gitignore`). | Never — it is a working scratchpad, not product documentation. |
 
 ## Reading order for a new contributor

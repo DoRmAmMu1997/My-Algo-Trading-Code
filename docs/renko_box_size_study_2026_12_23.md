@@ -79,6 +79,9 @@ the trades of this backtest.
   prices. Keep it on paper until it does.
 - With enough candles, bricks from 25 to 40 points all did clearly better than 12.5 in spot points, so 30 is not
   a single lucky value.
+- The replay reads Dhan's official candles. The live feed builds a minute from ticks first and corrects it a few
+  seconds later, so the worker waits for the corrected candle (at most 15 seconds). A one-year simulation without
+  that wait had 16 to 50 bricks that vanished again and 5 to 15 extra trades on top of 486.
 
 Repeat it with `python algo.py backtest --strategy renko-live --start 2021-12-15 --options-dir
 backtest_outputs/expired_options/nifty`, plus `--orb-minutes 15` or `--history-days 7`. The old rules were run with

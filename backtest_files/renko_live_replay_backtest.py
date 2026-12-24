@@ -22,6 +22,13 @@ The worker buys the ATM option of the second-nearest weekly expiry. Without the
 prices the trades with the CURRENT week's option instead. That option loses value
 faster, so read such a result as an indication.
 
+Not modelled: the optional midday window (``RENKO_NO_TRADE_*``, empty by default)
+and the few seconds the live worker waits for a minute's official candle. The
+trades here fill at the open of the next minute.
+
+Terms used below: a "session" is a trading day written as a day number, and a
+"minute" is minutes after midnight (09:15 = 555), as in the shared harness.
+
 Run:  python algo.py backtest --strategy renko-live
 Outputs: backtest_outputs/nifty_renko_live_trades.csv, _daily.csv, _summary.txt
 """
@@ -97,20 +104,31 @@ class RenkoReplay:
         return MINIMUM_BRICKS
 
     def build_frame(self, window: pd.DataFrame) -> pd.DataFrame | None:
-        """The bricks known after the newest candle of ``window``; None if none is new."""
+        """The bricks known after the newest candle of ``window``; None if none is new.
+
+        Only the POSITION of ``window``'s last candle is used. The harness passes its
+        usual 7 days, which are too few for these bricks, so the longer history is cut
+        out of ``self.spot`` instead.
+        """
 
         self.at = int(window.index[-1])
         session = int(self.sessions[self.at])
         if session != self.session:
+            # A new day: build its bricks once. Nothing has been shown to the engine yet,
+            # so the first call returns bricks even when today has not added one -- the
+            # live worker also looks at yesterday's newest brick then.
             self.session, self.seen = session, 0
             first = int(np.searchsorted(self.sessions, session - self.history_days))
             last = int(np.searchsorted(self.sessions, session, side="right"))
             closes = self.spot["close"].to_numpy()[first:last]
+            # A brick copies the "timestamp" of the candle that finished it. Row numbers in
+            # place of times make that a direct answer to "known since which candle?".
             candles = pd.DataFrame({"timestamp": np.arange(first, last), "close": closes})
             # A brick and its averages depend only on earlier candles, so the whole day
             # can be built at once and then revealed minute by minute.
             self.bricks = RENKO.build_renko_with_indicators(candles)
             self.formed_at = self.bricks["timestamp"].to_numpy() if len(self.bricks) else np.array([], dtype=int)
+        # ``formed_at`` is sorted, so this counts the bricks finished at or before this candle.
         known = int(np.searchsorted(self.formed_at, self.at, side="right"))
         if known == self.seen:
             return None
@@ -138,6 +156,7 @@ class RenkoReplay:
         in_range = (minutes >= SESSION_OPEN) & (minutes < SESSION_OPEN + self.orb_minutes)
         if int(in_range.sum()) != self.orb_minutes:
             return False  # not over yet, or a minute is missing
+        # The close decides, not the high or low: a short spike beyond the range is no breakout.
         close = float(today["close"].iloc[-1])
         if action == "ENTER_LONG":
             return close > float(today.loc[in_range, "high"].max())
@@ -172,9 +191,12 @@ def run(argv: list[str] | None = None) -> int:
 
     start: date | None = _as_date(args.start)
     end: date | None = _as_date(args.end)
+    # Load the history of the first day too: its bricks need the days before ``--start``.
     spot = load_spot(Path(args.data), start - timedelta(days=args.history_days) if start else None, end)
     book = load_option_book(args, spot)
     replay = RenkoReplay(spot, args.history_days, args.orb_minutes)
+    # The harness walks the candles, fills the trades and applies the daily loss limit and the
+    # 15:15 square-off. The replay object only answers "which bricks?" and "what would Renko do?".
     trades, notes = replay_signal_engine(
         spot, SpotTape(spot), book,
         make_engine=replay.new_day_engine, build_frame=replay.build_frame, make_position=make_position,

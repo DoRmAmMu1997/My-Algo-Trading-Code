@@ -2,7 +2,7 @@
 
 **Owns:** `BasePaperStrategyWorker`, `AtmSingleLegStrategyWorker`,
 `NextOpenAtmStrategyWorker`, the hedged/spread/strangle workers, and
-`_build_signal_gen_worker_class` (master file) · `signal_generators/`
+`_build_signal_gen_worker_class` (all in `trading_runtime/workers/`) · `signal_generators/`
 **Depends on:** [`market_data.md`](market_data.md), [`risk_and_safety.md`](risk_and_safety.md), [`execution_and_brokers.md`](execution_and_brokers.md)
 
 ---
@@ -32,7 +32,7 @@ threading.Thread
      │   │                             ── strike + expiry resolution
      │   │                             ── spread gate, sizing, stop/target
      │   │
-     │   ├─ RenkoStrategyWorker
+     │   ├─ RenkoStrategyWorker        (loads its own longer candle history, §5.1)
      │   ├─ EMATrendStrategyWorker
      │   ├─ HeikinAshiStrategyWorker
      │   ├─ ProfitShooterStrategyWorker
@@ -41,6 +41,7 @@ threading.Thread
      │   ├─ CPRAlgo3StrategyWorker     (multi-instrument: spot + ITM CE + ITM PE)
      │   ├─ CPRAlgo4StrategyWorker     (Intraday SRSI VWAP — see cpr_algo4.md)
      │   ├─ CPRAIWorker                (optional — see cpr_codex_ai_agent.md)
+     │   ├─ SLHuntingAIWorker          (optional — see sl_hunting_ai_agent.md)
      │   ├─ 14 factory-built ports     (_build_signal_gen_worker_class)
      │   │                              13 TradingBot ports + Regime Adaptive
      │   └─ NextOpenAtmStrategyWorker  signal on a completed bar, ENTER at the
@@ -48,10 +49,10 @@ threading.Thread
      │       └─ MoneyMachineStrategyWorker
      │
      ├─ SupertrendBullishWorker        hedged puts (main + protective leg)
-     ├─ DonchianBearishWorker          hedged puts
+     ├─ DonchianBearishWorker          hedged calls (main + protective leg)
      ├─ Delta20HedgedSpreadWorker      4-leg hedged spread
      ├─ LongStrangleWorker             time-based dual-leg OTM1 CE+PE buy
-     └─ SLHuntingAIWorker              optional — see sl_hunting_ai_agent.md
+     └─ BTSTWorker                     optional, holds overnight (ADR-0024)
 ```
 
 `SLHuntingAIWorker` is defined only when its optional dependencies imported
@@ -137,23 +138,46 @@ runs and you silence strategies individually. Live trading is the opposite —
 default off, and it needs two flags. The asymmetry is intentional (see
 [ADR-0004](../adr/0004_paper_by_default_double_gate.md)).
 
----
-
 ### 5.1 Renko loads its own candles
 
 `RenkoStrategyWorker` needs 60 bricks before it trades. A brick is 30 points, so the shared
 `INTRADAY_LOOKBACK_DAYS` window (7 days) usually holds only about 40. The worker therefore fetches
 `RENKO_HISTORY_DAYS` (default 40) once per session and adds today's candles from the shared store.
 
+```
+ Dhan REST, once per session          SharedMarketDataStore, every poll
+ candles of earlier days              today's candles that are final
+              └───────────────┬───────────────┘
+                              ▼
+              30-point bricks + EMA(9) and EMA(21)
+                              ▼
+          a new brick? ── no ──► sleep   (one brick = one decision)
+                              ▼ yes
+        in a trade: exit rules only  ·  flat: entry rules, then the filters
+```
+
 - **Only finished minutes count.** Bricks from the running minute vanish again when the price turns
   back, and the worker then buys and sells the same signal repeatedly.
+- **A finished minute waits for its official candle**, for the same reason: the candle built from ticks
+  can differ slightly from the official one ([`market_data.md`](market_data.md) §3.2). If the official
+  one is not in after 15 seconds, the worker uses what it has, so an exit is never held up for longer.
 - **The first look comes after 09:15 has closed.** After an overnight gap, yesterday's last brick
   points the wrong way.
 - **No history, no trades.** A failed fetch is logged and repeated every 30 seconds. The worker does
   not fall back to the short window, because the later switch would redraw every brick. The daily loss
   limit and the 15:15 square-off do not depend on it.
 
+Two optional filters refuse new trades, never exits:
+
+| Setting | Default | Effect |
+|---|---|---|
+| `RENKO_USE_ORB_FILTER`, `RENKO_ORB_MINUTES` | off, 15 | A long needs a close above the range of the first 15 minutes, a short a close below it. A missing minute in that range blocks the trade. |
+| `RENKO_NO_TRADE_START_*`, `RENKO_NO_TRADE_END_*` | 12:30 to 12:30 | No new trades between the two times. The default window is empty. |
+
 The measurements are in [`../renko_box_size_study_2026_12_23.md`](../renko_box_size_study_2026_12_23.md).
+`backtest_files/renko_live_replay_backtest.py` replays these rules, except for the midday window.
+
+---
 
 ## 6. Multi-leg workers
 
@@ -161,7 +185,7 @@ Three workers manage baskets rather than a single option:
 
 | Worker | Legs | Notes |
 |---|---|---|
-| `SupertrendBullishWorker`, `DonchianBearishWorker` | main + protective put | Hedge sized and closed with the main leg. |
+| `SupertrendBullishWorker`, `DonchianBearishWorker` | sold main leg + bought hedge (puts for Supertrend, calls for Donchian) | Hedge sized and closed with the main leg. |
 | `Delta20HedgedSpreadWorker` | 4 | `<PREFIX>_MAX_LOSS_PER_LOT` is deliberately **not** scaled by the size multiplier — the total already inherits it. |
 | `LongStrangleWorker` | OTM1 CE + OTM1 PE | Time-based dual-leg BUY with momentum re-entry. |
 
@@ -190,7 +214,7 @@ can never take the same signal twice. See [`regime_adaptive.md`](regime_adaptive
 
 | Suite | Covers |
 |---|---|
-| `tests/test_nifty_multi_strategy_master.py` | Worker construction, the loop, entry/exit routing, risk checks, factory output |
+| `tests/trading_runtime/workers/` | One file or more per worker module: construction, the loop, entry/exit routing, risk checks, factory output. Renko's candles and filters are in `test_runtime_worker_atm.py` |
 | `tests/signal_generators/test_deterministic_strategy_safety.py` | Shared safety properties across the deterministic strategies |
 | `tests/signal_generators/test_trading_bot_ports.py` | The 13 ported signal modules |
 | `tests/signal_generators/test_renko_bounds.py` | Renko brick bounds |

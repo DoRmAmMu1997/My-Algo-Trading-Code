@@ -90,6 +90,13 @@ official candles. Without the true-up, live bars would slowly stop being the
 thing the strategies were validated against. The rule is deliberately blunt:
 official always wins.
 
+**A candle is provisional for a few seconds after its minute ends.** The official one is requested
+`WS_TRUEUP_DELAY_SECONDS` (5) after the minute. In the operator's log (36 sessions up to 24 December
+2026) it was in after 8 seconds on average and within 15 seconds in 98% of the minutes, and it differed
+from the tick-built candle in 20% of them, mostly by less than half a point. A strategy that decides on
+an exact price level must allow for that. `MarketSnapshot.official_completed_minutes` lists the minutes
+that are final: CPR AI and Renko read it before they decide.
+
 **Why the tick logic is a separate pure module.** `dependencies/tick_bar_builder.py`
 holds no sockets, no threads and no clock of its own, so bar-boundary and
 out-of-order-tick behaviour is unit-testable without a live feed. It carries a
@@ -117,6 +124,11 @@ Rejects, rather than repairs:
 
 A rejected frame is **not published**. Strategies keep seeing the last good
 snapshot; they never see a bad one. Naive timestamps are treated as Asia/Kolkata.
+
+One caller is more lenient. Renko requests 40 days once per session, and refusing them for a single
+faulty candle would cost it the whole day. Its request sets `drop_impossible=True`, which removes candles
+that contradict themselves (a high below the close, for example) before this check runs. More than one in
+a thousand still rejects the answer. The live feed never sets it: it simply asks again.
 
 ### 4.2 Freshness — `MarketDataHealth`
 

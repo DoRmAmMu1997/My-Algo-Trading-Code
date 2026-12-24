@@ -37,7 +37,7 @@ A signal generator receives price candles (open, high, low, close) from the runn
 | `heikin_ashi_strategy_logic.py` | Stateful signal engine (class) | front-test master (its backtest has its own copy of the rules) |
 | `subhamoy_strategies/profit_shooter_strategy_logic.py` | Stateful signal engine (class) | Profit Shooter backtest + front-test master |
 | `renko_strategy_logic.py` | Stateful Renko engine — 5/21/44 EMA variant | original Renko logic (kept for reference) |
-| `renko_strategy_logic_9_21.py` | Stateful Renko engine — 9/21 EMA variant | Renko backtest + front-test master |
+| `renko_strategy_logic_9_21.py` | Stateful Renko engine — 9/21 EMA variant with fixed 30-point bricks ([study](../docs/renko_box_size_study_2026_12_23.md)) | front-test master (`RenkoStrategyWorker`) and both Renko backtests |
 
 # TradingBot strategy ports (13, ATM single-leg)
 Thirteen strategies ported from the public TradingBot project, kept flat in this

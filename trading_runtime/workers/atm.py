@@ -1009,8 +1009,23 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
     - Uses finished minutes only. The price of a running minute moves back and
       forth across a brick level, which made bricks appear and vanish again and
       the worker buy and sell the same signal several times a minute.
+    - Waits a few seconds for a finished minute's official candle, for the same
+      reason: it can differ slightly from the one built from ticks.
+    - Can ask for a breakout of the opening range before it enters
+      (`RENKO_USE_ORB_FILTER`, off by default).
     - Uses Renko-specific state (`rr_armed`, previous-trade direction memory).
-    - Refuses fresh entries inside the midday no-trade window (12:00-13:00).
+    - Can refuse fresh entries in a midday window (`RENKO_NO_TRADE_*`). By default
+      the window starts and ends at 12:30, so it is empty and blocks nothing.
+
+    One look at the market, from candles to order:
+    1. `build_strategy_frame` joins the candles of earlier days with today's
+       finished ones and turns them into bricks.
+    2. The base run loop compares the newest brick with the one it saw last and
+       stops here when nothing changed. One brick is therefore one decision.
+    3. `process_strategy_frame` asks the signal engine and applies the filters.
+
+    `backtest_files/renko_live_replay_backtest.py` repeats these steps on old data.
+    Change both together.
     """
 
     strategy_name = "Renko"
@@ -1044,8 +1059,8 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         # Candles of earlier days, fetched once per session, and the finished
         # candles (history plus today) that the newest bricks were built from.
         self._history = pd.DataFrame()
-        self._history_date: date | None = None
-        self._history_retry_at = 0.0
+        self._history_date: date | None = None  # The day the history was loaded for.
+        self._history_retry_at = 0.0  # Earliest next try after a failure (`time.monotonic()` seconds).
         self._finished_ohlc = pd.DataFrame()
         self._too_few_bricks_logged_on: date | None = None
 
@@ -1085,6 +1100,10 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         below their lowest price. It blocks the trade whenever it cannot be sure:
         the range is not over, a minute of it is missing, or its length makes no
         sense.
+
+        Example with 15 minutes: from 09:15 to 09:29 the index moved between 25,000 and
+        25,100. A buy signal at 10:05 passes when the 10:04 candle closed at 25,112 and
+        is refused at 25,090. A refused signal is gone: the next chance is a new brick.
         """
         if not RENKO_USE_ORB_FILTER:
             return True
@@ -1105,6 +1124,8 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
 
         candles = self._finished_ohlc
         stamps = candles["timestamp"]
+        # Candle times carry no time zone (they are Indian time), so drop it from the limits too.
+        # A 15-minute range is the candles 09:15 to 09:29; the one stamped 09:30 is outside.
         in_range = (stamps >= start.replace(tzinfo=None)) & (stamps < end.replace(tzinfo=None))
         if int(in_range.sum()) != RENKO_ORB_MINUTES:
             self.log.warning(
@@ -1150,6 +1171,7 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
                 lookback_days=RENKO_HISTORY_DAYS,
                 drop_impossible=True,  # One faulty candle in 40 days must not cost the whole day.
             )
+            # Today's candles come from the shared store, which stays up to date; keep only older ones.
             earlier = frame.loc[frame["timestamp"].dt.date < today, ["timestamp", "open", "high", "low", "close"]]
             if earlier.empty:
                 raise ValueError("no candles before today")
@@ -1164,7 +1186,12 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         return True
 
     def build_strategy_frame(self, ohlc: pd.DataFrame) -> pd.DataFrame:
-        """Turn finished 1-minute candles into Renko bricks with the strategy's indicators (base-class hook)."""
+        """Turn finished 1-minute candles into Renko bricks with the strategy's indicators (base-class hook).
+
+        ``ohlc`` is the shared 7-day frame; only its candles of today are used, because the
+        earlier days come from this worker's own history. An empty result means "nothing to
+        decide yet": no history, or no finished minute today.
+        """
         now = _ist_now()
         if not self._load_history(now.date()):
             return pd.DataFrame()
@@ -1206,7 +1233,7 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         1. If currently in a trade, build a Renko position context.
         2. Ask the engine for one decision.
         3. In trade -> only honor exits.
-        4. Flat -> apply midday filter, then enter on signal.
+        4. Flat -> apply the midday window and the opening-range filter, then enter.
         """
         if len(strategy_frame) < 3:
             return
@@ -1223,11 +1250,14 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         decision = self.signal_engine.evaluate_candle(strategy_frame, position=position_ctx)
 
         if self.pos.active:
+            # "Armed" means the trade was once 1.5 times its risk in profit; from then on
+            # the first brick against it closes it. The position has to remember that.
             self.pos.rr_armed = bool(decision.rr_armed)
             if decision.action == "EXIT":
                 self.exit_position(decision.exit_reason)
             return
 
+        # Both filters below only refuse NEW trades. The exits above never wait for them.
         if self.is_in_midday_no_trade_window():
             if decision.action in ("ENTER_LONG", "ENTER_SHORT"):
                 self.log.info(

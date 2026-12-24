@@ -46,7 +46,7 @@ The daily loss limit was ₹5,500 for Opening Strike and CPR Algo 3, and ₹18,0
 
 ## Renko (30-point bricks)
 
-Run on 24 December 2026 for 15 December 2021 to 23 December 2026: one lot (65), the same costs as above, and Renko's own daily loss limit of ₹5,500. It replays the live worker: 40 days of candles, finished minutes only.
+Run on 24 December 2026 for 15 December 2021 to 23 December 2026: one lot (65), the same costs as above, and Renko's own daily loss limit of ₹5,500. It replays the live worker: 40 days of candles, finished minutes only. The optional midday window (`RENKO_NO_TRADE_*`, empty by default) is not included.
 
 **These rows use the current week's ATM option.** The bot buys the second-nearest expiry, for which complete prices were not available. The current-week option loses value faster, so do not compare the rupees directly with the table above.
 
@@ -189,7 +189,7 @@ Any other flag goes straight to the script, for example `--start 2025-01-01 --en
 | `nifty_next/` | the same, plus `--expiry-code 2 --output-dir backtest_outputs/expired_options/nifty_next` | BTST on expiry days |
 | `nifty_next_all/` | the same, plus `--expiry-code 2 --strike-range 5 --output-dir backtest_outputs/expired_options/nifty_next_all` | the 14 shared-harness strategies, Renko (`renko-live`), Opening Strike, CPR Algo 3 |
 
-Without `nifty_next_all/`, the 14 shared-harness strategies still report spot points.
+Without `nifty_next_all/`, the 14 shared-harness strategies and `renko-live` still report spot points.
 
 ## Where the results go
 

@@ -8,10 +8,15 @@ Crossover, Bollinger Bands, Keltner Squeeze, Mean Reversion Z-score, ML
 Ensemble, Multi Timeframe, Opening Range Breakout, Parabolic SAR, RSI
 Divergence, RSI Reversal, Stochastic Oscillator, Supertrend, Volatility
 Breakout) plus the Regime Adaptive router through ONE worker factory
-(``_build_signal_gen_worker_class`` in ``nifty_multi_strategy_master.py``).
+(``_build_signal_gen_worker_class`` in ``trading_runtime/workers/signal_gen.py``).
 They differ only in the engine they plug in, so they share this harness and
 each strategy's own script (``sma_crossover_backtest.py`` ...) only names its
 engine.
+
+Renko is not one of them, but ``renko_live_replay_backtest.py`` borrows the parts
+that are the same for every option buyer: the candle loop, the fills, the costs,
+the daily loss limit and the reports. It brings its own bricks and starts at 09:15
+(``trading_start``).
 
 Every one of those engines has the same four pieces, which is what lets one
 harness drive them all:
@@ -325,7 +330,8 @@ def replay_signal_engine(
     ``book``          option premiums, or None for spot points only;
     ``make_engine``   builds a fresh engine at the start of every session (engines
                       may keep state, which must not carry overnight);
-    ``build_frame``   turns a window of bars into the engine's input frame;
+    ``build_frame``   turns a window of bars into the engine's input frame; None
+                      means "nothing new", and the engine is not asked;
     ``make_position`` builds the strategy's position-context object;
     ``trading_start`` first decision, in minutes after midnight (09:25 for the ports).
 

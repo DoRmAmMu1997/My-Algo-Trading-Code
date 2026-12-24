@@ -28,8 +28,10 @@ One process, cooperating threads:
   Donchian Bearish sells calls), one **Delta-0.2** hedged-spread worker,
   and one **long-strangle** worker (time-based dual-leg BUY of OTM1 CE+PE, with momentum re-entry).
   **Renko** is the one ATM worker with candles of its own: its 30-point bricks are rare, so it loads
-  `RENKO_HISTORY_DAYS` (default 40) once per session. It decides on finished minutes only, because bricks
-  built from the running minute appear and vanish again; see `docs/renko_box_size_study_2026_12_23.md`.
+  `RENKO_HISTORY_DAYS` (default 40) once per session. It decides on finished minutes only, and waits up to
+  15 seconds for a minute's official candle, because bricks built from a provisional price appear and
+  vanish again; see `docs/renko_box_size_study_2026_12_23.md`. `renko_live_replay_backtest.py` replays
+  these rules, so change both together.
   **Regime Adaptive** (ported from the MIT-licensed
   `workratananmol-hub/nifty-options-paper-trading-bot`) is one worker that switches RULE on ADX:
   opening-range breakout when trending, VWAP fade when ranging, no trade when ADX is missing. Its two

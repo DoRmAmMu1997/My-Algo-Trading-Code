@@ -126,6 +126,13 @@ engine candle by candle. Both run against the CSVs from §2:
 python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"
 ```
 
+Renko has one of each kind, and they answer different questions:
+
+| `--strategy` | Trades | Bricks | Use it for |
+|---|---|---|---|
+| `renko` | the index, like a future | one chain over the whole file | comparing rule changes in index points |
+| `renko-live` | the ATM option, with slippage and charges | rebuilt every morning from the last 40 days, like the worker | what the worker would have earned |
+
 These are explicitly **reference material**. They are excluded from Ruff's
 default treatment (`E402` is allowed — they keep the deliberate
 `sys.path`-before-import pattern), excluded from Bandit, and excluded from

@@ -14,34 +14,24 @@ contain only runtime code.
 
 ```
 tests/
-├── test_nifty_multi_strategy_master.py        487 tests — the master runner
-├── test_market_data_health.py                  26 tests — feed validation/freshness
-├── data_extractors/
-│   └── test_index_fetch_construction.py
-├── dependencies/
-│   ├── conftest.py                            puts SOURCE dependencies/ on sys.path
-│   ├── test_broker_contract.py                test_check_env_config.py
-│   ├── test_dhan_token_setup.py               test_diagnostic_preflight.py
-│   ├── test_execution_ledger.py               test_next_open_entry.py
-│   ├── test_order_splitting.py                test_repository_policy.py
-│   ├── test_risk_sizing.py                    test_secret_redaction.py
-│   ├── test_secret_redaction_gaps.py          test_migrate_folder_names.py
-│   ├── test_hidden_prompt.py
-│   ├── test_startup_exposure.py               test_tick_bar_builder.py
-│   ├── test_trading_lifecycle.py
-│   ├── dhan_api/test_dhan_execution.py
-│   └── flattrade_api/test_flattrade_execution.py
-└── signal_generators/
-    ├── test_deterministic_strategy_safety.py  test_renko_bounds.py
-    ├── test_trading_bot_ports.py
-    ├── cpr_ai_agent/          conftest.py + 5 suites
-    ├── cpr_strategy/          2 suites
-    ├── regime_adaptive_strategy/ conftest.py + 1 suite
-    ├── sl_hunting_ai_agent/   conftest.py + 8 suites
-    └── subhamoy_strategies/   1 suite
+├── test_nifty_multi_strategy_master.py        the façade (`nifty_multi_strategy_master.py`)
+├── test_market_data_health.py                 feed validation and freshness
+├── trading_runtime/                           the runner, one or more files per module
+│   ├── runtime_test_support.py                loads the ONE shared copy of the runner (not a test)
+│   ├── test_runtime_config*.py · test_runtime_market_data.py · test_runtime_live_safety.py
+│   ├── test_trading_runtime_package.py        import rules between the runner's modules
+│   ├── runner/                                live gates, session state, dashboard, reporting, shutdown
+│   └── workers/                               every strategy worker
+├── dependencies/                              conftest.py; broker contract, sizing, redaction, dashboard,
+│   │                                            overnight book, repository policy, …
+│   └── dhan_api/ · flattrade_api/ · zerodha_api/ · mstock_api/     one adapter suite each
+├── signal_generators/                         one folder or file per strategy family
+├── backtest_files/                            conftest.py; the shared replay harnesses and option pricing
+└── data_extractors/                           candle and option downloads, resume, expiry calendar
 ```
 
-**36 test files, 4 conftests, 1602 tests.**
+The exact file and test counts change with almost every pull request, so they are not
+repeated here. `git ls-files tests` lists the files; every run below prints its own count.
 
 ### 1.1 Two rules when adding a test
 
@@ -53,12 +43,14 @@ tests/
 
 ### 1.2 The conftests
 
-Four folders carry a `conftest.py`. Each one puts the **source** folder on
+Six folders carry a `conftest.py`. Each one puts the **source** folder on
 `sys.path` — never the test folder:
 
 | Conftest | Inserts |
 |---|---|
 | `tests/dependencies/` | `dependencies/` |
+| `tests/backtest_files/` | `backtest_files/` |
+| `tests/signal_generators/btst_option_buying/` | `signal_generators/btst_option_buying/` |
 | `tests/signal_generators/cpr_ai_agent/` | `signal_generators/cpr_ai_agent/` |
 | `tests/signal_generators/sl_hunting_ai_agent/` | `signal_generators/sl_hunting_ai_agent/` |
 | `tests/signal_generators/regime_adaptive_strategy/` | that folder **and** `signal_generators/` |
@@ -81,7 +73,7 @@ shared indicators from `misc_strategy_common` one level up.
 ## 2. Running the suites
 
 ```bash
-python -m unittest tests.test_nifty_multi_strategy_master
+python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
 ```
 
 ```bash
@@ -89,13 +81,13 @@ python -m unittest tests.test_market_data_health
 ```
 
 ```bash
-python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" -q
+python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
 ```
 
-The two `unittest` suites are invoked as dotted module paths (`tests` resolves as
-a PEP 420 namespace package). They are kept separate from the pytest run so the
-three counts stay independently verifiable — running `pytest tests` would collect
-the unittest `TestCase` classes as well and merge the numbers.
+The three commands are independent and can run side by side. Keep the first in a process of its
+own: its files share one loaded copy of the runner, with `dhanhq` mocked and `dependencies/.env` kept out.
+A single file also runs alone, for example
+`python -m pytest tests/trading_runtime/workers/test_runtime_worker_atm.py -q`.
 
 ---
 

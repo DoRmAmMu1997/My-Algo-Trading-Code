@@ -620,7 +620,8 @@ RENKO_SQUARE_OFF_MINUTE = _env_int("RENKO_SQUARE_OFF_MINUTE", 15)
 
 # Renko's midday "no new entries" window (e.g. lunchtime chop avoidance).
 # Existing positions keep running through the window; only fresh entries
-# are blocked. Default 12:00 - 13:00 IST.
+# are blocked. Start and end are both 12:30 by default, which is an empty window:
+# it blocks nothing until you move one of them.
 RENKO_NO_TRADE_START_HOUR = _env_int("RENKO_NO_TRADE_START_HOUR", 12)
 RENKO_NO_TRADE_START_MINUTE = _env_int("RENKO_NO_TRADE_START_MINUTE", 30)
 RENKO_NO_TRADE_END_HOUR = _env_int("RENKO_NO_TRADE_END_HOUR", 12)
