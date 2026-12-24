@@ -83,9 +83,17 @@ CE/PE of the next-next expiry like the rest of the family; its broker-free
 engine lives in "signal_generators/cpr_strategy/cpr_algo4_signal_generator.py"
 and the backtest drives exactly the same code.
 
-Together they form an approximately TWENTY-EIGHT-strategy core roster: 24 ATM
-single-leg + 2 Hedged Puts + 1 Delta-0.2 + 1 Long Strangle. Per-strategy virtual
-gates decide which subset actually runs.
+Short Straddle VWAP came next. After every 5-minute candle it compares the ATM
+weekly CE + PE price with that pair's own volume-weighted average since 09:15:
+below it, SELL both; above it, buy both back; repeat all day. It is the only
+strategy that sells two legs with NO hedge, so its daily max loss is what limits
+the risk between two candles (docs/adr/0026). The rule lives in
+"signal_generators/short_straddle_vwap_signal_generator.py", which its backtest
+drives too.
+
+Together they form an approximately TWENTY-NINE-strategy core roster: 24 ATM
+single-leg + 2 Hedged Puts + 1 Delta-0.2 + 1 Long Strangle + 1 Short Straddle.
+Per-strategy virtual gates decide which subset actually runs.
 
 Two OPTIONAL agents can be independently opted in alongside that core roster.
 One is the SL Hunting AI Agent
@@ -109,7 +117,7 @@ The other is the CPR Codex AI Agent, an independent five-minute Trend-Day Rider:
 the host flags trend-day candidates, Codex may only accept or veto them (and judge
 premise exits), and every entry sells the opposite current-week ATM option.
 When both optional agents are enabled, the configured roster can reach approximately
-30 workers; enable and virtual-trading gates keep the running total configuration-dependent.
+31 workers; enable and virtual-trading gates keep the running total configuration-dependent.
 
 EXPIRY RULES (the explicit if-else the user asked for)
 ------------------------------------------------------
@@ -118,7 +126,7 @@ in a single overloaded method, every worker is explicit about which
 expiry rule it uses:
 
     if strategy belongs to the "Hedged Puts" family, is the Long Strangle,
-    is SL Hunting's NIFTY leg (SLH-008), or is a CPR AI (Trend-Day Rider) entry
+    is the Short Straddle, is SL Hunting's NIFTY leg (SLH-008), or is a CPR AI (Trend-Day Rider) entry
         -> use OptionsContractResolver.get_current_week_expiry()
            (the FIRST expiry on or after today)
     else
@@ -241,6 +249,7 @@ CLASS HIERARCHY OVERVIEW
         +-- DonchianBearishWorker      (hedged CE spread)
         +-- Delta20HedgedSpreadWorker  (dual-side hedged spread, Greeks-driven)
         +-- LongStrangleWorker         (time-based two-leg BUY OTM1 CE+PE, momentum re-entry)
+        +-- ShortStraddleVWAPWorker    (two-leg SELL ATM CE+PE below their own VWAP, unhedged)
 
 The split is intentional: the core ATM workers, TradingBot ports, and optional
 ATM agents share an `enter_position` / `exit_position` flow, so it is hosted on
@@ -275,6 +284,7 @@ lives in a package whose modules only ever import "downwards", in this order
                                       factory and the SL Hunting AI worker
     trading_runtime/workers/hedged.py      the two hedged-spread workers + Delta-0.2
     trading_runtime/workers/strangle.py    the Long Strangle worker
+    trading_runtime/workers/straddle.py    the Short Straddle VWAP worker
     trading_runtime/workers/btst.py        the overnight BTST worker
     trading_runtime/runner/live.py         the live-trading gates
                                       (`_live_config_errors`, startup arming,
@@ -319,6 +329,7 @@ from trading_runtime.workers.base import *  # noqa: F403
 from trading_runtime.workers.btst import *  # noqa: F403
 from trading_runtime.workers.hedged import *  # noqa: F403
 from trading_runtime.workers.signal_gen import *  # noqa: F403
+from trading_runtime.workers.straddle import *  # noqa: F403
 from trading_runtime.workers.strangle import *  # noqa: F403
 
 # Every runtime module that is loaded by now (the star imports above loaded

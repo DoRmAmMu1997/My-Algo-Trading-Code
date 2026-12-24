@@ -89,6 +89,9 @@ from ..workers.signal_gen import (
     STRATEGY_ENV_PREFIX,
     SLHuntingAIWorker,
 )
+from ..workers.straddle import (
+    ShortStraddleVWAPWorker,
+)
 from ..workers.strangle import (
     LongStrangleWorker,
 )
@@ -186,7 +189,8 @@ def main() -> None:
         "+ Regime Adaptive (ADX router: opening-range breakout / VWAP fade). "
         "Hedged Puts family (2): Supertrend 3m PE, Donchian 5m CE. "
         "Delta-0.2 family (1): Delta20 09:20 reference, dual-side. "
-        "Long Strangle family (1): 09:30 OTM1 CE+PE, two independent legs.",
+        "Long Strangle family (1): 09:30 OTM1 CE+PE, two independent legs. "
+        "Short Straddle family (1): 5m ATM CE+PE sold below their own VWAP.",
         SIGNAL_GEN_WORKERS[0].derived_timeframe_minutes,
     )
 
@@ -194,7 +198,7 @@ def main() -> None:
     store = SharedMarketDataStore()
     stop_event = threading.Event()
 
-    # One producer (fetcher) serves the approximately 28 core consumers plus
+    # One producer (fetcher) serves the approximately 29 core consumers plus
     # independently opt-in SL Hunting and CPR Codex AI agents. Per-strategy
     # virtual gates determine the final consumer set. The producer class comes from
     # MARKET_DATA_SOURCE: REST polling (default) or the Dhan websocket feed;
@@ -246,6 +250,8 @@ def main() -> None:
         Delta20HedgedSpreadWorker(store, stop_event, broker),
         # ----- Long Strangle family: time-based, BUY OTM1 CE+PE, two independent legs. -----
         LongStrangleWorker(store, stop_event, broker),
+        # ----- Short Straddle family: SELLS the ATM weekly CE+PE below their own VWAP. -----
+        ShortStraddleVWAPWorker(store, stop_event, broker),
     ]
 
     # ----- SL Hunting AI agent (optional): LLM-driven ATM single-leg. Appended

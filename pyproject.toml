@@ -172,6 +172,8 @@ files = [
     "signal_generators/cpr_strategy/cpr_algo4_signal_generator.py",
     # BTST momentum option buying (pure engine), typed from the start.
     "signal_generators/btst_option_buying/btst_option_buying_signal_generator.py",
+    # The unhedged short straddle rule (pure), typed from the start.
+    "signal_generators/short_straddle_vwap_signal_generator.py",
     "signal_generators/subhamoy_strategies/goldmine_signal_generator.py",
     "signal_generators/subhamoy_strategies/money_machine_signal_generator.py",
     "signal_generators/cpr_ai_agent/cpr_ai_agent.py",

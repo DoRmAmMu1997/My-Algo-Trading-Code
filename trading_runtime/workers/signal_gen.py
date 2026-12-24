@@ -454,6 +454,7 @@ STRATEGY_ENV_PREFIX = {
     "DonchianBearish": "BEARISH",
     "Delta20Hedged": "DELTA20",
     "LongStrangle": "STRANGLE",
+    "ShortStraddleVWAP": "SHORT_STRADDLE",
     # Optional overnight option buyer; constructed only when BTST_ENABLED=true.
     "BTST": "BTST",
     **{spec[1]: spec[7] for spec in _SIGNAL_GEN_WORKER_SPECS},

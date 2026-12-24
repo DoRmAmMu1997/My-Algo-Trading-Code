@@ -1075,6 +1075,35 @@ STRANGLE_REENTRY_MOMENTUM_PCT = _env_float("STRANGLE_REENTRY_MOMENTUM_PCT", 0.05
 STRANGLE_MAX_REENTRIES = _env_int("STRANGLE_MAX_REENTRIES", 10)
 
 
+# =============================================================================
+# SHORT STRADDLE VWAP - sells the ATM weekly CE + PE, 5-minute candles
+# =============================================================================
+# Strategy in one paragraph (the exact rule and a worked example are in
+# signal_generators/short_straddle_vwap_signal_generator.py):
+#   After every 5-minute candle, compare CE close + PE close with that pair's own
+#   volume-weighted average price since 09:15. Below it while flat -> SELL both.
+#   Above it while in a trade -> BUY both back. Re-enter whenever it is below
+#   again. Both legs are UNHEDGED, so the max loss below is the only protection
+#   between two candle closes.
+SHORT_STRADDLE_LOTS = _scaled_int("SHORT_STRADDLE", "SHORT_STRADDLE_LOTS", 1)
+# Daily loss limit PER LOT, in INR. Not size-scaled on purpose, exactly like
+# DELTA20_MAX_LOSS_PER_LOT: the total below already grows with the lots.
+SHORT_STRADDLE_MAX_LOSS_PER_LOT = _env_float("SHORT_STRADDLE_MAX_LOSS_PER_LOT", 5000.0)
+SHORT_STRADDLE_MAX_LOSS = SHORT_STRADDLE_MAX_LOSS_PER_LOT * SHORT_STRADDLE_LOTS
+SHORT_STRADDLE_POLL_SECONDS = _env_int("SHORT_STRADDLE_POLL_SECONDS", 2)
+# 09:20 is when the first 5-minute candle (09:15) closes.
+SHORT_STRADDLE_TRADING_START_HOUR = _env_int("SHORT_STRADDLE_TRADING_START_HOUR", 9)
+SHORT_STRADDLE_TRADING_START_MINUTE = _env_int("SHORT_STRADDLE_TRADING_START_MINUTE", 20)
+SHORT_STRADDLE_SQUARE_OFF_HOUR = _env_int("SHORT_STRADDLE_SQUARE_OFF_HOUR", 15)
+SHORT_STRADDLE_SQUARE_OFF_MINUTE = _env_int("SHORT_STRADDLE_SQUARE_OFF_MINUTE", 15)
+# Fixed on purpose (not .env settings): how often to ask again for a candle that
+# has not arrived, how old a candle may be and still OPEN a trade (an exit has no
+# age limit), and the shortest gap between two "exit not finished" alerts.
+SHORT_STRADDLE_CANDLE_RETRY_SECONDS = 5.0
+SHORT_STRADDLE_ENTRY_MAX_AGE_SECONDS = 60.0
+SHORT_STRADDLE_EXIT_ALERT_SECONDS = 30.0
+
+
 logger = logging.getLogger(LOGGER_NAME)
 
 
@@ -1221,6 +1250,10 @@ SUPERTREND_LOGIC = load_module(
 DONCHIAN_BEARISH_LOGIC = load_module(
     "master_donchian_signal_generator_bearish",
     ROOT_DIR / "signal_generators" / "donchian_signal_generator_bearish.py",
+)
+SHORT_STRADDLE_LOGIC = load_module(
+    "master_short_straddle_vwap_signal_generator",
+    ROOT_DIR / "signal_generators" / "short_straddle_vwap_signal_generator.py",
 )
 OPENING_STRIKE_LOGIC = load_module(
     "master_nifty_opening_strike_pcr_vwap_atr_signal_generator",
