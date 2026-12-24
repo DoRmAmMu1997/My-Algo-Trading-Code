@@ -39,7 +39,7 @@ is sent and the pair is simulated on paper. Then:
 |---|---|
 | CE refused, nothing sold | No PE order. The pair is simulated on paper. |
 | CE partly filled, order finished | No PE order. The filled part is booked and bought back at once. |
-| CE without a clear answer | No position. The shared orphan sweep closes whatever may be open. |
+| CE without a clear answer | No position yet. The shared orphan sweep closes whatever may be open (see below). |
 | CE sold, PE sold | Live straddle. |
 | CE sold, PE partly filled | Both are booked at their own quantities and bought back at once. |
 | CE sold, PE refused | The CE is bought back at once and that real round trip is booked. Only once the account is proven flat is the pair simulated on paper. |
@@ -49,6 +49,11 @@ An incomplete straddle is written into the books as a normal position with an ex
 progress. Its P&L, retries, alerts, loss limit and shutdown handling are then the
 ordinary exit path, not a second one that would be tested less. A single leg found in
 the books without an exit in progress is treated the same way.
+
+An order without a clear answer still counts. Until the broker says what happened, the
+loss limit assumes the worse of "nothing was sold" and "all of it was sold", and the
+option's price feed stays on. Once the leg is proven flat, whatever was really sold is
+booked exactly once, at the broker's prices.
 
 An exit tries both legs even when one fails and never buys back a leg that is already
 flat. A refused exit is retried after 2 seconds, then 4, 8 and so on up to 30, so that

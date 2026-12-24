@@ -144,7 +144,9 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
     - Never hold one leg on purpose: if the CE sold and the PE did not, the CE is
       bought back at once and that real round trip is booked like any trade.
     - A leg whose broker answer is unclear is never adopted as a position; the
-      shared orphan sweep closes it and the shared freeze blocks new entries.
+      shared orphan sweep closes it and the shared freeze blocks new entries. It
+      still counts towards the loss limit, at its worst, and is booked like any
+      trade once the broker has said what happened.
     - An exit tries BOTH legs even when one fails, never buys back a leg that is
       already flat, and is retried until both are flat (with growing pauses).
     """
@@ -175,6 +177,12 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
         self.pe_pos = PaperPosition()
         # Legs already bought back while the OTHER leg is still open.
         self._leg_exits: dict[str, _LegExit] = {}
+        # Legs whose SELL never got a clear answer, by ledger exposure id. The
+        # shared orphan sweep closes them; this remembers what WE need to value
+        # and book them (contract, price at entry). One leaves this dictionary
+        # exactly once, when the broker has proven it flat, and only then can it
+        # be booked. That is what rules out booking it twice.
+        self._unclear_legs: dict[str, _StraddleLeg] = {}
         # Set when an exit begins, cleared when both legs are flat. While it is
         # set, the exit is retried and no new decision is made.
         self._pending_exit_reason: str | None = None
@@ -232,7 +240,29 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
                 )
             )
             total += (pos.entry_trade_price - price) * pos.quantity
-        return float(total)
+        return float(total + self._unclear_legs_pnl())
+
+    def _unclear_legs_pnl(self) -> float:
+        """Loss the still-unanswered orders may already have caused; never a profit
+        that is not certain.
+
+        Example: we tried to sell 65 PE at 90 and got no answer. If the PE now costs
+        100, we may be losing 10 x 65 = Rs 650, so -650 counts. If it costs 80, we
+        may be up 650 or may hold nothing at all, so 0 counts.
+        """
+        total = 0.0
+        for exposure_id, leg in self._unclear_legs.items():
+            state = self.store.execution_ledger.get(exposure_id)
+            sold_at = state.entry_average_fill_price or leg.price
+            now_at = self._get_option_ltp(
+                str(leg.contract["exchange_segment"]), int(leg.contract["security_id"]), fallback=sold_at
+            )
+            # Between what is confirmed sold and what might have been sold, take
+            # whichever gives the worse result.
+            certain = state.filled_quantity
+            possible = max(certain, state.risk_quantity)
+            total += min((sold_at - now_at) * certain, (sold_at - now_at) * possible)
+        return total
 
     def summary_text(self) -> str:
         """One-line end-of-day summary (base-class hook)."""
@@ -498,7 +528,7 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
 
         ce_outcome = self._sell_leg(ce_leg)
         if ce_outcome == _UNCLEAR:
-            self._release_feed_legs(ce_leg.feed_key, pe_leg.feed_key)
+            self._release_unused_feeds(ce_leg, pe_leg)
             return False
         if ce_outcome == _REFUSED:
             # Nothing was sold, so the whole pair is simulated. The PE is not
@@ -524,8 +554,22 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
         if pe_outcome == _REFUSED and not self._paper_positions_active() and not self._orphan_live_legs:
             self._open_position([ce_leg, pe_leg], mode=pe_leg.mode, live=False)
             return True
-        self._release_feed_legs(pe_leg.feed_key)
+        self._release_unused_feeds(ce_leg, pe_leg)
         return False
+
+    def _release_unused_feeds(self, *legs: _StraddleLeg) -> None:
+        """Cancel the price feeds of a failed entry, except where a leg may be open.
+
+        A leg that is still in the books (its buy-back failed) or still waiting for
+        the broker's answer keeps its feed. The loss limit reads that price; without
+        updates it would go on judging a naked short by a frozen one.
+        """
+
+        in_books = {side for side, _pos in self._open_legs()}
+        waiting = {leg.side for leg in self._unclear_legs.values()}
+        for leg in legs:
+            if leg.side not in in_books | waiting:
+                self._release_feed_legs(leg.feed_key)
 
     def _live_obstacle(self, legs: tuple[_StraddleLeg, ...]) -> str:
         """Why this pair cannot be sold live, or "" when nothing stands in the way.
@@ -608,8 +652,7 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
             result = self._place_real_leg("SELL", leg.order, opens_exposure=True)
         except Exception as exc:  # noqa: BLE001 - see the docstring
             self.log.exception("Selling the %s raised; treating the outcome as unclear: %s", leg.side, exc)
-            # Does nothing unless a live record exists that may still be open.
-            self._track_orphan_live_leg(leg.order)
+            self._await_broker_answer(leg)
             return _UNCLEAR
         leg.mode = self._exec_mode_tag(result)
         state = leg.order.get("live_leg")
@@ -630,9 +673,67 @@ class ShortStraddleVWAPWorker(BasePaperStrategyWorker):
         # The order may still fill, so its size is unknown. Hand it to the shared
         # orphan sweep, which waits for the broker's final word before closing,
         # and let it look right now instead of on the next retry slot.
-        self._track_orphan_live_leg(leg.order)
+        self._await_broker_answer(leg)
         self._sweep_orphan_live_legs(force=True)
         return _UNCLEAR
+
+    # ------------------------------------------------------------------
+    # Orders the broker has not answered clearly
+    # ------------------------------------------------------------------
+    def _await_broker_answer(self, leg: _StraddleLeg) -> None:
+        """Give an unclear leg to the shared sweep and keep our own note of it.
+
+        Does nothing when no live record exists or it is already proven flat: then
+        no order of ours can be open.
+        """
+
+        state = leg.order.get("live_leg")
+        if isinstance(state, LiveLegState) and not state.broker_confirmed_flat:
+            self._unclear_legs[state.exposure_id] = leg
+            self._track_orphan_live_leg(leg.order)
+
+    def _sweep_orphan_live_legs(self, *, force: bool = False) -> None:
+        """Run the shared sweep, then book every unclear leg it has proven flat.
+
+        The shared sweep asks the broker again and buys back whatever was sold, but
+        it knows nothing about P&L. Without this step a real loss would be missing
+        from the reports AND from the daily limit, and trading would go on.
+
+        Every path that closes such a leg (the run loop, shutdown, a feed outage)
+        goes through this method, so this is the one place that has to book it.
+        """
+
+        super()._sweep_orphan_live_legs(force=force)
+        for exposure_id, leg in tuple(self._unclear_legs.items()):
+            state = self.store.execution_ledger.get(exposure_id)
+            if not state.broker_confirmed_flat:
+                continue
+            # Forget it first: whatever happens below, it cannot be booked again.
+            del self._unclear_legs[exposure_id]
+            try:
+                self._book_answered_leg(leg, state)
+            except Exception as exc:  # noqa: BLE001 - called outside the run loop's safety net
+                self.log.exception("Booking the reconciled %s leg failed: %s", leg.side, exc)
+
+    def _book_answered_leg(self, leg: _StraddleLeg, state: LiveLegState) -> None:
+        """Record the round trip of a leg that is now proven flat, if there was one."""
+
+        if state.filled_quantity <= 0:
+            self.log.info("The unclear %s order turned out unfilled; nothing to book.", leg.side)
+            self.store.unregister_option_subscription(
+                str(leg.contract["exchange_segment"]),
+                int(leg.contract["security_id"]),
+                owner_id=self._execution_owner_id,
+            )
+            return
+        # Write it into the books as the position it really was, then leave through
+        # the normal exit. That sees the leg is already flat, sends no order, and
+        # books it at the broker's own prices. If the other leg of this entry is
+        # still being bought back, both are booked together when that one is flat.
+        leg.order["quantity"] = state.filled_quantity
+        leg.order["live_leg"] = state
+        self._open_position([leg], mode="LIVE", live=True)
+        self.exit_position("LATE_BROKER_ANSWER")
 
     def _open_position(self, legs: list[_StraddleLeg], *, mode: str, live: bool) -> None:
         """Write the sold legs into the books and announce the entry once.

@@ -11,6 +11,7 @@ import os
 import sys
 import threading
 import unittest
+from dataclasses import replace
 from datetime import date, datetime, timedelta
 from unittest.mock import MagicMock, patch
 
@@ -442,6 +443,164 @@ class TestShortStraddleLiveSafety(_StraddleCase):
         self.assertAlmostEqual(self.worker.realized_pnl, -1.0 * LOT - 2.0 * 40)
         self.assertEqual(self.worker.completed_trades, 1)
         self.assertEqual(self.store.execution_ledger.active_states(), ())
+
+    def unclear_pe(self, *, fill_price=0.0):
+        """Get into the hardest state: the CE is bought back, the PE order is unanswered.
+
+        Returns the fake broker. Set ``client.answer`` to an OrderResult to let the
+        broker finally say what happened to the PE sale (it is asked by order id).
+        """
+
+        class SlowAnswer(_FakeShoonya):
+            answer = None
+
+            def get_order_status(self, order_id, *, requested_quantity):
+                return self.answer or OrderResult(
+                    order_id=order_id, requested_quantity=requested_quantity, filled_quantity=0,
+                    remaining_quantity=requested_quantity, status=OrderStatus.UNKNOWN,
+                    broker_state="UNKNOWN", reason="no answer yet",
+                )
+
+        client = SlowAnswer(
+            result_status=lambda symbol, side: (
+                OrderStatus.UNKNOWN if symbol.endswith("PE") and side == "SELL" else OrderStatus.FILLED
+            ),
+            fill_prices=[100.0, 0.0, 100.0, fill_price],
+        )
+        self.trade(client)
+        self.assertEqual(self.sides(client), [("CE", "SELL"), ("PE", "SELL"), ("CE", "BUY")])
+        self.assertEqual(self.worker.realized_pnl, 0.0)  # the CE round trip was free
+        return client
+
+    @staticmethod
+    def pe_answer(filled, price, status):
+        """What the broker finally reports about the PE sale."""
+        return OrderResult(
+            order_id="ORD-2", requested_quantity=LOT, filled_quantity=filled, remaining_quantity=LOT - filled,
+            status=status, broker_state=status.value, reason="late answer", average_fill_price=price,
+        )
+
+    def sweep(self, client):
+        """One due retry of the shared orphan sweep, as the run loop would do it."""
+        with patch.object(master_file, "execution_client", client):
+            self.worker._sweep_orphan_live_legs(force=True)
+
+    def subscribed(self):
+        """Security ids whose prices the feed is still keeping current for us."""
+        return {item.security_id for item in self.store.snapshot_option_subscriptions()}
+
+    def test_an_unanswered_order_counts_at_its_worst_towards_the_loss_limit(self):
+        """It may be a full short position, so a rise must hurt; a fall proves nothing."""
+        self.unclear_pe()
+        self.assertEqual(self.subscribed(), {_security_id(23500, "PE")})  # still needs a live price
+        self.price(23500, 100.0, 10.0)
+        self.assertEqual(self.worker._get_open_position_pnl(), 0.0)
+        self.price(23500, 100.0, 190.0)  # sold near 90, so 100 points against us
+        self.assertAlmostEqual(self.worker._get_open_position_pnl(), -100.0 * LOT)
+        self.assertTrue(self.worker.is_max_loss_breached()[0])
+
+    def test_a_late_fill_is_bought_back_and_booked_exactly_once(self):
+        client = self.unclear_pe(fill_price=97.0)
+        client.answer = self.pe_answer(LOT, 91.0, OrderStatus.FILLED)
+        self.sweep(client)
+        self.assertEqual(self.sides(client)[3:], [("PE", "BUY")])
+        self.assertAlmostEqual(self.worker.realized_pnl, (91.0 - 97.0) * LOT)
+        self.assertAlmostEqual(self.actions("EXIT")[-1]["pnl"], (91.0 - 97.0) * LOT)
+        self.assertEqual(self.worker.completed_trades, 2)  # the CE alone, then the PE alone
+        for _ in range(3):
+            self.sweep(client)
+        self.assertAlmostEqual(self.worker.realized_pnl, (91.0 - 97.0) * LOT)
+        self.assertEqual(len(self.actions("EXIT")), 2)
+        self.assertEqual(self.subscribed(), set())
+        self.assertTrue(self.worker._shutdown_exposure_is_flat())
+
+    def test_a_late_partial_fill_is_booked_at_the_quantity_really_sold(self):
+        client = self.unclear_pe(fill_price=95.0)
+        answer = self.pe_answer(25, 90.0, OrderStatus.PARTIAL)
+        client.answer = replace(answer, broker_state="CANCELLED")  # partly filled, and finished
+        self.sweep(client)
+        self.assertEqual(client.calls[-1][1:], ("BUY", 25))
+        self.assertAlmostEqual(self.worker.realized_pnl, -5.0 * 25)
+
+    def test_an_answer_that_comes_at_once_does_not_lose_the_ce(self):
+        """The PE is settled while the CE is sold but not yet in the books."""
+
+        class QuickAnswer(_FakeShoonya):
+            def get_order_status(self, order_id, *, requested_quantity):
+                return TestShortStraddleLiveSafety.pe_answer(LOT, 90.0, OrderStatus.FILLED)
+
+        client = QuickAnswer(
+            result_status=lambda symbol, side: (
+                OrderStatus.UNKNOWN if symbol.endswith("PE") and side == "SELL" else OrderStatus.FILLED
+            ),
+            fill_prices=[100.0, 0.0, 93.0, 104.0],
+        )
+        self.trade(client)
+        self.assertEqual(self.sides(client), [("CE", "SELL"), ("PE", "SELL"), ("PE", "BUY"), ("CE", "BUY")])
+        self.assertAlmostEqual(self.worker.realized_pnl, (90.0 - 93.0 + 100.0 - 104.0) * LOT)
+        self.assertEqual(self.worker.completed_trades, 2)
+        self.assertEqual(self.subscribed(), set())
+        self.assertTrue(self.worker._shutdown_exposure_is_flat())
+
+    def test_a_late_rejection_books_no_trade(self):
+        client = self.unclear_pe()
+        client.answer = self.pe_answer(0, 0.0, OrderStatus.REJECTED)
+        self.sweep(client)
+        self.assertEqual(len(client.calls), 3)  # nothing was sold, so nothing is bought
+        self.assertEqual(self.worker.completed_trades, 1)
+        self.assertEqual(self.subscribed(), set())
+        self.assertTrue(self.worker._shutdown_exposure_is_flat())
+
+    def test_a_late_fill_joins_a_ce_exit_that_is_still_unfinished(self):
+        """Both legs of one entry end up in ONE booked trade, once both are flat."""
+        client = self.unclear_pe(fill_price=95.0)
+        ce_leg = next(iter(self.worker._unclear_legs.values()))
+        self.assertEqual(ce_leg.side, "PE")
+        self.worker.ce_pos = master_file.PaperPosition(
+            active=True, symbol="CE", quantity=LOT, entry_trade_price=100.0, option_right="CE",
+            option_strike=23500.0, option_expiry=self.expiry, option_security_id=235001,
+            option_exchange_segment=master_file.OPTION_EXCHANGE_SEGMENT, option_opening_side="SELL",
+        )
+        self.worker._pending_exit_reason = "PE_LEG_FAILED"
+        client.answer = self.pe_answer(LOT, 90.0, OrderStatus.FILLED)
+        real_close = self.worker._close_leg
+        with patch.object(
+            self.worker, "_close_leg", side_effect=lambda side, pos: real_close(side, pos) if side == "PE" else None
+        ):
+            self.sweep(client)
+        self.assertEqual(self.worker.completed_trades, 1)  # not booked yet: the CE is open
+        self.worker.exit_position("RETRY")
+        self.assertEqual(self.worker.completed_trades, 2)
+        self.assertAlmostEqual(self.worker.realized_pnl, (100.0 - 100.0 + 90.0 - 95.0) * LOT)
+
+    def test_a_failed_booking_never_ends_the_worker_thread(self):
+        """The sweep runs outside the run loop's safety net."""
+        client = self.unclear_pe(fill_price=95.0)
+        client.answer = self.pe_answer(LOT, 90.0, OrderStatus.FILLED)
+        with patch.object(self.worker, "_open_position", side_effect=RuntimeError("boom")):
+            self.sweep(client)
+
+    def test_price_feed_stays_until_a_partly_sold_pe_is_really_closed(self):
+        """Without the feed, max loss would keep judging a naked short by a frozen price."""
+
+        class NoBuyBack(_FakeShoonya):
+            def place_market_order(self, symbol, side, quantity, **kwargs):
+                if side == "BUY" or symbol.endswith("CE"):
+                    return super().place_market_order(symbol, side, quantity, **kwargs)
+                self.calls.append((symbol, side, quantity))
+                return OrderResult(
+                    order_id="PE-PARTIAL", requested_quantity=quantity, filled_quantity=40,
+                    remaining_quantity=quantity - 40, status=OrderStatus.PARTIAL,
+                    broker_state="CANCELLED", reason="terminal partial entry",
+                )
+
+        self.trade(NoBuyBack(fail_on=lambda symbol, side: side == "BUY" and symbol.endswith("PE")))
+        self.assertTrue(self.worker.pe_pos.active)
+        self.assertIn(_security_id(23500, "PE"), self.subscribed())
+
+        self.trade(_FakeShoonya(), "09:25:08")
+        self.assertFalse(self.worker._paper_positions_active())
+        self.assertEqual(self.subscribed(), set())
 
     def test_an_error_while_selling_the_pe_still_buys_the_ce_back(self):
         """The CE is real by then; losing track of it would leave a naked short."""
