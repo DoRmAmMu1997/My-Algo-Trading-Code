@@ -226,7 +226,7 @@ def build_renko_with_indicators(ohlc: pd.DataFrame) -> pd.DataFrame:
     - box_size
     """
     # Box size is FIXED at 30.0 points (no pullback re-entries; see
-    # docs/renko-box-size-study-2026-12-23.md). Previous values: 12.5 fixed,
+    # docs/renko_box_size_study_2026_12_23.md). Previous values: 12.5 fixed,
     # and originally ``float(atr(ohlc, 21).iloc[-1])``.
     box_size = 30.0
     if pd.isna(box_size) or box_size <= 0:
