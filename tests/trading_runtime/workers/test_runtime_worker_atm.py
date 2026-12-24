@@ -792,6 +792,194 @@ class TestMoneyMachineStrategyWorker(_NextOpenWorkerTestMixin, unittest.TestCase
 
 
 # =============================================================================
+# TEST SUITE: RENKO'S OWN HISTORY, FINISHED CANDLES AND OPENING-RANGE FILTER
+# =============================================================================
+def _candles(start, closes, *, high=None, low=None):
+    """One-minute candles from ``start``; high and low default to the close."""
+    closes = [float(value) for value in closes]
+    return pd.DataFrame({
+        "timestamp": pd.date_range(start, periods=len(closes), freq="1min"),
+        "open": closes,
+        "high": [high if high is not None else value for value in closes],
+        "low": [low if low is not None else value for value in closes],
+        "close": closes,
+    })
+
+
+class _RenkoWorkerCase(unittest.TestCase):
+    """A Renko worker whose clock the test sets; "today" is Thursday 2026-12-24."""
+
+    def setUp(self):
+        self.broker = MagicMock()
+        self.worker = master_file.RenkoStrategyWorker(
+            store=master_file.SharedMarketDataStore(), stop_event=threading.Event(), broker=self.broker
+        )
+        self.worker.log = MagicMock()
+        # 70 rising 30-point steps on the day before: enough bricks to trade.
+        self.history = _candles("2026-12-23 09:15", [23_000 + 30 * i for i in range(71)])
+        self.broker.fetch_index_1m_ohlc.return_value = self.history
+
+    def at(self, clock):
+        """Freeze the runner's clock at ``clock`` (HH:MM:SS, Indian time) for a ``with`` block."""
+        moment = datetime.fromisoformat(f"2026-12-24 {clock}").replace(tzinfo=master_file.IST_TIMEZONE)
+        return patch.object(master_file, "_ist_now", return_value=moment)
+
+
+class TestRenkoFrame(_RenkoWorkerCase):
+    """30-point bricks are rare, so the shared 7-day candles are not enough for this worker."""
+
+    def test_bricks_come_from_its_own_longer_history_plus_today(self):
+        today = _candles("2026-12-24 09:15", [25_100, 25_130, 25_160])
+
+        with self.at("09:18:30"):
+            bricks = self.worker.build_strategy_frame(today)
+            self.worker.build_strategy_frame(today)
+
+        self.assertEqual(len(bricks), 72)  # 70 from the day before, two from today.
+        self.assertEqual(bricks["close"].iloc[-1], 25_160.0)
+        self.broker.fetch_index_1m_ohlc.assert_called_once()  # One call per session, not one per poll.
+        self.assertEqual(
+            self.broker.fetch_index_1m_ohlc.call_args.kwargs["lookback_days"], master_file.RENKO_HISTORY_DAYS
+        )
+
+    def test_the_unfinished_minute_never_prints_a_brick(self):
+        """Otherwise a brick appears and disappears while the price hovers around its level.
+
+        On the paper run up to 2026-12-24 that ended 412 of 771 trades within a minute.
+        """
+        candles = _candles("2026-12-24 09:15", [25_100, 25_135])  # 09:16 would print a brick.
+
+        with self.at("09:16:40"):
+            self.assertEqual(len(self.worker.build_strategy_frame(candles)), 70)
+        with self.at("09:17:02"):  # Over, but its last price may still be corrected.
+            self.assertEqual(len(self.worker.build_strategy_frame(candles)), 70)
+        with self.at("09:17:06"):
+            self.assertEqual(len(self.worker.build_strategy_frame(candles)), 71)
+
+    def test_it_does_not_act_on_yesterdays_brick_when_the_market_opens(self):
+        """After an overnight gap that brick points the wrong way.
+
+        Replayed over 2022-2026, the trades taken at the open cost more than the
+        strategy earned, because leaving them also used up the brick of the gap.
+        """
+        gap_down = _candles("2026-12-24 09:15", [24_900])
+
+        with self.at("09:15:20"):
+            self.assertTrue(self.worker.build_strategy_frame(gap_down).empty)
+        with self.at("09:16:06"):
+            self.assertEqual(self.worker.build_strategy_frame(gap_down)["color"].iloc[-1], "red")
+
+    def test_without_history_it_waits_warns_and_tries_again_later(self):
+        """Falling back to the short window would redraw every brick once the history arrives."""
+        self.broker.fetch_index_1m_ohlc.side_effect = [RuntimeError("feed down"), self.history]
+        today = _candles("2026-12-24 09:15", [25_100])
+
+        with self.at("09:16:30"), patch("time.monotonic", return_value=1_000.0):
+            self.assertTrue(self.worker.build_strategy_frame(today).empty)
+            self.assertTrue(self.worker.build_strategy_frame(today).empty)
+            self.assertEqual(self.broker.fetch_index_1m_ohlc.call_count, 1)
+        self.worker.log.warning.assert_called_once()
+        with self.at("09:17:30"), patch("time.monotonic", return_value=1_031.0):
+            self.assertEqual(len(self.worker.build_strategy_frame(today)), 70)
+
+    def test_history_that_holds_only_today_counts_as_missing(self):
+        self.broker.fetch_index_1m_ohlc.return_value = _candles("2026-12-24 09:15", [25_100])
+
+        with self.at("09:16:30"):
+            self.assertTrue(self.worker.build_strategy_frame(_candles("2026-12-24 09:15", [25_100])).empty)
+        self.worker.log.warning.assert_called_once()
+
+    def test_one_impossible_candle_is_dropped_but_many_mean_wrong_data(self):
+        """Dhan's history rarely holds a candle whose high is below its own close.
+
+        Refusing 40 days for one of them would keep Renko from trading all day.
+        """
+        long_history = _candles("2026-12-22 04:00", [23_000 + 30 * (i // 30) for i in range(2_100)])
+        today = _candles("2026-12-24 09:15", [25_070])
+        for bad_rows, bricks in ((0, 69), (1, 69), (50, 0)):
+            with self.subTest(bad_rows=bad_rows), self.at("09:16:30"):
+                history = long_history.copy()
+                history.loc[100 : 99 + bad_rows, "close"] = 90_000.0  # Far above the candle's own high.
+                self.setUp()
+                self.broker.fetch_index_1m_ohlc.return_value = history
+                self.assertEqual(len(self.worker.build_strategy_frame(today)), bricks)
+
+    def test_too_few_bricks_are_reported_once_a_day(self):
+        """The worker cannot trade then, and used to say nothing about it."""
+        self.broker.fetch_index_1m_ohlc.return_value = self.history.iloc[:40]
+        today = _candles("2026-12-24 09:15", [24_170])
+
+        with self.at("09:16:30"):
+            self.worker.build_strategy_frame(today)
+            self.worker.build_strategy_frame(today)
+
+        self.worker.log.warning.assert_called_once()
+        self.assertIn(39, self.worker.log.warning.call_args.args)
+
+
+class TestRenkoOpeningRangeFilter(_RenkoWorkerCase):
+    """The optional filter must block whenever it cannot be sure."""
+
+    def allowed(self, direction, today, clock="09:31:30", *, minutes=15, on=True):
+        with (
+            self.at(clock),
+            patch.object(master_file, "RENKO_USE_ORB_FILTER", on),
+            patch.object(master_file, "RENKO_ORB_MINUTES", minutes),
+        ):
+            self.worker.build_strategy_frame(today)
+            return self.worker._orb_allows_entry(direction)
+
+    def day(self, last_close, *, skip=()):
+        """09:15-09:29 between 25,000 and 25,100, then one candle closing at ``last_close``."""
+        opening = _candles("2026-12-24 09:15", [25_050] * 15, high=25_100.0, low=25_000.0).drop(index=list(skip))
+        return pd.concat([opening, _candles("2026-12-24 09:30", [last_close])], ignore_index=True)
+
+    def test_only_a_close_outside_the_range_in_the_trade_direction_passes(self):
+        for direction, close, expected in (
+            ("LONG", 25_100.5, True), ("LONG", 25_100.0, False), ("LONG", 24_999.0, False),
+            ("SHORT", 24_999.5, True), ("SHORT", 25_000.0, False), ("SHORT", 25_101.0, False),
+        ):
+            with self.subTest(direction=direction, close=close):
+                self.assertIs(self.allowed(direction, self.day(close)), expected)
+
+    def test_a_spike_in_the_unfinished_minute_does_not_count(self):
+        candles = pd.concat([self.day(25_050), _candles("2026-12-24 09:31", [25_140])], ignore_index=True)
+
+        self.assertFalse(self.allowed("LONG", candles, "09:31:30"))
+        self.assertTrue(self.allowed("LONG", candles, "09:32:30"))  # The minute really closed there.
+
+    def test_any_missing_minute_of_the_range_blocks(self):
+        for missing in (0, 7, 14):
+            with self.subTest(missing=missing):
+                self.assertFalse(self.allowed("LONG", self.day(25_140, skip=[missing])))
+        self.assertFalse(self.allowed("LONG", _candles("2026-12-24 09:30", [25_140])))
+
+    def test_nothing_passes_before_the_range_is_over(self):
+        self.assertFalse(self.allowed("LONG", _candles("2026-12-24 09:15", [25_000, 25_140]), "09:20:30"))
+
+    def test_a_length_that_makes_no_sense_blocks_instead_of_switching_the_filter_off(self):
+        for minutes in (0, -15):
+            with self.subTest(minutes=minutes):
+                self.worker.log.reset_mock()
+                self.assertFalse(self.allowed("LONG", self.day(25_140), minutes=minutes))
+                self.worker.log.warning.assert_called_once()
+
+    def test_switched_off_it_lets_everything_pass(self):
+        self.assertTrue(self.allowed("LONG", _candles("2026-12-24 09:15", [25_000]), "09:16:30", on=False))
+
+    def test_a_blocked_signal_opens_no_position(self):
+        decision = master_file.RENKO_LOGIC.RenkoDecision(action="ENTER_LONG", entry_underlying=1.0, stop_underlying=0.5)
+        self.worker.signal_engine = MagicMock()
+        self.worker.signal_engine.evaluate_candle.return_value = decision
+        self.worker.enter_position = MagicMock()
+        for verdict, calls in ((False, 0), (True, 1)):
+            self.worker._orb_allows_entry = MagicMock(return_value=verdict)
+            with self.at("10:00:00"):
+                self.worker.process_strategy_frame(pd.DataFrame({"close": [1, 2, 3]}))
+            self.assertEqual(self.worker.enter_position.call_count, calls)
+
+
+# =============================================================================
 # TEST SUITE: PER-STRATEGY build_strategy_frame SMOKE TESTS
 # =============================================================================
 class TestStrategyFrameBuilders(unittest.TestCase):

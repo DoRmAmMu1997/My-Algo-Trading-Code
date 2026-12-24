@@ -284,6 +284,13 @@ def _live_config_errors(
             ),
         })
 
+    if normalized_prefix == "RENKO":
+        raw_rules.update({
+            # A bad length blocks every entry while the opening-range filter is on.
+            "RENKO_ORB_MINUTES": ("positive_integer", None),
+            "RENKO_HISTORY_DAYS": ("integer_range", (1, 90)),
+        })
+
     if normalized_prefix == "CPR_ALGO4":
         raw_rules.update({
             "CPR_ALGO4_ENTRY_CUTOFF_HOUR": ("integer_range", (0, 23)),
