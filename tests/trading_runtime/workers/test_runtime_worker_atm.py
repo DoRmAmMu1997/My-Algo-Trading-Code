@@ -824,6 +824,14 @@ class _RenkoWorkerCase(unittest.TestCase):
         moment = datetime.fromisoformat(f"2026-12-24 {clock}").replace(tzinfo=master_file.IST_TIMEZONE)
         return patch.object(master_file, "_ist_now", return_value=moment)
 
+    def official(self, *minutes):
+        """Let the shared store list these minutes (HH:MM) of today as official candles."""
+        snapshot = MagicMock(
+            official_completed_minutes=frozenset(pd.Timestamp(f"2026-12-24 {minute}") for minute in minutes)
+        )
+        self.worker.store = MagicMock()
+        self.worker.store.get.return_value = snapshot
+
 
 class TestRenkoFrame(_RenkoWorkerCase):
     """30-point bricks are rare, so the shared 7-day candles are not enough for this worker."""
@@ -849,11 +857,33 @@ class TestRenkoFrame(_RenkoWorkerCase):
         """
         candles = _candles("2026-12-24 09:15", [25_100, 25_135])  # 09:16 would print a brick.
 
+        self.official("09:15")
         with self.at("09:16:40"):
             self.assertEqual(len(self.worker.build_strategy_frame(candles)), 70)
-        with self.at("09:17:02"):  # Over, but its last price may still be corrected.
+
+    def test_a_finished_minute_counts_once_its_official_candle_is_in(self):
+        """The feed builds a minute from ticks first and corrects it 6 to 12 seconds later.
+
+        A brick printed by the first price can be gone after the correction, and the
+        worker would then sell what it had just bought.
+        """
+        candles = _candles("2026-12-24 09:15", [25_100, 25_135])
+
+        self.official("09:15")
+        with self.at("09:17:06"):  # Over, but the correction has not arrived yet.
             self.assertEqual(len(self.worker.build_strategy_frame(candles)), 70)
+        self.official("09:15", "09:16")
         with self.at("09:17:06"):
+            self.assertEqual(len(self.worker.build_strategy_frame(candles)), 71)
+
+    def test_a_late_correction_delays_a_minute_by_at_most_15_seconds(self):
+        """An exit must not wait for a correction that never comes."""
+        candles = _candles("2026-12-24 09:15", [25_100, 25_135])
+
+        self.official("09:15")
+        with self.at("09:17:14"):
+            self.assertEqual(len(self.worker.build_strategy_frame(candles)), 70)
+        with self.at("09:17:15"):
             self.assertEqual(len(self.worker.build_strategy_frame(candles)), 71)
 
     def test_it_does_not_act_on_yesterdays_brick_when_the_market_opens(self):
@@ -866,7 +896,8 @@ class TestRenkoFrame(_RenkoWorkerCase):
 
         with self.at("09:15:20"):
             self.assertTrue(self.worker.build_strategy_frame(gap_down).empty)
-        with self.at("09:16:06"):
+        self.official("09:15")
+        with self.at("09:16:07"):
             self.assertEqual(self.worker.build_strategy_frame(gap_down)["color"].iloc[-1], "red")
 
     def test_without_history_it_waits_warns_and_tries_again_later(self):

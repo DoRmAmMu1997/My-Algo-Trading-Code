@@ -1025,6 +1025,10 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
     trading_start_minute = RENKO_TRADING_START_MINUTE
     square_off_hour = RENKO_SQUARE_OFF_HOUR
     square_off_minute = RENKO_SQUARE_OFF_MINUTE
+    # How long a minute that has just ended may wait for its official candle. In the
+    # log up to 2026-12-24 that candle was in after 8 seconds on average and within
+    # 15 seconds in 98% of the minutes. A stop must not wait longer than this.
+    official_candle_wait_seconds = 15
 
     def __init__(
         self,
@@ -1164,11 +1168,19 @@ class RenkoStrategyWorker(AtmSingleLegStrategyWorker):
         now = _ist_now()
         if not self._load_history(now.date()):
             return pd.DataFrame()
-        # A candle carries its START minute, so the running minute is the newest row. It counts as
-        # finished five seconds after it ends, because its last price can still be corrected until then.
-        running_minute = pd.Timestamp(now.replace(tzinfo=None) - timedelta(seconds=5)).floor("min")
+        # A candle carries its START minute: at 10:21:07 the row stamped 10:21 is still running and
+        # the one stamped 10:20 has just ended. Only rows before ``cutoff`` are used.
+        cutoff = pd.Timestamp(now.replace(tzinfo=None)).floor("min")
+        # The feed builds a minute from ticks first and replaces it with Dhan's official candle a
+        # few seconds later. Deciding in between could buy on a brick that the official price
+        # then removes, so the minute that has just ended waits for its official candle.
+        snapshot = self.store.get(self.timeframe)
+        official = snapshot.official_completed_minutes if snapshot is not None else frozenset()
+        just_ended = cutoff - pd.Timedelta(minutes=1)
+        if just_ended not in official and now.second < self.official_candle_wait_seconds:
+            cutoff = just_ended
         stamps = ohlc["timestamp"]
-        is_today = (stamps >= running_minute.normalize()) & (stamps < running_minute)
+        is_today = (stamps >= cutoff.normalize()) & (stamps < cutoff)
         todays = ohlc.loc[is_today, list(self._history.columns)]
         if todays.empty:
             # Until 09:16 the newest brick is yesterday's, and after an overnight gap it
