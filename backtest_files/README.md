@@ -16,6 +16,7 @@ Runs from 6-11 December 2026 on NIFTY data from November 2021 to early December 
 - **All 16 strategies that buy ATM options lost money after costs**, and would have lost even without brokerage and taxes. Six of them did gain index points. An ATM option captures only part of an index move and loses value with time, and every trade pays slippage.
 - **Renko lost a little** (PF 0.96) with its new 30-point bricks, measured with a nearer option than the bot buys. Keep it on paper.
 - **Both hedged option sellers lost a little** (PF 0.93).
+- **The unhedged Short Straddle lost ₹6,96,843 after costs** (PF 0.70). It earned ₹4,59,628 before them, but brokerage and taxes alone (₹5,33,699) were more than that. Keep it on paper.
 - **BTST and the Trend-Day Rider made money in every year tested**, but both were weakest in 2025 and 2026.
 - **CPR Algo 1 made money on a futures-style test.** That test does not price options, which is what the live worker buys.
 
@@ -65,6 +66,21 @@ One lot (65), current weekly expiry: sell the option nearest ₹160 and buy one 
 |---|---|---|---|---|---|---|
 | Supertrend Bullish (sells puts) | `supertrend-bullish` | 1,969 | −₹1,26,018 | 39.3% | 0.93 | ₹2,08,607 |
 | Donchian Bearish (sells calls) | `donchian-bearish` | 1,875 | −₹1,44,028 | 38.3% | 0.93 | ₹1,74,032 |
+
+## Short Straddle VWAP
+
+Run on 24 December 2026 for 15 November 2021 to 8 December 2026 (1,248 sessions): one lot (65) of the current week's ATM call and put, both sold without a hedge, with the live daily loss limit of ₹5,000. Same costs as above, but each trade is four orders instead of two. Rules: [ADR-0026](../docs/adr/0026_unhedged_short_straddle.md).
+
+| `--strategy short-straddle-vwap` | Trades | Before costs | Slippage | Brokerage and taxes | Net P&L | Win rate | PF | Max drawdown |
+|---|---|---|---|---|---|---|---|---|
+| All days | 4,428 | +₹4,59,628 | ₹6,22,770 | ₹5,33,699 | −₹6,96,843 | 28.6% | 0.70 | ₹7,04,488 |
+| Expiry days only | 899 | | | | +₹43,529 | 35.3% | 1.07 | ₹45,068 |
+| All other days | 3,529 | | | | −₹7,40,372 | 26.9% | 0.57 | ₹7,46,539 |
+
+- **The rule has a small edge, and trading costs are larger than it.** A trade earns ₹104 on average before costs and costs about ₹261. Even with perfect fills (no slippage), brokerage and taxes alone would turn the total into a loss of about ₹74,000.
+- **Re-entries do the damage.** The 3,226 trades closed by the VWAP signal lost ₹18,99,969. The 1,123 trades that lasted until 15:15 made ₹13,62,823.
+- **The loss limit was reached on 83 days, and it is not a hard floor.** The worst day lost ₹12,527 after costs.
+- Expiry days came out slightly ahead, but by little, and two of the six calendar years were negative.
 
 ## BTST (buy today, sell tomorrow)
 
@@ -149,6 +165,7 @@ Net P&L for one lot, in thousands of rupees (+84 means a profit of about ₹84,0
 | Renko with the opening-range filter (same) | −1 | −7 | +1 | +22 | −100 | −30 |
 | Supertrend Bullish (sells puts) | +8 | +24 | −75 | −8 | −41 | −33 |
 | Donchian Bearish (sells calls) | +23 | −56 | −45 | −12 | −24 | −30 |
+| Short Straddle VWAP (unhedged) | +4 | −151 | −123 | −136 | −118 | −173 |
 | BTST (live settings) | +50 | +118 | +59 | +84 | +13 | +7 |
 
 ## Not measured over five years
@@ -232,6 +249,7 @@ There are three kinds of script:
 | `cpr_algo4_backtest.py` | CPR Algo 4, in spot points |
 | `cpr_ai_trend_day_backtest.py` | The Trend-Day Rider gate that CPR AI uses |
 | `supertrend_bullish_backtest.py`, `donchian_bearish_backtest.py` | The two hedged option sellers |
+| `short_straddle_vwap_backtest.py` | The unhedged ATM straddle seller; needs option files with a `volume` column |
 | `btst_option_buying_backtest.py` | BTST, including the Monte Carlo drawdown |
 
 **3. Shared helpers** (not run directly):

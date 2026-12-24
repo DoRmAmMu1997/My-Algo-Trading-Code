@@ -126,3 +126,36 @@ def test_round_trip_costs_charge_stt_on_the_sell_and_stamp_on_the_buy():
                 + 120.0 * 65 * 0.001 + 100.0 * 65 * 0.00003
                 + 0.18 * (40 + turnover * 0.0003503 + turnover * 1e-6))
     assert cost == pytest.approx(expected)
+
+
+def test_candles_carry_volume_for_one_contract_in_time_order():
+    """A VWAP strategy reads the same candle shape here as from the live Dhan feed."""
+
+    rows = frame([
+        ("CE", 23500, 557, 101, 104, 100, 103, 1.0),
+        ("PE", 23500, 556, 90, 91, 89, 90, 1.0),
+        ("CE", 23500, 556, 100, 102, 99, 101, 1.0),
+    ]).assign(volume=[20.0, 999.0, 10.0])
+    candles = OptionBook(rows).candles(Contract("CE", EXPIRY, 23500), day_offset(SESSION))
+    assert list(candles["timestamp"]) == [pd.Timestamp("2025-01-06 09:16"), pd.Timestamp("2025-01-06 09:17")]
+    assert candles["volume"].tolist() == [10.0, 20.0]
+    assert candles["close"].tolist() == [101.0, 103.0]
+
+
+def test_candles_refuse_a_book_loaded_without_volume(book):
+    with pytest.raises(ValueError, match="with_volume"):
+        book.candles(Contract("CE", EXPIRY, 23500), day_offset(SESSION))
+
+
+def test_volume_is_loaded_from_the_files_only_on_request(tmp_path):
+    header = "timestamp,open,high,low,close,volume,oi,strike_price,expiry_date\n"
+    line = "2025-01-06 09:16:00,100,102,99,101,650,1000,23500,2025-01-09\n"
+    for suffix in ("CALL", "PUT"):
+        (tmp_path / f"nifty_1m_WEEK_ATM_{suffix}.csv").write_text(header + line, encoding="utf-8")
+    assert "volume" not in load_option_frame(tmp_path).columns
+    assert load_option_frame(tmp_path, with_volume=True)["volume"].tolist() == [650.0, 650.0]
+
+    (tmp_path / "nifty_1m_WEEK_ATM_PUT.csv").write_text(
+        header.replace("volume,", "") + line.replace("650,", ""), encoding="utf-8")
+    with pytest.raises(KeyError):
+        load_option_frame(tmp_path, with_volume=True)

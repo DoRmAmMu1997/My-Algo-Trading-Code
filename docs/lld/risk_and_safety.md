@@ -94,7 +94,7 @@ flow through sizing, the kill-switch, Telegram and the Sheet unchanged.
 **Two knobs are deliberately NOT scaled**, because their totals already inherit
 the multiplier and scaling them would square it:
 
-- `<PREFIX>_MAX_LOSS_PER_LOT` (Delta20) — multiplied by scaled lots downstream.
+- `<PREFIX>_MAX_LOSS_PER_LOT` (Delta20, Short Straddle) — multiplied by scaled lots downstream.
 - `<PREFIX>_STARTING_CAPITAL` / `_DAILY_MAX_LOSS_PCT` — their *product* carries it.
 
 A drift-guard test fails if a new strategy reads a size-bearing knob with the

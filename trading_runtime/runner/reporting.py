@@ -480,6 +480,8 @@ _PNL_SHEET_ROW_LABELS = {
     "DonchianBearish": "Donchian Bearish Strategy",
     "Delta20Hedged": "Delta 0.2 Hedged Spread Strategy",
     "LongStrangle": "Long Strangle Strategy",
+    # The operator adds a row with exactly this label to the live Sheet.
+    "ShortStraddleVWAP": "Short Straddle VWAP Strategy",
     # Optional BTST worker. The operator adds a row with exactly this label to
     # the live Sheet; without it BTST's P&L is simply not written there.
     "BTST": "BTST Strategy",

@@ -69,6 +69,7 @@ class TestStrategyEnvPrefixMap(unittest.TestCase):
             master_file.CPRAIWorker,
             master_file.SupertrendBullishWorker, master_file.DonchianBearishWorker,
             master_file.Delta20HedgedSpreadWorker, master_file.LongStrangleWorker,
+            master_file.ShortStraddleVWAPWorker,
         ]
         return core + list(master_file.SIGNAL_GEN_WORKERS)
 

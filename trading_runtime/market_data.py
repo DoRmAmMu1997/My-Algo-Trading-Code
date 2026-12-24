@@ -853,21 +853,29 @@ def _validate_single_epoch_unit(values: pd.Series) -> None:
 
 
 def _drop_rare_impossible_candles(frame: pd.DataFrame) -> pd.DataFrame:
-    """Drop the odd candle that contradicts itself; refuse the data when there are many.
+    """Drop the odd candle that cannot be real; refuse the data when there are many.
 
-    Dhan's history rarely holds one, such as a high below its own close. The history
+    Dhan's history rarely holds one, such as a high below its own close, or a price of
+    zero. Both kinds must be caught HERE: `validate_ohlc_frame`, which runs next,
+    refuses the whole answer for a single candle like that. The history
     downloader (`drop_impossible_candles` in `data_extractors/`) tolerates the same
     share: up to one in a thousand is noise, more means that the answer is wrong.
     """
     body = frame[["open", "close"]]
-    possible = (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
+    prices = frame[["open", "high", "low", "close"]]
+    # A missing price (NaN) fails `> 0` and an infinite one fails `< inf`, so
+    # only candles with four real, positive prices count as possible.
+    real = ((prices > 0) & (prices < math.inf)).all(axis=1)
+    possible = real & (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
     dropped = int((~possible).sum())
     if dropped > len(frame) / 1000:
-        raise MarketDataValidationError(f"{dropped} of {len(frame)} candles contradict themselves")
+        raise MarketDataValidationError(f"{dropped} of {len(frame)} candles are impossible")
     return frame.loc[possible].reset_index(drop=True)
 
 
-def normalize_dhan_intraday_response(resp, *, drop_impossible: bool = False) -> pd.DataFrame:
+def normalize_dhan_intraday_response(
+    resp, *, drop_impossible: bool = False, include_volume: bool = False
+) -> pd.DataFrame:
     """
     Normalize a `dhanhq.intraday_minute_data` response into a standard
     OHLC DataFrame with columns: timestamp, open, high, low, close.
@@ -886,6 +894,11 @@ def normalize_dhan_intraday_response(resp, *, drop_impossible: bool = False) -> 
     One impossible candle normally rejects the whole answer, because the live feed
     asks again two seconds later. ``drop_impossible`` is for a long history that is
     requested once per session: there, a rare one is dropped instead.
+
+    ``include_volume`` adds a ``volume`` column, for OPTION candles only (the index
+    itself has no traded volume). A response without volume is refused rather than
+    filled with zeros. One impossible value (Dhan very rarely sends a negative one)
+    becomes NaN, meaning "unknown", for the strategy to leave out.
     """
     if not isinstance(resp, dict):
         raise ValueError(f"Unexpected dhanhq response type: {type(resp).__name__}")
@@ -941,6 +954,15 @@ def normalize_dhan_intraday_response(resp, *, drop_impossible: bool = False) -> 
             "close": pd.to_numeric(df[c_col], errors="coerce"),
         }
     )
+
+    if include_volume:
+        # Added after the price columns, and only on request, so that callers which
+        # never asked for volume keep receiving exactly the table they always had.
+        v_col = col_map.get("volume")
+        if v_col is None:
+            raise ValueError(f"Volume column missing in {list(df.columns)}")
+        volume = pd.to_numeric(df[v_col], errors="coerce")
+        out["volume"] = volume.where((volume >= 0) & (volume < math.inf))
 
     if drop_impossible:
         out = _drop_rare_impossible_candles(out)
@@ -1099,10 +1121,11 @@ class DhanBrokerClient:
         lookback_days: int = INTRADAY_LOOKBACK_DAYS,
         *,
         drop_impossible: bool = False,
+        include_volume: bool = False,
     ) -> pd.DataFrame:
-        """Pull a rolling window of 1-minute OHLC candles for the given index.
+        """Pull a rolling window of 1-minute OHLC candles for the given index or option.
 
-        ``drop_impossible``: see `normalize_dhan_intraday_response`.
+        ``drop_impossible`` and ``include_volume``: see `normalize_dhan_intraday_response`.
         """
         today = datetime.now().date()
         from_date = (today - timedelta(days=max(1, int(lookback_days)))).strftime("%Y-%m-%d")
@@ -1116,7 +1139,9 @@ class DhanBrokerClient:
             to_date=to_date,
             interval=1,
         )
-        return normalize_dhan_intraday_response(resp, drop_impossible=drop_impossible)
+        return normalize_dhan_intraday_response(
+            resp, drop_impossible=drop_impossible, include_volume=include_volume
+        )
 
     def fetch_ltp_map(
         self,

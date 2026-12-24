@@ -185,6 +185,8 @@ branch-coverage tier enforced by `scripts/check_coverage_thresholds.py`.
 
 ## 8. Known limitations
 
+- **Volume is fetched for options only, on request.** `fetch_index_1m_ohlc(include_volume=True)`
+  adds it for the Short Straddle; the shared index feed still has none.
 - **No volume in the feed.** Anything volume-weighted is a documented proxy
   (Regime Adaptive's VWAP is equal-weight — see
   [`regime_adaptive.md`](regime_adaptive.md)) or unimplemented.

@@ -9,7 +9,7 @@
 ## 1. What the system is
 
 A single-machine, single-process trading system for NIFTY index options. It runs
-an approximately 28-strategy core roster plus two independently opt-in AI agents
+an approximately 29-strategy core roster plus two independently opt-in AI agents
 concurrently against one shared market-data feed, decides entries and exits per
 strategy, and executes those decisions either on paper (default) or through a
 real broker (explicitly enabled, per strategy).
@@ -149,6 +149,7 @@ silently affect order placement, or vice versa.
  │  │    ├─ DonchianBearishWorker      (sells calls, hedged)                 │  │
  │  │    ├─ Delta20HedgedSpreadWorker  (4-leg spread)                        │  │
  │  │    ├─ LongStrangleWorker         (dual-leg OTM basket)                 │  │
+ │  │    ├─ ShortStraddleVWAPWorker    (sells ATM CE + PE, unhedged)         │  │
  │  │    └─ BTSTWorker                 (optional, holds overnight)           │  │
  │  └───────────────┬─────────────────────────────────┬──────────────────────┘  │
  │                  │ enter_position/exit_position    │ event dicts             │
@@ -273,7 +274,7 @@ the month can be backfilled from the same log.
 | Thread | Count | Role |
 |---|---|---|
 | Market data producer | 1 | Poll or stream; write the shared store |
-| Strategy workers | ~28 core + up to 2 optional agents, minus disabled ones | Read the store, decide, execute |
+| Strategy workers | ~29 core + up to 2 optional agents, minus disabled ones | Read the store, decide, execute |
 | Telegram worker | 1 (if enabled) | Drain the event queue |
 | Main | 1 | Start, supervise, shut down |
 

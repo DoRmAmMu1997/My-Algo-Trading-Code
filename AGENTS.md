@@ -8,7 +8,7 @@
 ## What this project is
 A NIFTY index-options, multi-strategy trading system. The flow is: **fetch** 1-minute OHLC history from
 the DhanHQ API → **backtest** strategies on it → **run** a multithreaded "front test" whose approximately
-28-strategy core roster and independently opt-in agents execute together — on paper by default, and live
+29-strategy core roster and independently opt-in agents execute together — on paper by default, and live
 through a real broker when explicitly enabled.
 Running live since May 2026; daily per-strategy results are tracked in a Google Sheet.
 
@@ -20,13 +20,22 @@ One process, cooperating threads:
   swaps in `WebSocketMarketDataFetcher`: Dhan marketfeed ticks build the bars/LTPs
   (pure helpers in `dependencies/tick_bar_builder.py`), with REST kept for warmup and a
   once-per-minute true-up against official candles.
-- **Approximately 28 core strategy worker threads** read that store and decide trades: the `AtmSingleLegStrategyWorker`
+- **Approximately 29 core strategy worker threads** read that store and decide trades: the `AtmSingleLegStrategyWorker`
   family (Renko / EMA / Heikin-Ashi / Profit-Shooter / Goldmine / Money-Machine / CPR / CPR Algo 3
   (multi-instrument: spot + ITM CE + ITM PE) / CPR Algo 4 (deterministic Intraday SRSI VWAP) /
   Opening-Strike + 13 ported TradingBot strategies + the
   **Regime Adaptive** router), two **hedged option-selling** workers (Supertrend Bullish sells puts,
   Donchian Bearish sells calls), one **Delta-0.2** hedged-spread worker,
-  and one **long-strangle** worker (time-based dual-leg BUY of OTM1 CE+PE, with momentum re-entry).
+  one **long-strangle** worker (time-based dual-leg BUY of OTM1 CE+PE, with momentum re-entry),
+  and one **short-straddle** worker.
+  **Short Straddle VWAP** (`ShortStraddleVWAPWorker`, `SHORT_STRADDLE_*`, `docs/adr/0026`) SELLS the
+  current-week ATM CE and PE when their summed 5-min close is below the pair's own VWAP since 09:15 and buys
+  both back above it; unlimited re-entries, one action per candle, strike re-picked while flat and locked in a
+  trade. It is the only worker with TWO UNHEDGED short legs, so its daily max loss (Rs 5,000 per lot) is the only
+  brake between candles. Entry is both legs or neither: a lone CE is booked and bought back at once, and it is
+  deliberately NOT in the frozen-account companion list. The rule is in
+  `signal_generators/short_straddle_vwap_signal_generator.py`, which `short_straddle_vwap_backtest.py` drives
+  too. It is the first user of option volume (`fetch_index_1m_ohlc(include_volume=True)`, opt-in).
   **Renko** is the one ATM worker with candles of its own: its 30-point bricks are rare, so it loads
   `RENKO_HISTORY_DAYS` (default 40) once per session. It decides on finished minutes only, and waits up to
   15 seconds for a minute's official candle, because bricks built from a provisional price appear and
@@ -103,7 +112,7 @@ One process, cooperating threads:
   records the evidence and which ones are the operator's call. An optional dated **pre-open note**
   (`SL_HUNTING_PREMARKET_NOTE_ENABLED`, default false; `sl_hunting_premarket.py` reads
   `premarket_note.json`) is advice only and is ignored on any date but its own.
-  With both optional agents enabled, the configured roster can reach approximately 30 workers, but
+  With both optional agents enabled, the configured roster can reach approximately 31 workers, but
   enable and virtual-trading gates keep the running roster configuration-dependent.
   A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
   in `signal_generators/btst_option_buying/`): it buys the weekly option nearest Rs 62.5 per side
@@ -255,6 +264,7 @@ trading_runtime/                                   # the runner itself, one modu
   workers/atm.py                                   #   ATM single-leg family, CPR / CPR Algo 3 / Algo 4, CPR AI
   workers/signal_gen.py                            #   TradingBot/Regime factory, STRATEGY_ENV_PREFIX, SL Hunting
   workers/hedged.py / strangle.py / btst.py        #   hedged spreads + Delta-0.2; Long Strangle; overnight BTST
+  workers/straddle.py                              #   Short Straddle VWAP (two unhedged short legs)
   runner/live.py                                   #   live gates: _live_config_errors, startup arming, toggle
   runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
   runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
