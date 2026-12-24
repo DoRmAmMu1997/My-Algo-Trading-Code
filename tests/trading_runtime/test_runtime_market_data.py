@@ -411,6 +411,21 @@ class TestNormalizeDhanResponse(unittest.TestCase):
         self.assertEqual(out["volume"].iloc[0], 1000)
         self.assertTrue(pd.isna(out["volume"].iloc[3]))
 
+    def test_a_rare_candle_without_a_real_price_is_dropped_like_other_impossible_ones(self):
+        """One zero price used to refuse the whole answer, and with it a held trade's exit."""
+        for bad in (0.0, -1.0, None, float("inf")):
+            with self.subTest(bad=bad):
+                resp = self._make_dict_resp(1500)
+                resp["data"]["open"][700] = bad
+                out = master_file.normalize_dhan_intraday_response(resp, drop_impossible=True)
+                self.assertEqual(len(out), 1499)
+                with self.assertRaises(ValueError):  # without the flag it is still refused
+                    master_file.normalize_dhan_intraday_response(resp)
+        resp = self._make_dict_resp(1500)
+        resp["data"]["close"][100] = resp["data"]["close"][200] = 0.0
+        with self.assertRaises(ValueError):  # two in 1,500 is more than noise
+            master_file.normalize_dhan_intraday_response(resp, drop_impossible=True)
+
     def test_missing_volume_is_refused_when_it_was_asked_for(self):
         """Zeros in place of absent volume would silently change a VWAP."""
         resp = self._make_dict_resp(master_file.MIN_BARS + 10)

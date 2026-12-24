@@ -36,9 +36,16 @@ def _security_id(strike, side):
 
 
 class _StraddleCase(unittest.TestCase):
-    """A worker with a fake clock, fake option candles and fake option prices."""
+    """A worker with a fake clock, fake option candles and fake option prices.
+
+    How a test tells its story: put candles in ``self.bars``, option prices in
+    ``self.price(...)``, NIFTY in ``self.spot(...)``, then call
+    ``self.poll("09:25:06")`` to let the worker act as if it were that time. What it
+    did is in the worker's books and in ``self.events`` (what Telegram would get).
+    """
 
     def setUp(self):
+        """A flat paper worker at 09:20:06, NIFTY at 23,510, both test strikes priced."""
         self.now = datetime.fromisoformat(f"{DAY} 09:20:06").replace(tzinfo=master_file.IST_TIMEZONE)
         clock = patch.object(master_file, "_ist_now", lambda: self.now)
         clock.start()
@@ -67,6 +74,7 @@ class _StraddleCase(unittest.TestCase):
             self.price(strike, 100.0, 90.0)
 
     def _contract(self, spot, direction, expiry_date=None):
+        """Stand-in for the real strike lookup: the 50-point strike nearest ``spot``."""
         side = "CE" if direction == "LONG" else "PE"
         strike = round(spot / 50) * 50
         return {
@@ -80,6 +88,9 @@ class _StraddleCase(unittest.TestCase):
         }
 
     def _candles(self, *, security_id, include_volume, drop_impossible, **_kwargs):
+        """Stand-in for Dhan's candle request, built from ``self.bars``. CE and PE get
+        the same price, which keeps "below" and "above" the VWAP easy to see.
+        """
         self.assertTrue(include_volume and drop_impossible)
         self.fetches.append(security_id)
         rows = []
@@ -93,10 +104,12 @@ class _StraddleCase(unittest.TestCase):
         return pd.DataFrame(rows, columns=["timestamp", "open", "high", "low", "close", "volume"])
 
     def spot(self, value):
+        """Set NIFTY's current price."""
         key = (master_file.NIFTY_INDEX_EXCHANGE_SEGMENT, master_file.NIFTY_INDEX_SECURITY_ID)
         self.store.update_ltp_map({key: value})
 
     def price(self, strike, ce, pe):
+        """Set the current market price of both options of one strike."""
         segment = master_file.OPTION_EXCHANGE_SEGMENT
         self.store.update_ltp_map(
             {(segment, _security_id(strike, "CE")): ce, (segment, _security_id(strike, "PE")): pe}
@@ -106,14 +119,17 @@ class _StraddleCase(unittest.TestCase):
         """Run one trading step at ``clock`` (HH:MM:SS), as the run loop would."""
         self.now = datetime.fromisoformat(f"{DAY} {clock}").replace(tzinfo=master_file.IST_TIMEZONE)
         self.worker._next_candle_fetch_ts = 0.0
+        self.worker._next_exit_try_ts = 0.0
         self.worker._trade_step()
 
     def open_paper_straddle(self):
+        """Get into a trade at 09:25 on the 23,500 strike: CE sold at 100, PE at 90."""
         self.bars[23500] = {"09:15": 100.0, "09:20": BELOW}
         self.poll("09:25:06")
         self.assertTrue(self.worker.ce_pos.active and self.worker.pe_pos.active)
 
     def actions(self, action):
+        """Every published event of one kind, oldest first."""
         return [event for event in self.events if event["action"] == action]
 
 
@@ -260,6 +276,22 @@ class TestShortStraddleBooks(_StraddleCase):
         self.assertEqual(self.actions("EXIT")[0]["reason"], "MAX_LOSS_BREACH")
         self.assertIs(self.worker.lifecycle.snapshot().state, master_file.LifecycleState.STOPPED)
 
+    def test_loss_limit_is_checked_again_between_the_two_candle_requests(self):
+        """Each request may block for 10 seconds; an unhedged trade cannot wait for both."""
+        self.open_paper_straddle()
+
+        def slow_first_request(contract):
+            self.fetches.append(contract["security_id"])
+            self.price(23500, 500.0, 500.0)  # the market ran away meanwhile
+            return pd.DataFrame()
+
+        self.fetches.clear()
+        with patch.object(self.worker, "_fetch_option_candles", side_effect=slow_first_request):
+            self.poll("09:30:06")
+        self.assertEqual(self.fetches, [_security_id(23500, "CE")])
+        self.assertFalse(self.worker._paper_positions_active())
+        self.assertEqual(self.actions("EXIT")[0]["reason"], "MAX_LOSS_BREACH")
+
     def test_run_loop_squares_off_at_1515_and_ends(self):
         self.open_paper_straddle()
         self.now = self.now.replace(hour=15, minute=15, second=0)
@@ -292,16 +324,19 @@ class TestShortStraddleLiveSafety(_StraddleCase):
     """Real orders against a fake broker: one naked leg must never be left behind."""
 
     def setUp(self):
+        """Switch the worker to live, with an entry signal waiting at 09:25."""
         super().setUp()
         self.worker.live_trading = True
         self.bars[23500] = {"09:15": 100.0, "09:20": BELOW}
 
     def trade(self, client, clock="09:25:06"):
+        """Run one poll with ``client`` as the broker."""
         with patch.object(master_file, "execution_client", client):
             self.poll(clock)
 
     @staticmethod
     def sides(client):
+        """The orders a fake broker received, as [("CE", "SELL"), ...]."""
         return [(symbol.rsplit("-", 1)[1], side) for symbol, side, _qty in client.calls]
 
     def test_both_legs_fill_and_close_at_broker_prices(self):
@@ -364,28 +399,102 @@ class TestShortStraddleLiveSafety(_StraddleCase):
         self.assertFalse(self.worker._paper_positions_active())
         self.assertEqual(self.worker.completed_trades, 1)
 
-    def test_finished_partial_ce_is_closed_at_once_and_no_pe_order_appears(self):
-        """The broker sold 25 and cancelled the rest: buy back exactly 25."""
+    def partial_seller(self, right, filled, fill_prices):
+        """A broker that sells only ``filled`` units of one leg and cancels the rest.
+
+        Every other order fills. ``fill_prices`` are used up one per order, in order.
+        """
+        prices = list(fill_prices)
 
         class PartialSell(_FakeShoonya):
             def place_market_order(self, symbol, side, quantity, **kwargs):
-                if side == "BUY":
-                    return super().place_market_order(symbol, side, quantity, **kwargs)
                 self.calls.append((symbol, side, quantity))
+                partial = side == "SELL" and symbol.endswith(right)
+                done = filled if partial else quantity
                 return OrderResult(
-                    order_id="SELL-PARTIAL", requested_quantity=quantity, filled_quantity=25,
-                    remaining_quantity=quantity - 25, status=OrderStatus.PARTIAL,
-                    broker_state="CANCELLED", reason="terminal partial entry",
+                    order_id=f"ORD-{len(self.calls)}", requested_quantity=quantity, filled_quantity=done,
+                    remaining_quantity=quantity - done,
+                    status=OrderStatus.PARTIAL if partial else OrderStatus.FILLED,
+                    broker_state="CANCELLED" if partial else "FILLED", reason="simulated",
+                    average_fill_price=prices[len(self.calls) - 1],
                 )
 
-        client = PartialSell()
+        return PartialSell()
+
+    def test_finished_partial_ce_is_closed_at_once_and_its_loss_is_booked(self):
+        """The broker sold 25 and cancelled the rest: buy back exactly 25, and book it."""
+        client = self.partial_seller("CE", 25, [100.0, 104.0])
         self.trade(client)
-        self.assertEqual(self.sides(client), [("CE", "SELL"), ("CE", "BUY")])
-        self.assertEqual(client.calls[1][2], 25)  # exactly what was sold, no more
+        self.assertEqual(self.sides(client), [("CE", "SELL"), ("CE", "BUY")])  # the PE is never sent
+        self.assertEqual(client.calls[1][2], 25)
+        self.assertAlmostEqual(self.worker.realized_pnl, -4.0 * 25)  # counts towards the loss limit
+        self.assertAlmostEqual(self.actions("EXIT")[0]["pnl"], -4.0 * 25)
+        self.assertEqual(self.actions("ENTRY")[0]["quantity"], 25)
         self.assertFalse(self.worker._paper_positions_active())
-        self.assertEqual(self.actions("ENTRY"), [])
         self.assertEqual(self.store.execution_ledger.active_states(), ())
         self.assertEqual(self.worker._orphan_live_legs, [])
+
+    def test_finished_partial_pe_closes_both_legs_at_their_own_quantities(self):
+        client = self.partial_seller("PE", 40, [100.0, 90.0, 101.0, 92.0])
+        self.trade(client)
+        self.assertEqual(self.sides(client), [("CE", "SELL"), ("PE", "SELL"), ("CE", "BUY"), ("PE", "BUY")])
+        self.assertEqual([qty for _symbol, _side, qty in client.calls], [LOT, LOT, LOT, 40])
+        self.assertAlmostEqual(self.worker.realized_pnl, -1.0 * LOT - 2.0 * 40)
+        self.assertEqual(self.worker.completed_trades, 1)
+        self.assertEqual(self.store.execution_ledger.active_states(), ())
+
+    def test_an_error_while_selling_the_pe_still_buys_the_ce_back(self):
+        """The CE is real by then; losing track of it would leave a naked short."""
+        client = _FakeShoonya()
+        real_order = self.worker._place_real_leg
+
+        def explode_on_pe_entry(side, leg, *, opens_exposure):
+            if opens_exposure and leg["option_type"] == "PE":
+                raise ValueError("ledger refused the leg")
+            return real_order(side, leg, opens_exposure=opens_exposure)
+
+        with patch.object(self.worker, "_place_real_leg", side_effect=explode_on_pe_entry):
+            self.trade(client)
+        self.assertEqual(self.sides(client), [("CE", "SELL"), ("CE", "BUY")])
+        self.assertFalse(self.worker._paper_positions_active())
+        self.assertEqual(self.store.execution_ledger.active_states(), ())
+
+    def test_a_lone_leg_in_the_books_is_closed_not_held(self):
+        """However it came about, one leg without an exit in progress is a broken straddle."""
+        self.trade(_FakeShoonya())
+        self.worker.pe_pos = master_file.PaperPosition()
+        client = _FakeShoonya()
+        self.trade(client, "09:25:08")
+        self.assertEqual(self.sides(client), [("CE", "BUY")])
+        self.assertFalse(self.worker._paper_positions_active())
+
+    def test_a_leg_the_runner_may_not_trade_is_found_before_the_ce_is_sold(self):
+        """ADR-0023: the operator's own carried PE makes this strike paper-only."""
+        self.store.declared_carried_symbols = frozenset({"SHOONYA-NIFTY-23500-PE"})
+        client = _FakeShoonya()
+        self.trade(client)
+        self.assertEqual(client.calls, [])
+        self.assertEqual(self.actions("ENTRY")[0]["mode"], "PAPER_FALLBACK")
+        self.assertIsNone(self.worker.ce_pos.live_leg)
+        self.assertTrue(self.worker.ce_pos.active and self.worker.pe_pos.active)
+
+    def test_an_unknown_broker_symbol_is_found_before_the_ce_is_sold(self):
+        class NoPut(_FakeShoonya):
+            def resolve_option_symbol(self, underlying, expiry, option_type, strike, **kwargs):
+                if option_type == "PE":
+                    return ""
+                return super().resolve_option_symbol(underlying, expiry, option_type, strike, **kwargs)
+
+        class Broken(_FakeShoonya):
+            def resolve_option_symbol(self, *args, **kwargs):
+                raise RuntimeError("scrip master missing")
+
+        for client in (NoPut(), Broken(), None):
+            with self.subTest(client=type(client).__name__):
+                self.setUp()
+                self.trade(client)
+                self.assertEqual(getattr(client, "calls", []), [])
+                self.assertEqual(self.actions("ENTRY")[0]["mode"], "PAPER_FALLBACK")
 
     def test_partial_ce_still_working_at_the_broker_is_tracked_not_guessed(self):
         """While the order may still fill, buying back could overshoot, so it waits."""
@@ -463,6 +572,30 @@ class TestShortStraddleLiveSafety(_StraddleCase):
                 self.worker.exit_position("TEST")
         self.assertEqual(len(broken.calls), 10)  # both legs retried every time...
         self.assertEqual(len(self.actions("EXIT_FAILED")), 1)  # ...with one alert
+
+    def test_a_rejected_exit_backs_off_instead_of_flooding_the_broker(self):
+        """2 s, 4 s, 8 s ... 30 s: a lasting rejection must not use up the order limit."""
+        self.trade(_FakeShoonya())
+        broken = _FakeShoonya(fail_on=lambda symbol, side: True)
+        now = [1000.0]
+        attempts = []
+        with (
+            patch.object(master_file, "execution_client", broken),
+            patch.object(master_file.time, "monotonic", lambda: now[0]),
+        ):
+            self.worker.exit_position("TEST")
+            sent = len(broken.calls)
+            for _ in range(60):  # two minutes of 2-second polls
+                now[0] += 2.0
+                self.worker._trade_step()
+                if len(broken.calls) > sent:
+                    attempts.append(now[0] - 1000.0)
+                    sent = len(broken.calls)
+        self.assertEqual(attempts, [2.0, 6.0, 14.0, 30.0, 60.0, 90.0, 120.0])
+
+        self.trade(_FakeShoonya(), "09:26:00")
+        self.assertFalse(self.worker._paper_positions_active())
+        self.assertEqual(self.worker._exit_tries, 0)  # the next exit starts fresh
 
     def test_a_stale_price_blocks_a_live_entry(self):
         with patch.object(self.worker, "_subscribe_then_price", return_value=(100.0, False, None)):

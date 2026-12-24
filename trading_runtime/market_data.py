@@ -853,17 +853,23 @@ def _validate_single_epoch_unit(values: pd.Series) -> None:
 
 
 def _drop_rare_impossible_candles(frame: pd.DataFrame) -> pd.DataFrame:
-    """Drop the odd candle that contradicts itself; refuse the data when there are many.
+    """Drop the odd candle that cannot be real; refuse the data when there are many.
 
-    Dhan's history rarely holds one, such as a high below its own close. The history
+    Dhan's history rarely holds one, such as a high below its own close, or a price of
+    zero. Both kinds must be caught HERE: `validate_ohlc_frame`, which runs next,
+    refuses the whole answer for a single candle like that. The history
     downloader (`drop_impossible_candles` in `data_extractors/`) tolerates the same
     share: up to one in a thousand is noise, more means that the answer is wrong.
     """
     body = frame[["open", "close"]]
-    possible = (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
+    prices = frame[["open", "high", "low", "close"]]
+    # A missing price (NaN) fails `> 0` and an infinite one fails `< inf`, so
+    # only candles with four real, positive prices count as possible.
+    real = ((prices > 0) & (prices < math.inf)).all(axis=1)
+    possible = real & (frame["high"] >= body.max(axis=1)) & (frame["low"] <= body.min(axis=1))
     dropped = int((~possible).sum())
     if dropped > len(frame) / 1000:
-        raise MarketDataValidationError(f"{dropped} of {len(frame)} candles contradict themselves")
+        raise MarketDataValidationError(f"{dropped} of {len(frame)} candles are impossible")
     return frame.loc[possible].reset_index(drop=True)
 
 
@@ -950,6 +956,8 @@ def normalize_dhan_intraday_response(
     )
 
     if include_volume:
+        # Added after the price columns, and only on request, so that callers which
+        # never asked for volume keep receiving exactly the table they always had.
         v_col = col_map.get("volume")
         if v_col is None:
             raise ValueError(f"Volume column missing in {list(df.columns)}")

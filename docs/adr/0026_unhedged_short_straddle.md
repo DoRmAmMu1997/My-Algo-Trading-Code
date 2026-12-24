@@ -24,25 +24,36 @@ Bearish, Delta-0.2) or sells a single option (CPR AI). Three things were new:
 
 The strategy trades exactly the rule that was requested. Its brake between two
 candle closes is the runner's normal daily max loss, Rs 5,000 per lot
-(`SHORT_STRADDLE_MAX_LOSS_PER_LOT`), checked every 2 seconds. Bought wings would
+(`SHORT_STRADDLE_MAX_LOSS_PER_LOT`), checked on every 2-second poll. When a candle
+request is slow, one check can come up to about 10 seconds late (the request's
+timeout); the limit is looked at again between the two requests. Bought wings would
 cap a gap, but change the strategy and add cost to each of its many re-entries.
 
 ### 2. Both legs or neither
 
+Before the first order, both legs must be tradable: the broker lists them, and
+neither is one of the operator's own carried contracts (ADR-0023). Otherwise nothing
+is sent and the pair is simulated on paper. Then:
+
 | What the broker says | What the worker does |
 |---|---|
 | CE refused, nothing sold | No PE order. The pair is simulated on paper. |
-| CE partly filled, or no clear answer | No position. The shared orphan sweep closes whatever may be open. |
+| CE partly filled, order finished | No PE order. The filled part is booked and bought back at once. |
+| CE without a clear answer | No position. The shared orphan sweep closes whatever may be open. |
 | CE sold, PE sold | Live straddle. |
+| CE sold, PE partly filled | Both are booked at their own quantities and bought back at once. |
 | CE sold, PE refused | The CE is bought back at once and that real round trip is booked. Only once the account is proven flat is the pair simulated on paper. |
 | CE sold, PE unclear | The CE is bought back at once; the PE goes to the orphan sweep. |
 
-A lone CE is written into the books as a normal position with an exit already in
+An incomplete straddle is written into the books as a normal position with an exit in
 progress. Its P&L, retries, alerts, loss limit and shutdown handling are then the
-ordinary exit path, not a second one that would be tested less.
+ordinary exit path, not a second one that would be tested less. A single leg found in
+the books without an exit in progress is treated the same way.
 
-An exit tries both legs even when one fails, never buys back a leg that is already
-flat, and is retried on every poll. P&L is booked once, when both are flat.
+An exit tries both legs even when one fails and never buys back a leg that is already
+flat. A refused exit is retried after 2 seconds, then 4, 8 and so on up to 30, so that
+a lasting refusal cannot use up the broker's order limit for the other strategies.
+P&L is booked once, when both legs are flat.
 
 ### 3. No exception to the entry freeze
 

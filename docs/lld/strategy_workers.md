@@ -205,7 +205,8 @@ wait WS_TRUEUP_DELAY_SECONDS after the close, so Dhan has finalised the last min
 flat      -> strike nearest NIFTY now; in a trade -> the strike we hold
 candle not complete yet -> ask again every 5 s (flat: give up after 60 s;
                            in a trade: keep trying, the max-loss check still runs)
-ENTER -> sell CE, then PE      EXIT -> buy both back, retried every poll until flat
+ENTER -> check both legs are tradable, sell CE, then PE
+EXIT  -> buy both back; if refused, try again after 2, 4, 8 ... 30 s until flat
 ```
 
 A late candle may still close a trade but never opens one. The order outcomes, and

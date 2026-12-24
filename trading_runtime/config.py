@@ -1098,10 +1098,12 @@ SHORT_STRADDLE_SQUARE_OFF_HOUR = _env_int("SHORT_STRADDLE_SQUARE_OFF_HOUR", 15)
 SHORT_STRADDLE_SQUARE_OFF_MINUTE = _env_int("SHORT_STRADDLE_SQUARE_OFF_MINUTE", 15)
 # Fixed on purpose (not .env settings): how often to ask again for a candle that
 # has not arrived, how old a candle may be and still OPEN a trade (an exit has no
-# age limit), and the shortest gap between two "exit not finished" alerts.
+# age limit), the shortest gap between two "exit not finished" alerts, and the
+# longest wait between two tries of an exit the broker keeps refusing.
 SHORT_STRADDLE_CANDLE_RETRY_SECONDS = 5.0
 SHORT_STRADDLE_ENTRY_MAX_AGE_SECONDS = 60.0
 SHORT_STRADDLE_EXIT_ALERT_SECONDS = 30.0
+SHORT_STRADDLE_EXIT_RETRY_MAX_SECONDS = 30.0
 
 
 logger = logging.getLogger(LOGGER_NAME)
