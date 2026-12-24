@@ -135,6 +135,9 @@ learning loop) in **`sl_hunting_ai_agent/README.md`**.
 
 Two core workers have no file here: **Long Strangle** and **Delta-0.2** act on the time of day and on option prices rather than on a chart signal, so their rules live in `trading_runtime/workers/strangle.py` and `trading_runtime/workers/hedged.py`.
 
+# Short Straddle VWAP (`short_straddle_vwap_signal_generator.py`)
+The one generator that reads **option** candles instead of NIFTY candles. It adds the ATM call and put into one price, compares each 5-minute close with that pair's volume-weighted average since 09:15, and answers ENTER (sell both), EXIT (buy both back) or HOLD. The live worker (`trading_runtime/workers/straddle.py`) and the backtest call the same two functions. Settings start with `SHORT_STRADDLE_`. Both legs are sold without a hedge, so read [ADR-0026](../docs/adr/0026_unhedged_short_straddle.md) before switching it to live.
+
 # `renko_strategy_logic.py` vs `renko_strategy_logic_9_21.py`
 - `renko_strategy_logic.py` — original 5/21/44 EMA variant.
 - `renko_strategy_logic_9_21.py` — 9/21 EMA variant. Same public class/function names as the original so callers can swap imports without other code changes. This is the one the Renko backtest and front-test master currently use.

@@ -52,6 +52,7 @@ threading.Thread
      ├─ DonchianBearishWorker          hedged calls (main + protective leg)
      ├─ Delta20HedgedSpreadWorker      4-leg hedged spread
      ├─ LongStrangleWorker             time-based dual-leg OTM1 CE+PE buy
+     ├─ ShortStraddleVWAPWorker        sells ATM CE+PE below their own VWAP, unhedged (ADR-0026)
      └─ BTSTWorker                     optional, holds overnight (ADR-0024)
 ```
 
@@ -181,17 +182,35 @@ The measurements are in [`../renko_box_size_study_2026_12_23.md`](../renko_box_s
 
 ## 6. Multi-leg workers
 
-Three workers manage baskets rather than a single option:
+Four kinds of worker manage baskets rather than a single option:
 
 | Worker | Legs | Notes |
 |---|---|---|
 | `SupertrendBullishWorker`, `DonchianBearishWorker` | sold main leg + bought hedge (puts for Supertrend, calls for Donchian) | Hedge sized and closed with the main leg. |
 | `Delta20HedgedSpreadWorker` | 4 | `<PREFIX>_MAX_LOSS_PER_LOT` is deliberately **not** scaled by the size multiplier — the total already inherits it. |
 | `LongStrangleWorker` | OTM1 CE + OTM1 PE | Time-based dual-leg BUY with momentum re-entry. |
+| `ShortStraddleVWAPWorker` | sold ATM CE + sold ATM PE | No hedge. Both legs or neither; see below. |
 
 For a basket, "flat" means **every** leg is closed. This matters most for the SL
 Hunting BankNIFTY mirror, whose post-exit cooldown only starts once the whole
 basket is confirmed flat — a lone surviving leg must not run the timer down.
+
+### 6.1 Short Straddle VWAP
+
+Once per finished 5-minute candle the worker fetches the two options' official
+1-minute candles **with volume** and asks the generator for a decision:
+
+```
+wait WS_TRUEUP_DELAY_SECONDS after the close, so Dhan has finalised the last minute
+flat      -> strike nearest NIFTY now; in a trade -> the strike we hold
+candle not complete yet -> ask again every 5 s (flat: give up after 60 s;
+                           in a trade: keep trying, the max-loss check still runs)
+ENTER -> sell CE, then PE      EXIT -> buy both back, retried every poll until flat
+```
+
+A late candle may still close a trade but never opens one. The order outcomes, and
+why a single leg is never kept, are in
+[ADR-0026](../adr/0026_unhedged_short_straddle.md).
 
 ---
 
@@ -217,6 +236,7 @@ can never take the same signal twice. See [`regime_adaptive.md`](regime_adaptive
 | `tests/trading_runtime/workers/` | One file or more per worker module: construction, the loop, entry/exit routing, risk checks, factory output. Renko's candles and filters are in `test_runtime_worker_atm.py` |
 | `tests/signal_generators/test_deterministic_strategy_safety.py` | Shared safety properties across the deterministic strategies |
 | `tests/signal_generators/test_trading_bot_ports.py` | The 13 ported signal modules |
+| `tests/signal_generators/test_short_straddle_vwap_signal_generator.py` | The straddle's VWAP and its entry/exit rule |
 | `tests/signal_generators/test_renko_bounds.py` | Renko brick bounds |
 | `tests/signal_generators/test_renko_9_21_rules.py` | Renko brick size and entry rules |
 | `tests/signal_generators/cpr_strategy/`, `subhamoy_strategies/` | Per-family signal logic |

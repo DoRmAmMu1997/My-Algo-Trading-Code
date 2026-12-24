@@ -146,6 +146,8 @@ BACKTEST_SCRIPTS = {
     # The two hedged option-selling workers share hedged_option_selling_backtest_common.py.
     "supertrend-bullish": "backtest_files/supertrend_bullish_backtest.py",
     "donchian-bearish": "backtest_files/donchian_bearish_backtest.py",
+    # Unhedged ATM straddle seller; the only backtest that needs option volume.
+    "short-straddle-vwap": "backtest_files/short_straddle_vwap_backtest.py",
 }
 
 # `diagnose --broker <key>`. argparse builds its allowed --broker choices from

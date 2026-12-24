@@ -18,7 +18,9 @@ and answers the questions a backtest asks about a held option:
 - ``expiry_on(session)``           which expiry the folder holds for a session
   (near week for ``--expiry-code 1``, next week for ``--expiry-code 2``);
 - ``chain(session, minute, expiry)`` every contract's close at one minute, with
-  open interest, for strategies that pick a strike by premium or read PCR.
+  open interest, for strategies that pick a strike by premium or read PCR;
+- ``candles(contract, session)``   the same day as a DataFrame WITH volume, for
+  strategies that need a VWAP (only after ``load_option_frame(with_volume=True)``).
 
 A worked example of the re-keying
 ---------------------------------
@@ -122,16 +124,21 @@ def _key(right, expiry, strike, session, minute) -> np.ndarray:
     return key
 
 
-def _read_series(path: Path) -> pd.DataFrame:
+def _read_series(path: Path, *, with_volume: bool = False) -> pd.DataFrame:
     """Read one relative-strike CSV down to compact numeric columns.
 
     The output has one row per minute with integer ``session``, ``minute``,
     ``expiry`` and ``strike`` (in 50-point steps) plus OHLC and open interest.
     The relative label ("ATM+3") is deliberately thrown away: from here on a
     row is identified only by the real contract it belongs to.
+
+    ``with_volume`` adds the traded volume. It is opt-in because five years of an
+    extra column is memory that most backtests would pay for and never use.
     """
 
     wanted = ["timestamp", "open", "high", "low", "close", "oi", "strike_price", "expiry_date"]
+    if with_volume:
+        wanted.append("volume")
     # Read only the header first, so a file without an "oi" column (older
     # downloads) still loads instead of failing on a missing column.
     header = pd.read_csv(path, nrows=0).columns
@@ -154,6 +161,10 @@ def _read_series(path: Path) -> pd.DataFrame:
         "close": raw["close"].astype(np.float64),
         "oi": raw["oi"].astype(np.float64) if "oi" in raw else np.nan,
     })
+    if with_volume:
+        # Deliberately a KeyError when the file has none: a VWAP without volume
+        # would be a different strategy, not a slightly worse one.
+        frame["volume"] = raw["volume"].astype(np.float64)
     # Rows with no derivable expiry (the tail past the calendar) or no strike
     # cannot be keyed to a contract, so they are dropped rather than guessed.
     frame = frame.dropna(subset=["expiry", "strike", "open", "high", "low", "close"])
@@ -163,11 +174,13 @@ def _read_series(path: Path) -> pd.DataFrame:
     return frame
 
 
-def load_option_frame(options_dir: Path, sessions: set[int] | None = None) -> pd.DataFrame:
+def load_option_frame(options_dir: Path, sessions: set[int] | None = None, *,
+                      with_volume: bool = False) -> pd.DataFrame:
     """Merge every ATM+-n CALL/PUT file of one folder into one contract-keyed frame.
 
     ``sessions`` (day offsets) keeps only those days, which saves memory when a
-    backtest needs a few sessions out of five years.
+    backtest needs a few sessions out of five years. ``with_volume`` also loads the
+    traded volume, which ``OptionBook.candles`` needs.
 
     Raises FileNotFoundError when the folder has no CALL or no PUT files, so a
     wrong ``--options-dir`` fails loudly instead of producing zero trades.
@@ -180,7 +193,7 @@ def load_option_frame(options_dir: Path, sessions: set[int] | None = None) -> pd
         if not paths:
             raise FileNotFoundError(f"No {suffix} files in {options_dir}")
         for path in paths:
-            part = _read_series(Path(path))
+            part = _read_series(Path(path), with_volume=with_volume)
             if sessions is not None:
                 part = part.loc[part["session"].isin(sessions)]
             # `assign` returns a new frame, avoiding pandas' "setting on a copy"
@@ -218,6 +231,9 @@ class OptionBook:
         self._keys = unique
         values = frame[["open", "high", "low", "close", "oi"]].to_numpy(dtype=float)[order][first]
         self._values = values
+        self._volume = (
+            frame["volume"].to_numpy(dtype=float)[order][first] if "volume" in frame.columns else None
+        )
         # The minute is the lowest 11 bits of the key: mask everything else off.
         self._minutes = (unique & ((1 << _MINUTE_BITS) - 1)).astype(int)
         # The expiry each session's rows carry (the smallest one when a folder
@@ -264,6 +280,24 @@ class OptionBook:
 
         lo, hi = self._range(contract, session)
         return {int(self._minutes[i]): tuple(map(float, self._values[i, :4])) for i in range(lo, hi)}
+
+    def candles(self, contract: Contract, session: int) -> pd.DataFrame:
+        """One contract's day as 1-minute candles with volume, in time order.
+
+        The shape matches what the live worker gets from Dhan (``timestamp``,
+        open, high, low, close, volume), so a signal generator can read either.
+        """
+
+        if self._volume is None:
+            raise ValueError("This book has no volume; load it with load_option_frame(..., with_volume=True)")
+        lo, hi = self._range(contract, session)
+        day = pd.Timestamp(date.fromordinal(EPOCH + int(session)))
+        return pd.DataFrame({
+            "timestamp": day + pd.to_timedelta(self._minutes[lo:hi], unit="min"),
+            "open": self._values[lo:hi, 0], "high": self._values[lo:hi, 1],
+            "low": self._values[lo:hi, 2], "close": self._values[lo:hi, 3],
+            "volume": self._volume[lo:hi],
+        })
 
     def price_at(self, contract: Contract, session: int, minute: int) -> tuple[float, bool] | None:
         """Fill price of a market order at ``minute``: that bar's open.

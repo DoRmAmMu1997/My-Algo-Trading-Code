@@ -107,6 +107,7 @@ on. Pacing goes through the shared `RollingWindowRateLimiter`.
    renko_live_replay_backtest.py              (Renko as the live worker trades it, with option prices)
    signal_port_backtest_common.py             (candle replay shared by the 14 ATM strategies and Renko)
    hedged_option_selling_backtest_common.py   (the same for the two hedged sellers)
+   short_straddle_vwap_backtest.py            (the unhedged straddle; the only one that needs option volume)
    expired_option_book.py                     (prices one exact contract from the option history)
    cpr_algo4_backtest.py        (plain replay of the live engine, spot points -- see cpr_algo4.md)
    cpr_ai_trend_day_backtest.py (CPR AI's Trend-Day Rider gate, priced on expired-option premiums -- see cpr_codex_ai_agent.md)

@@ -10,7 +10,7 @@ Most retail algo-trading code is a single strategy in a single script. Running *
 
 ## Main features
 - **One pipeline, one CLI:** `python algo.py fetch-data` (DhanHQ 1-min history) → `backtest` → `run` (the multithreaded "front test").
-- **~28 core strategies** (Renko, EMA, Heikin-Ashi, CPR family, Supertrend, ORB, hedged puts, long strangle, a regime router and more), plus two **opt-in AI agents** (a Claude agent and a Codex agent) and the **opt-in BTST** overnight option-buying worker.
+- **~29 core strategies** (Renko, EMA, Heikin-Ashi, CPR family, Supertrend, ORB, hedged puts, long strangle, short straddle, a regime router and more), plus two **opt-in AI agents** (a Claude agent and a Codex agent) and the **opt-in BTST** overnight option-buying worker.
 - **Paper by default.** A strategy trades real money only when the global `LIVE_TRADING_ENABLED` **and** its own `<PREFIX>_LIVE_TRADING` are both true.
 - **Six brokers behind one interface:** Kotak Neo, Shoonya, Flattrade, Dhan, Zerodha and mStock. An unknown broker name fails closed to paper.
 - **Safety plumbing:** fill confirmation (an order ID is never treated as a fill), daily max-loss kill-switches, feed-health gates, crash-durable session state, and a config-drift audit (`algo.py check-env`).
@@ -97,6 +97,7 @@ About five years of NIFTY data up to late 2026, one lot, after costs:
 - **Buying ATM options:** all 16 strategies tested lost money, including the six that gained index points.
 - **Renko** (30-point bricks): a small loss, profit factor 0.96 over 1,967 trades, priced with a nearer option than the bot buys. It stays on paper.
 - **Selling a hedged option:** both strategies lost a little (profit factor 0.93).
+- **Short Straddle VWAP** (sells an unhedged call and put): ₹6,96,843 loss over 4,428 trades, profit factor 0.70. It made money before costs, but costs were larger. It stays on paper.
 - **BTST** (buy today, sell tomorrow): ₹3,30,296 profit over 905 trades with the live default settings, profit factor 1.25, weakest in 2025 and 2026.
 - **CPR AI's Trend-Day Rider:** profit factor 1.69 over 264 trades, before its daily loss limit.
 
@@ -117,7 +118,7 @@ Every table, the yearly figures, what is still untested and what these numbers l
 .
 ├── algo.py                                            # the command-line tool: one entry point for everything below
 ├── nifty_multi_strategy_master.py                     # runner entry point (`algo.py run`) + compatibility façade
-├── trading_runtime/                                   # the runner: ~28 core strategies + independently opt-in agents
+├── trading_runtime/                                   # the runner: ~29 core strategies + independently opt-in agents
 │   ├── config.py                                      # .env load, `_env_*` helpers, settings, broker client selection
 │   ├── market_data.py                                 # shared data store, contract resolver, REST/websocket fetchers
 │   ├── live_safety.py / alerts.py                     # broker login + flat-account audit; runner alerts
@@ -285,6 +286,7 @@ Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI 
 Released under the MIT License — see [LICENSE](LICENSE).
 
 # Recent additions
+- **Short Straddle VWAP: a new option seller, on paper.** After each 5-minute candle it compares the ATM call plus put price with that pair's own volume-weighted average: below it, it sells both; above it, it buys both back. Both legs are unhedged, so a daily loss limit (₹5,000 per lot) is the only brake, and a live entry is both legs or neither ([ADR-0026](docs/adr/0026_unhedged_short_straddle.md)). **In a five-year backtest it lost ₹6,96,843 per lot after costs**, although it made money before them; see the [results](backtest_files/README.md#short-straddle-vwap). Its P&L needs a `Short Straddle VWAP Strategy` row in the Google Sheet.
 - **Renko trades wider bricks.** A brick is now 30 points instead of 12.5, pullback re-entries are off, and an optional opening-range filter can be switched on with `RENKO_USE_ORB_FILTER` ([#295](https://github.com/DoRmAmMu1997/My-Algo-Trading-Code/pull/295)). The worker loads its own 40 days of candles, because the shared 7 days hold too few of these bricks, and it decides only on finished minutes with an official price. Before, bricks that appeared and vanished within a minute made it buy and sell the same signal repeatedly. `python algo.py backtest --strategy renko-live` replays it: far better than the old rules, but still a small loss after costs, so it stays on paper. Details: [brick-size study](docs/renko_box_size_study_2026_12_23.md).
 - **Backtests for almost every strategy, with published results.** Nineteen strategies gained a backtest in December 2026. The new ones replay the live rules candle by candle and price each trade with real expired-option history, costs included. Long Strangle, Delta-0.2 and the SL Hunting agent still have none. Results: [backtest README](backtest_files/README.md#results).
 - **The runner is now a package, and every path is `snake_case`.** The single 17,000-line runner file was split into `trading_runtime/` without changing behaviour ([#283](https://github.com/DoRmAmMu1997/My-Algo-Trading-Code/pull/283), contributed by [@WTRMLNv1](https://github.com/WTRMLNv1)), and all folders and files were renamed to one style ([ADR-0025](docs/adr/0025_snake_case_for_every_path.md)). An older checkout needs one extra step after pulling; see [Repository structure](#repository-structure).
