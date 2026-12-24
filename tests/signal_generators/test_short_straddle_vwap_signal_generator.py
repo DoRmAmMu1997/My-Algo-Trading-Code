@@ -42,10 +42,14 @@ def candles(bars: dict[str, tuple[float, float]], *, day: str = DAY) -> pd.DataF
 
 
 def at(clock: str, day: str = DAY) -> pd.Timestamp:
+    """``"09:25"`` as a full timestamp on the test day."""
+
     return pd.Timestamp(f"{day} {clock}")
 
 
 def test_vwap_is_the_combined_typical_price_weighted_by_the_combined_volume():
+    """The formula itself, with the numbers of the module's worked example."""
+
     # Bar 1: combined 220 on 5 x (100 + 300) = 2,000 contracts.
     # Bar 2: combined 200 on 5 x (200 + 600) = 4,000 contracts.
     ce = candles({"09:15": (120.0, 100), "09:20": (110.0, 200)})
@@ -117,6 +121,8 @@ def test_yesterday_and_the_pre_open_never_enter_todays_vwap():
 
 
 def test_the_bar_still_forming_is_never_used():
+    """At 09:24 the 09:20 bar is unfinished: its close is not a close yet."""
+
     ce = candles({"09:15": (100.0, 10), "09:20": (50.0, 10)})
     frame = logic.build_straddle_frame(ce, ce, as_of=at("09:24"))
 
@@ -145,6 +151,8 @@ def test_an_older_bar_with_a_missing_minute_still_counts_towards_vwap():
 
 
 def test_a_bar_that_has_not_arrived_is_not_ready():
+    """Late data must read as "ask again", never as the answer of an older bar."""
+
     ce = candles({"09:15": (100.0, 10)})
     frame = logic.build_straddle_frame(ce, ce, as_of=at("09:25"))
 
@@ -185,6 +193,8 @@ def test_an_empty_leg_gives_an_empty_frame_and_no_signal(empty):
 
 
 def test_missing_volume_column_is_an_error_not_a_guess():
+    """Without the column the VWAP is a different number, so refuse to continue."""
+
     ce = candles({"09:15": (100.0, 10)})
     with pytest.raises(ValueError, match="volume"):
         logic.build_straddle_frame(ce.drop(columns="volume"), ce, as_of=at("09:20"))

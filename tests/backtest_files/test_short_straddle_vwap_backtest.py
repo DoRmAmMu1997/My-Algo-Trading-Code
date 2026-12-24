@@ -17,6 +17,8 @@ FREE = backtest.Settings(qty=1, slippage_pct=0.0, brokerage=0.0, max_loss=0.0)
 
 
 def minute(clock: str) -> int:
+    """``"09:20"`` as minutes after midnight (560), the form the backtest uses."""
+
     hours, minutes = clock.split(":")
     return int(hours) * 60 + int(minutes)
 
@@ -38,6 +40,8 @@ def make_book(strikes: dict[int, dict[str, float]]) -> OptionBook:
 
 
 def replay(book, spot=23510.0, settings=FREE):
+    """Replay the test day. ``spot`` is one fixed NIFTY price, or a function of the minute."""
+
     notes = backtest.new_notes()
     spot_at = spot if callable(spot) else (lambda _minute: spot)
     return backtest.replay_day(book, SESSION, spot_at, settings, notes), notes
@@ -85,6 +89,8 @@ def test_the_daily_loss_limit_closes_the_trade_and_ends_the_day():
 
 
 def test_missing_data_is_counted_not_guessed():
+    """Four kinds of gap, each ending up in its own counter of the report."""
+
     trades, notes = replay(make_book({23500: {"09:15": 100, "09:20": 90}}))
     assert trades[0].exit_reason == "TIME_CUTOFF"  # no exit signal could be computed
     assert notes["held_candles_without_data"] == 69  # every candle from 09:25 to 15:05
@@ -102,6 +108,8 @@ def test_missing_data_is_counted_not_guessed():
 
 
 def test_slippage_and_charges_both_make_the_result_worse():
+    """A trade that ends at its entry price is not free: both kinds of cost remain."""
+
     book = make_book({23500: {"09:15": 100, "09:20": 90, "09:25": 100, "09:30": 100}})
     settings = backtest.Settings(qty=65, slippage_pct=1.0, brokerage=20.0, max_loss=0.0)
     (trade,), _ = replay(book, settings=settings)

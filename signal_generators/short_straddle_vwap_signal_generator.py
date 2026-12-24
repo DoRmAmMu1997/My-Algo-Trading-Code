@@ -58,6 +58,16 @@ is here"). An OLDER bar with a missing minute is still used: a minute in which
 nobody traded has no candle, and it would add nothing to a volume-weighted
 average anyway. A minute whose volume is impossible (Dhan very rarely sends a
 negative one, on expiry afternoons) is dropped, i.e. treated as missing.
+
+How to use it
+-------------
+    frame = build_straddle_frame(ce_candles, pe_candles, as_of=now)
+    signal = get_straddle_signal(frame, bar_start, in_position=False)
+    if signal.action == ENTER: ...
+
+Step one does the arithmetic for the whole day so far; step two reads one row of
+it and says what to do. They are separate so that the backtest can do step one
+once per day and step two 71 times, instead of repeating all the work.
 """
 
 from __future__ import annotations
@@ -69,21 +79,24 @@ import numpy as np
 import pandas as pd
 
 BAR_MINUTES = 5
-SESSION_OPEN = time(9, 15)
+SESSION_OPEN = time(9, 15)  # NSE's regular session; VWAP restarts here every day
 
+# The three possible answers. Callers compare against these names rather than
+# typing the text again, so a typo becomes an error instead of a silent HOLD.
 ENTER = "ENTER"
 EXIT = "EXIT"
 HOLD = "HOLD"
 
+# What each option's candle table must contain. "open" is not needed by the rule.
 _LEG_COLUMNS = ("timestamp", "high", "low", "close", "volume")
 FRAME_COLUMNS = (
     "timestamp",  # START of the 5-minute bar, like every candle in this project
     "ce_close",
     "pe_close",
-    "comb_close",
-    "comb_tp",
-    "comb_volume",
-    "vwap",
+    "comb_close",  # ce_close + pe_close: the price the rule compares
+    "comb_tp",  # typical price of the pair: the price the VWAP averages
+    "comb_volume",  # contracts traded in both options during this bar
+    "vwap",  # average of comb_tp from 09:15 up to and including this bar
     "complete",  # True when both legs have all five minutes of this bar
 )
 
@@ -94,11 +107,16 @@ class StraddleSignal:
 
     ``ready`` is False when the data needed for a decision is not there. The
     action is then always HOLD, and a live caller should ask again shortly.
+
+    So there are two very different kinds of HOLD: "I looked, and there is nothing
+    to do" (``ready=True``, wait for the next candle) and "I could not look yet"
+    (``ready=False``, ask again about this one).
     """
 
-    action: str
-    reason: str
+    action: str  # ENTER, EXIT or HOLD
+    reason: str  # why, in a short fixed word that logs and Telegram can show
     ready: bool
+    # The two numbers that were compared, for the log. Zero while not ready.
     comb_close: float = 0.0
     vwap: float = 0.0
 
@@ -108,6 +126,10 @@ def _five_minute_leg(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
 
     The result is indexed by bar start and has the typical price (``tp``), the
     ``close``, the ``volume`` and how many ``minutes`` the bar was built from.
+
+    Example: the minutes 09:15 to 09:19 become one row labelled 09:15. Its high is
+    the highest of the five highs, its low the lowest of the five lows, its close
+    the close of 09:19, and its volume the sum of the five volumes.
     """
 
     missing = [name for name in _LEG_COLUMNS if name not in ohlcv.columns]
@@ -123,6 +145,9 @@ def _five_minute_leg(ohlcv: pd.DataFrame, as_of: pd.Timestamp) -> pd.DataFrame:
     # NaN fails `>= 0` and infinity fails `isfinite`, so every bad volume drops out.
     keep = (stamps >= session_open) & (stamps < cutoff) & (volume >= 0) & np.isfinite(volume)
 
+    # Label every remaining minute with the bar it belongs to (09:17 -> 09:15), so
+    # that the grouping below can collect the five minutes of each bar. Sorting
+    # matters because "last" means last in table order, not latest in time.
     minutes = pd.DataFrame(
         {
             "bar": stamps[keep].dt.floor(f"{BAR_MINUTES}min"),
@@ -154,6 +179,7 @@ def build_straddle_frame(ce_1m: pd.DataFrame, pe_1m: pd.DataFrame, *, as_of: dat
 
     Each row only uses that bar and earlier ones, so a frame built for the whole
     day gives, bar by bar, the same answers as frames built live during the day.
+    That property is what makes the backtest honest, and a test checks it.
     """
 
     moment = pd.Timestamp(as_of)
@@ -174,6 +200,8 @@ def build_straddle_frame(ce_1m: pd.DataFrame, pe_1m: pd.DataFrame, *, as_of: dat
             ).to_numpy(dtype=bool),
         }
     )
+    # `cumsum` is a running total: row N holds the sum of rows 1 to N. Dividing the
+    # running "price x volume" by the running volume gives the average so far.
     traded = frame["comb_volume"].cumsum()
     # With no volume at all there is no average: NaN, never zero or a guess.
     frame["vwap"] = (frame["comb_tp"] * frame["comb_volume"]).cumsum() / traded.where(traded > 0)
@@ -185,6 +213,10 @@ def get_straddle_signal(frame: pd.DataFrame, bar_start: datetime, *, in_position
 
     The caller names the bar it expects instead of this function taking the last
     row, so late data can never be mistaken for the current bar.
+
+    ``in_position`` says whether the straddle is already sold. It decides which of
+    the two rules applies: a flat caller can only be told to ENTER, and one in a
+    trade can only be told to EXIT.
     """
 
     rows = frame.loc[frame["timestamp"] == pd.Timestamp(bar_start)]
@@ -197,6 +229,7 @@ def get_straddle_signal(frame: pd.DataFrame, bar_start: datetime, *, in_position
     if not np.isfinite(vwap):
         return StraddleSignal(HOLD, "NO_VOLUME", ready=False)
 
+    # Both comparisons are strict, so a close exactly at the VWAP changes nothing.
     if in_position and comb_close > vwap:
         return StraddleSignal(EXIT, "CLOSE_ABOVE_VWAP", True, comb_close, vwap)
     if not in_position and comb_close < vwap:

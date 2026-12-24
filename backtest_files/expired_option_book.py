@@ -231,6 +231,8 @@ class OptionBook:
         self._keys = unique
         values = frame[["open", "high", "low", "close", "oi"]].to_numpy(dtype=float)[order][first]
         self._values = values
+        # Same row order as `_values`, in an array of its own: None marks a book
+        # loaded without volume, which `candles` refuses instead of guessing.
         self._volume = (
             frame["volume"].to_numpy(dtype=float)[order][first] if "volume" in frame.columns else None
         )
@@ -286,11 +288,16 @@ class OptionBook:
 
         The shape matches what the live worker gets from Dhan (``timestamp``,
         open, high, low, close, volume), so a signal generator can read either.
+
+        A contract with no candles that day gives an empty table with the same
+        columns. Raises ValueError when the book was loaded without volume.
         """
 
         if self._volume is None:
             raise ValueError("This book has no volume; load it with load_option_frame(..., with_volume=True)")
         lo, hi = self._range(contract, session)
+        # Turn the packed integers back into times: day number -> midnight of that
+        # day, plus the minute of the day (555 -> 09:15).
         day = pd.Timestamp(date.fromordinal(EPOCH + int(session)))
         return pd.DataFrame({
             "timestamp": day + pd.to_timedelta(self._minutes[lo:hi], unit="min"),

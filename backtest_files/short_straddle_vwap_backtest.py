@@ -20,6 +20,12 @@ At every minute from 09:20, in the order the live loop works:
 3. if a 5-minute candle just closed, ask the generator and act on the answer.
 Orders fill at that minute's OPEN, the first price after the candle closed.
 
+Example, 25 November 2026 (a real day from the results): the 09:15 candle closes
+at 09:20 with the 25,750 pair below its VWAP, so both are sold at 09:20 for
+221.00 + 241.05. At 09:30 the pair closes above its VWAP and is bought back for
+254.40 + 214.65. That is 462.05 received and 469.05 paid: 7 points, or Rs 455,
+lost before costs. At 09:35 NIFTY is nearest 25,800, and that pair is sold next.
+
 What makes a result look better or worse than live
 --------------------------------------------------
 - Slippage is a guess (0.5% of the premium per order by default). This strategy
@@ -76,10 +82,11 @@ from signal_port_backtest_common import (
 LOGIC = load_module(SIGNAL_GEN_DIR / "short_straddle_vwap_signal_generator.py")
 
 DEFAULT_OPTIONS_DIR = OUTPUT_DIR / "expired_options" / "nifty"  # near-week contracts
-START_MINUTE = 9 * 60 + 20  # the 09:15 candle closes
+# Times are minutes after midnight, the form the option book uses (09:15 -> 555).
+START_MINUTE = 9 * 60 + 20  # the 09:15 candle closes: the first decision
 SQUARE_OFF_MINUTE = 15 * 60 + 15
 SESSION_OPEN_MINUTE = 9 * 60 + 15
-MAX_LOSS_PER_LOT = 5000.0
+MAX_LOSS_PER_LOT = 5000.0  # same as the worker's SHORT_STRADDLE_MAX_LOSS_PER_LOT
 
 
 @dataclass(frozen=True)
@@ -94,9 +101,13 @@ class Settings:
 
 @dataclass
 class StraddleTrade:
-    """One sold straddle, from entry to exit. Prices are raw market prices."""
+    """One sold straddle, from entry to exit. Prices are raw market prices.
 
-    session: int
+    "Raw" means before slippage: `trade_rupees` applies slippage and charges later,
+    so the saved prices can be compared directly with the option files.
+    """
+
+    session: int  # day number, see `day_offset` in expired_option_book.py
     ce: Contract
     pe: Contract
     entry_minute: int
@@ -120,6 +131,10 @@ def trade_rupees(trade: StraddleTrade, settings: Settings) -> tuple[float, float
 
     Gross is what the raw prices say. We SELL a little lower and BUY a little
     higher than those, which is slippage; charges come on top of that.
+
+    Example for one leg, 65 units, sold at 100 and bought back at 90 with 0.5%
+    slippage: gross is 10 x 65 = Rs 650. We really sold at 99.50 and bought at
+    90.45, so 9.05 x 65 = Rs 588 is left, and charges are then taken from that.
     """
 
     slip = settings.slippage_pct / 100.0
@@ -143,6 +158,9 @@ def replay_day(
 
     ``spot_at(minute)`` gives NIFTY's price at that minute, or None. ``notes``
     collects data problems, so the report can show them instead of hiding them.
+
+    Every day starts from nothing: no open trade and no loss so far, like a worker
+    that is started fresh each morning.
     """
 
     expiry = book.expiry_on(session)
@@ -155,6 +173,8 @@ def replay_day(
     frames: dict[int, pd.DataFrame] = {}
 
     def frame_for(strike: int) -> pd.DataFrame:
+        """The day's straddle candles for one strike, worked out once and kept."""
+
         if strike not in frames:
             ce, pe = (book.candles(Contract(right, expiry, strike), session) for right in ("CE", "PE"))
             frames[strike] = LOGIC.build_straddle_frame(ce, pe, as_of=day_end)
@@ -162,9 +182,9 @@ def replay_day(
 
     trades: list[StraddleTrade] = []
     current: StraddleTrade | None = None
-    closes: tuple[dict, dict] = ({}, {})  # minute -> bar, for marking the open trade
-    marks = [0.0, 0.0]  # last known price of each leg
-    realized = 0.0
+    closes: tuple[dict, dict] = ({}, {})  # (CE, PE): minute -> bar, to value the open trade
+    marks = [0.0, 0.0]  # last known price of each leg, in the same order
+    realized = 0.0  # today's finished trades, after slippage but before charges
     slip = settings.slippage_pct / 100.0
 
     def close(trade: StraddleTrade, minute: int, reason: str) -> float:
@@ -184,6 +204,8 @@ def replay_day(
         # 1. Daily loss limit, before charges, exactly like the live worker.
         if current is not None:
             for index, bars in enumerate(closes):
+                # Minute 11:30 has only just begun, so the newest finished candle
+                # is 11:29. A minute without trades keeps the previous price.
                 bar = bars.get(minute - 1)
                 if bar is not None:
                     marks[index] = bar[3]
@@ -203,17 +225,21 @@ def replay_day(
                 close(current, minute, "TIME_CUTOFF")
             return trades
 
-        # 3. A 5-minute candle has just closed.
+        # 3. A 5-minute candle has just closed. The remainder is zero only at
+        #    09:20, 09:25, ...; at every other minute there is nothing to decide.
         if (minute - SESSION_OPEN_MINUTE) % LOGIC.BAR_MINUTES:
             continue
         if current is not None:
-            strike = current.ce.strike
+            strike = current.ce.strike  # locked: judge the pair we actually hold
         else:
             spot = spot_at(minute)
             if spot is None:
                 notes["candles_without_data"] += 1
                 continue
+            # Nearest strike, the live resolver's rule: 25,760 -> 25,750.
             strike = int(round(spot / STRIKE_STEP) * STRIKE_STEP)
+        # Candles are named after their START, so the one that closed now began
+        # five minutes ago.
         bar_start = pd.Timestamp(date.fromordinal(EPOCH + session)) + pd.Timedelta(minutes=minute - LOGIC.BAR_MINUTES)
         signal = LOGIC.get_straddle_signal(frame_for(strike), bar_start, in_position=current is not None)
         if not signal.ready:
@@ -245,6 +271,8 @@ def new_notes() -> dict[str, int]:
 
 
 def _clock(minute: int) -> str:
+    """Minutes after midnight as a readable time: 560 -> "09:20"."""
+
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
@@ -273,7 +301,11 @@ def trades_table(trades: list[StraddleTrade], settings: Settings) -> pd.DataFram
 
 
 def summarize(table: pd.DataFrame, notes: dict[str, int], settings: Settings, sessions: int) -> str:
-    """Plain-text report: headline, where the money went, then the breakdowns."""
+    """Plain-text report: headline, where the money went, then the breakdowns.
+
+    ``sessions`` is the number of days replayed, including days without a trade, so
+    "trades per day" is not flattered by leaving the quiet days out.
+    """
 
     title = f"Short Straddle VWAP | NIFTY current-week ATM CE + PE sold, unhedged | qty {settings.qty} per leg"
     quality = (
@@ -329,6 +361,7 @@ def main(argv: list[str] | None = None) -> int:
 
     parser = build_parser()
     args = parser.parse_args(argv)
+    # Refuse nonsense before the slow part: reading the option files takes minutes.
     if args.lot_size <= 0 or args.lots <= 0 or min(args.slippage_pct, args.brokerage, args.max_loss) < 0:
         parser.error("lot size/lots must be positive; slippage, brokerage and max loss non-negative")
     settings = Settings(args.lot_size * args.lots, args.slippage_pct, args.brokerage, args.max_loss * args.lots)
@@ -339,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
     start = pd.Timestamp(args.start).date() if args.start else None
     end = pd.Timestamp(args.end).date() if args.end else None
     spot = load_spot(Path(args.data), start, end)
+    # `load_spot` deliberately returns some days BEFORE --start (other strategies
+    # need them to warm up). VWAP starts fresh every day, so skip them here.
     first = start.toordinal() - EPOCH if start else 0
     sessions = [int(s) for s in session_offsets(spot["timestamp"]).unique() if s >= first]
     logging.info("Loading option premiums and volume from %s", args.options_dir)
