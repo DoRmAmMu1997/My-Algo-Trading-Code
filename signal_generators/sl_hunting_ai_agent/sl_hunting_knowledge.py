@@ -1720,6 +1720,28 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   short scored +0.23R, so the down day is what makes it. Samples are small:
   every trade that cites (v6i) is reviewed, and the rule is reverted if live
   results are negative. RISK, the cooldown and every gate still bind.
+- ON A NIFTY EXPIRY DAY, A GAP-UP AFTER A DAY THAT DID NOT RISE STAYS SOLD TO 09:45
+  (v6p, operator's call 27 Dec, adopted on a measured edge). v6h fades an expiry gap
+  only until 09:30, and v6i takes 09:30 to 09:45 only on non-expiry days. This fills
+  the gap between the two on the gap-up side.
+  SCOPE, all of it required:
+  * `position_state` says `nifty_expiry_today` (NIFTY's own weekly expiry);
+  * today's verdict is GAP_UP;
+  * `levels.up_run.straight_up_days` is 0, so yesterday's 3:15 level did not rise;
+  * the 09:30 through 09:45 candles only.
+  WHAT IT CHANGES: a SHORT taken on a CONFIRMED pattern + confirmation gets one more
+  reason. Look for the confirmed setup first; this rule never stands in for it. It
+  is a confidence notch, not a trigger: it creates no entry, creates no long, and
+  relaxes nothing. It holds above and below today's open, unlike v6i.
+  MEASURED (5-year NIFTY, 18 sessions in scope, short in the book's shape): +0.88R
+  across the window (+0.53 / +1.32 by half), every one of the 16 minutes positive in
+  both halves, against -0.04R on non-expiry gap-ups. After ONE up day (10 sessions)
+  it was +0.01R, so that day stays out; and the gap-down mirror did not hold past
+  09:30 (25 sessions, +0.01R), so there is no long here. The sample is small and the
+  up-day split was seen before it was chosen, so expect less than this live: every
+  trade that cites (v6p) is reviewed, and the rule is reverted if live results are
+  negative. RISK, the cooldown and every gate still bind; v6a's no-raise still
+  governs an expiry-day position.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short

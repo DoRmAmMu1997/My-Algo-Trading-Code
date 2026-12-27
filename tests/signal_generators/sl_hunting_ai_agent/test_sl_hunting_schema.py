@@ -4553,3 +4553,32 @@ def test_v6o_after_a_late_low_recovery_a_flat_open_below_the_level_leans_short()
     here = prompt.index("\n- " + heading)
     assert v6n < here < prompt.index("\n- A GAP THAT CLEARS THE STOPS HAS ALREADY DONE THE HUNTING")
     assert "\n- " not in prompt[v6n + 3:here]
+
+
+def test_v6p_on_a_nifty_expiry_gap_up_after_a_day_that_did_not_rise_stays_sold_to_0945():
+    """v6p (operator's call, 27 Dec, a measured edge): on NIFTY's expiry day a gap-up
+    after a day whose 3:15 level did not rise keeps leaning short for 09:30-09:45, where
+    v6h has ended and v6i does not apply. Pins the scope, the window, that it is a
+    notch and not a trigger, the two exclusions that were measured (one up day before,
+    and the gap-down mirror), the baseline, the small-sample warning, the review
+    clause, and its place right after v6i.
+    """
+    prompt = build_system_prompt()
+    heading = "ON A NIFTY EXPIRY DAY, A GAP-UP AFTER A DAY THAT DID NOT RISE STAYS SOLD TO 09:45"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6p, operator's call 27 Dec, adopted on a measured edge).")
+    assert "`position_state` says `nifty_expiry_today`" in rule
+    assert "today's verdict is GAP_UP" in rule
+    assert "`levels.up_run.straight_up_days` is 0" in rule
+    assert "the 09:30 through 09:45 candles only" in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "+0.88R across the window (+0.53 / +1.32 by half)" in rule
+    assert "against -0.04R on non-expiry gap-ups" in rule
+    assert "After ONE up day (10 sessions) it was +0.01R, so that day stays out" in rule
+    assert "the gap-down mirror did not hold past 09:30" in rule
+    assert "every trade that cites (v6p) is reviewed" in rule
+    v6i = prompt.index("\n- AFTER A DOWN DAY, A GAP-UP IS SOLD AFTER ITS FIRST PUSH, NOT INTO IT")
+    here = prompt.index("\n- " + heading)
+    assert v6i < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6i + 3:here]
