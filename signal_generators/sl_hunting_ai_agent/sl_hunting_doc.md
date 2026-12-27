@@ -17200,8 +17200,9 @@ gap-ups outside each scope:
 | expiry, yesterday did not rise | 18 | +0.88R | +0.53 / +1.32 | -0.04R | 0.1% |
 | expiry, one up day before | 10 | +0.01R | -0.56 / +0.88 | -0.04R | 43% |
 
-- **Widening v6i to smaller falls is not encoded:** 2024-26 and 2026 (-0.15R, 9 sessions)
-  are both negative. v6i's 1% limit stands, and now has a baseline behind it.
+- **Widening v6i to smaller falls is not encoded.** The table counts shorts at any price;
+  v6i itself only sells while NIFTY is above today's open. The sweep below uses that
+  condition, and the 1% limit stands.
 - **The expiry row is v6p.** v6h fades an expiry gap until 09:30 and v6i leaves expiry
   days out, so 09:30-09:45 had no rule. All 16 minutes are positive in both halves and
   2026 averages +1.60R (5 sessions). The gap-down mirror does not hold there (+0.01R, 25
@@ -17212,6 +17213,31 @@ gap-ups outside each scope:
   same way on either side of it.
 
 ### Measured, not encoded
+
+**Lowering v6i's 1% fall, in steps of 0.05% (operator's request).** Non-expiry gap-ups of
+0.5% or more; short over 09:30-09:45 while NIFTY is above today's open, as v6i is written.
+The same short after an up or flat day is +0.02R (43 sessions).
+
+| Fall of at least | Sessions | Short | 2021-23 / 2024-26 | Winners |
+|---|---|---|---|---|
+| 0.50% | 35 | +0.59R | +0.59 / +0.60 | 57% |
+| 0.55% | 33 | +0.58R | +0.59 / +0.58 | 58% |
+| 0.60% | 31 | +0.58R | +0.45 / +0.73 | 58% |
+| 0.65% | 28 | +0.54R | +0.31 / +0.85 | 57% |
+| 0.70% | 26 | +0.59R | +0.37 / +0.85 | 58% |
+| 0.75% | 26 | +0.59R | +0.37 / +0.85 | 58% |
+| 0.80% | 24 | +0.66R | +0.42 / +0.95 | 62% |
+| 0.85% | 23 | +0.61R | +0.29 / +0.95 | 61% |
+| 0.90% | 22 | +0.69R | +0.29 / +1.16 | 64% |
+| 0.95% | 21 | +0.78R | +0.43 / +1.16 | 67% |
+| 1.00% (now) | 20 | +0.67R | +0.43 / +0.98 | 65% |
+
+No step breaks the rule, but the totals are carried by the 20 days already in it. The 15
+days a 0.5% limit would add average +0.48R (se 0.43): +0.83R in 2021-23 but +0.18R in
+2024-26, 47% winners, and both 2026 days lost (-1.33R, -1.19R). v6i's other half fits them
+worse: it forbids the short before 09:30, which loses on falls of 1% or more (-0.31R) but
+not on the added days (+0.06R; +0.38R in 2024-26). No natural lower limit shows either:
+0.95% is the best row on the strength of one extra day. Kept at 1%.
 
 **"Two recovery days in a row seat the buyers; sell the flat open."** Both days at least
 0.4% off their lows and closing in the upper half: 174 sessions, short +0.18R over
