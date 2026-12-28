@@ -22,6 +22,12 @@ import { createInstrumentData } from "./instrument_data.js";
 const PREFETCH_BARS = 200;
 const CPR_SETTINGS = ["cpr", "cprPD", "cprRS1", "cprRS3"];
 
+/* Whether the runner has a candle for an instrument yet; `info` is its block of the
+ * state document. */
+export function hasCandles(info) {
+  return info?.state === "OK" && Boolean(info.last_bar);
+}
+
 async function fetchJson(url) {
   const response = await fetch(url, { cache: "no-store" });
   return response.ok ? response.json() : null;
@@ -54,7 +60,7 @@ export function createChartController({
   let dragging = null;
 
   const current = () => data[settings.prefs.inst];
-  const liveInfo = () => (doc.chart || {})[settings.prefs.inst] || {};
+  const liveInfo = () => (doc.chart || {})[settings.prefs.inst];
 
   /* ---------------------------------------------------------------- building */
   function buildChart() {
@@ -89,7 +95,8 @@ export function createChartController({
     cprLayer = createCprLayer(chart, library);
     indicatorLayer = createIndicatorLayer(chart, library);
     drawingLayer = createDrawingLayer(chart, candles, library);
-    applyLineVisibility();
+    applyVwapVisibility();
+    applyStochVisibility();
 
     resizeWatcher = new ResizeObserver(fitIfPending);
     resizeWatcher.observe(container);
@@ -110,10 +117,15 @@ export function createChartController({
     window.addEventListener("mouseup", endDrag);
   }
 
-  function applyLineVisibility() {
-    const { vwap: showVwap, stoch, tf } = settings.prefs;
-    /* A session VWAP means nothing on a daily candle. */
-    vwap.applyOptions({ visible: showVwap && tf !== "D" });
+  /* A session VWAP means nothing on a daily candle. */
+  function applyVwapVisibility() {
+    vwap.applyOptions({ visible: settings.prefs.vwap && settings.prefs.tf !== "D" });
+  }
+
+  /* Only when the box changes, never on an ordinary redraw: it sets the pane's height,
+   * and the operator may have dragged that somewhere else. */
+  function applyStochVisibility() {
+    const { stoch } = settings.prefs;
     stochK.applyOptions({ visible: stoch });
     stochD.applyOptions({ visible: stoch });
     /* Hiding the lines is not enough: the pane would keep its height and the price chart
@@ -144,13 +156,13 @@ export function createChartController({
     if (!chart || !source.payload) return;
     const { inst, tf } = settings.prefs;
     const { payload, ladders } = source;
-    const { bars, minutes, ...columns } = source.merged(tf, liveInfo().last_bar);
+    const { bars, minutes, ...columns } = source.merged(tf, liveInfo()?.last_bar);
 
     candles.setData(bars);
     vwap.setData(pointsFrom(bars, columns.vwap));
     stochK.setData(pointsFrom(bars, columns.stochK));
     stochD.setData(pointsFrom(bars, columns.stochD));
-    applyLineVisibility();
+    applyVwapVisibility();
 
     /* A new timeframe covers another span and a new instrument other prices, so the old
      * view would look empty. ONLY then: refitting every minute would undo the operator's
@@ -174,7 +186,6 @@ export function createChartController({
       provenance: provenanceText(payload.cpr, daily ? newestMonthBand(ladders) : null),
       vwapNote: vwapInfo.note || "",
       vwapIsProxy: vwapInfo.is_proxy !== false,
-      hasBars: true,
     });
 
     source.loadLadders().then((arrived) => {
@@ -206,7 +217,7 @@ export function createChartController({
     indicatorLayer.empty();
     drawingLayer.clear();
     shown = { inst: null, tf: null, bars: [] };
-    onView({ provenance: "", hasBars: false });
+    onView({ provenance: "" });
   }
 
   /* ----------------------------------------------------------------- loading */
@@ -234,7 +245,7 @@ export function createChartController({
    * fetched only when a minute has closed; in between, only the forming one moves. */
   async function refresh() {
     const info = liveInfo();
-    if (destroyed || info.state !== "OK" || !info.last_bar) return;
+    if (destroyed || !hasCandles(info)) return;
     if (!chart) buildChart();
 
     const source = current();
@@ -257,8 +268,8 @@ export function createChartController({
   function moveFormingCandle() {
     const { inst, tf } = settings.prefs;
     const source = current();
-    if (!source.payload || shown.inst !== inst || shown.tf !== tf || !shown.bars.length) return;
     const info = liveInfo();
+    if (!info || !source.payload || shown.inst !== inst || shown.tf !== tf || !shown.bars.length) return;
     let forming = tf === "5" ? info.last_bar_5m : info.last_bar;
     if (tf === "D") [forming] = source.today(info.last_bar);
     /* The library throws on a candle older than its last one, which happens when the
@@ -313,6 +324,7 @@ export function createChartController({
         return;
       }
       const changed = (names) => names.some((name) => before.prefs[name] !== next.prefs[name]);
+      if (changed(["stoch"])) applyStochVisibility();
       if (changed(["inst", "tf"])) {
         if (current().payload) draw();
         else empty();
@@ -320,7 +332,7 @@ export function createChartController({
         return;
       }
       if (!current().payload) return;
-      if (changed(["vwap", "stoch"])) applyLineVisibility();
+      if (changed(["vwap"])) applyVwapVisibility();
       /* Only what changed is redrawn. After scrolling back there can be hundreds of
        * thousands of candles, and a checkbox touches none of them. */
       if (changed(CPR_SETTINGS)) drawCpr();

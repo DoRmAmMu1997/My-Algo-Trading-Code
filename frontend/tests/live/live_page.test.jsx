@@ -148,6 +148,19 @@ it("shows notices newest first, only when there are any", async () => {
 
 describe("the chart controls", () => {
   const chart = () => library.current.charts[0];
+
+  it("has already dropped the waiting line when the chart is made, so the chart gets its room", async () => {
+    let waitingWhenMade = null;
+    const create = library.current.createChart;
+    library.current.createChart = (...args) => { waitingWhenMade = screen.queryByText(/Waiting/); return create(...args); };
+    await open(stateDoc({ chart: { NIFTY: { state: "NO_DATA" } } }));
+    expect(screen.getByText("Waiting for the first candle…")).toBeInTheDocument();
+    expect(library.current.charts).toHaveLength(0);
+    await publish({});
+    expect(library.current.charts).toHaveLength(1);
+    expect(waitingWhenMade).toBeNull();
+  });
+
   const press = (name) => user.click(screen.getByRole("button", { name }));
 
   it("switches timeframe from memory and remembers it", async () => {
@@ -176,6 +189,16 @@ describe("the chart controls", () => {
     await user.click(screen.getByRole("checkbox", { name: "VWAP*" }));
     expect(chart().titled("VWAP*")[0].options.visible).toBe(false);
     expect(JSON.parse(localStorage.getItem(PREFS_KEY)).vwap).toBe(false);
+  });
+
+  it("keeps both of two changes made in the same instant", async () => {
+    await open();
+    act(() => {
+      screen.getByRole("button", { name: "5m" }).click();
+      screen.getByRole("checkbox", { name: "VWAP*" }).click();
+    });
+    expect(screen.getByRole("button", { name: "5m" })).toHaveAttribute("aria-pressed", "true");
+    expect(JSON.parse(localStorage.getItem(PREFS_KEY))).toMatchObject({ tf: "5", vwap: false });
   });
 
   it("adds two indicators of the same kind, and removes one", async () => {

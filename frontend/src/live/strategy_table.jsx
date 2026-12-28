@@ -1,0 +1,88 @@
+import { Money, Text } from "../shared/values.jsx";
+
+/* A refusal is news, not a state: it is shown for this long after it happened, then the
+ * row goes back to just its mode badge. */
+const REFUSAL_SHOWN_SECONDS = 10 * 60;
+
+function clockSeconds(value) {
+  const match = /^(\d{2}):(\d{2}):(\d{2})$/.exec(value || "");
+  return match && Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
+}
+
+function refusalIsRecent(refusedAt, now) {
+  const at = clockSeconds(refusedAt);
+  const current = clockSeconds(now);
+  if (at === null || current === null) return true;  /* Unknown: keep showing it. */
+  return current >= at && current - at < REFUSAL_SHOWN_SECONDS;
+}
+
+/* The live/paper switch of one strategy (ADR-0021): what was asked for, and the button.
+ * `onAsk` is only given when the runner switched the toggle on. */
+function ToggleCell({ row, now, onAsk }) {
+  const current = row.live_trading ? "LIVE" : "PAPER";
+  const other = row.live_trading ? "PAPER" : "LIVE";
+  if (row.toggle_status === "PENDING") {
+    return (
+      <>
+        {" "}<span className="flag warn" title="Applies once the strategy is flat">→ {row.requested_mode} pending</span>
+        {/* Withdraws the switch by asking for the mode the strategy is already in, which
+            the runner settles without changing anything. */}
+        {onAsk && " "}
+        {onAsk && (
+          <button type="button" className="live-toggle" title={`Withdraw the pending switch; stay ${current}`}
+            onClick={() => onAsk({ strategy: row.strategy, target: current, cancel: true })}>Cancel</button>
+        )}
+      </>
+    );
+  }
+  return (
+    <>
+      {row.toggle_status === "REFUSED" && refusalIsRecent(row.toggle_at, now) && (
+        <>{" "}<span className="flag bad" title={row.toggle_reason}>{row.requested_mode} refused</span></>
+      )}
+      {onAsk && " "}
+      {onAsk && (
+        <button type="button" className={other === "LIVE" ? "live-toggle to-live" : "live-toggle"}
+          title={`Switch to ${other} from the next entry`}
+          onClick={() => onAsk({ strategy: row.strategy, target: other, cancel: false })}>→ {other}</button>
+      )}
+    </>
+  );
+}
+
+export function StrategyTable({ rows, now, onAsk }) {
+  return (
+    <section className="pane narrow">
+      <h2>Per strategy</h2>
+      <div className="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Strategy</th><th>Mode</th><th className="num">Trades</th>
+              <th className="num">Realized</th><th className="num">Open</th><th className="num">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.strategy}>
+                <td>
+                  <Text value={row.strategy} />
+                  {row.snapshot_valid === false && <>{" "}<span className="flag bad">READ FAILED</span></>}
+                </td>
+                <td>
+                  <span className={row.live_trading ? "badge live" : "badge subtle"}><Text value={row.mode} /></span>
+                  <ToggleCell row={row} now={now} onAsk={onAsk} />
+                </td>
+                <td className="num">{row.trades}</td>
+                <td className="num"><Money value={row.realized} /></td>
+                <td className="num"><Money value={row.open} /></td>
+                <td className="num"><Money value={row.total} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {rows.length === 0 && <p className="empty">No strategies running.</p>}
+    </section>
+  );
+}

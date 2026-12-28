@@ -51,3 +51,10 @@ export function indicatorSpecs(stored) {
     })
     .filter(Boolean);
 }
+
+/* The list with one more indicator, using whatever was typed for its settings. The id is
+ * unique per instance, so two EMAs of different lengths are two rows. */
+export function addIndicator(specs, entry, typed) {
+  const uid = `${entry.id}-${Date.now()}-${specs.length}`;
+  return [...specs, { uid, id: entry.id, params: normalizeParams(entry, typed) }];
+}

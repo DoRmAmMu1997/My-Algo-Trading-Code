@@ -299,7 +299,7 @@ describe("two instruments", () => {
     update({ inst: "BANKNIFTY", indicators: [{ uid: "e", id: "ema", params: { period: 2 } }] });
     expect(chart().series.every((series) => series.data.length === 0)).toBe(true);
     expect(chart().titled("P (chart)")).toHaveLength(0);
-    expect(onView.mock.lastCall[0]).toMatchObject({ provenance: "", hasBars: false });
+    expect(onView.mock.lastCall[0]).toEqual({ provenance: "" });
   });
 
   it("files a late reply under the instrument it was asked for", async () => {
@@ -409,6 +409,17 @@ describe("indicators from the menu", () => {
     expect(chart().titled("VWAP*")[0].options.visible).toBe(false);
     expect(chart().titled("%K")[0].options.visible).toBe(false);
     expect(chart().paneHeights[1]).toBe(1);
+  });
+
+  it("leaves a pane the operator resized alone when a minute closes or the timeframe changes", async () => {
+    build({ indicators: [rsi] });
+    controller.setDocument({ chart: state("NIFTY", 1, today) });
+    await settle();
+    chart().paneHeights = { 1: 250, 2: 300 };
+    controller.setDocument({ chart: state("NIFTY", 2, today) });
+    await settle();
+    update({ tf: "5", indicators: [rsi] });
+    expect(chart().paneHeights).toEqual({ 1: 250, 2: 300 });
   });
 });
 
