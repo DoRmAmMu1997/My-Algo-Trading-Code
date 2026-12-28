@@ -35,7 +35,7 @@ dependencies/
 ├── dashboard_snapshot.py    # shapes the data the page shows
 ├── dashboard_history.py     # years of candles for scrolling back
 ├── dashboard_indicators.py  # CPR, VWAP and stochastic for the chart
-├── dashboard_assets/        # the finished page, BUILT from frontend/ (ADR-0027); never edit it here
+├── dashboard_assets/        # the finished pages, BUILT from frontend/ (ADR-0027); never edit them here
 ├── live_mode_control.py     # the optional LIVE/PAPER button (ADR-0021)
 │
 │   # Optional position-group target monitor (ADR-0022)

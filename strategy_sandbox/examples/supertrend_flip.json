@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "name": "Supertrend flip",
+  "instrument": "NIFTY",
+  "timeframe": 5,
+  "start": "",
+  "end": "",
+  "trade": {
+    "kind": "option",
+    "action": "BUY",
+    "pick": "strike",
+    "steps": 0,
+    "premium": 100,
+    "expiry_day": "next"
+  },
+  "long": {
+    "entry": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "price",
+            "field": "close",
+            "ago": 0
+          },
+          "op": "crosses_above",
+          "right": {
+            "kind": "indicator",
+            "id": "supertrend",
+            "params": {
+              "period": 10,
+              "multiplier": 3
+            },
+            "line": "supertrend",
+            "ago": 0
+          }
+        }
+      ]
+    },
+    "exit": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "price",
+            "field": "close",
+            "ago": 0
+          },
+          "op": "crosses_below",
+          "right": {
+            "kind": "indicator",
+            "id": "supertrend",
+            "params": {
+              "period": 10,
+              "multiplier": 3
+            },
+            "line": "supertrend",
+            "ago": 0
+          }
+        }
+      ]
+    }
+  },
+  "short": {
+    "entry": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "price",
+            "field": "close",
+            "ago": 0
+          },
+          "op": "crosses_below",
+          "right": {
+            "kind": "indicator",
+            "id": "supertrend",
+            "params": {
+              "period": 10,
+              "multiplier": 3
+            },
+            "line": "supertrend",
+            "ago": 0
+          }
+        }
+      ]
+    },
+    "exit": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "price",
+            "field": "close",
+            "ago": 0
+          },
+          "op": "crosses_above",
+          "right": {
+            "kind": "indicator",
+            "id": "supertrend",
+            "params": {
+              "period": 10,
+              "multiplier": 3
+            },
+            "line": "supertrend",
+            "ago": 0
+          }
+        }
+      ]
+    }
+  },
+  "stop": null,
+  "target": null,
+  "trail": null,
+  "hours": {
+    "hold": "intraday",
+    "first_entry": "09:20",
+    "last_entry": "15:00",
+    "square_off": "15:15"
+  },
+  "size": {
+    "lot_size": 65,
+    "lots": 1,
+    "capital": 100000,
+    "scaling": null
+  },
+  "costs": {
+    "slippage_pct": 0.5,
+    "slippage_points": 1,
+    "brokerage": 20
+  }
+}

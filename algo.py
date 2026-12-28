@@ -31,6 +31,11 @@ The commands:
       python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"
       python algo.py backtest --strategy goldmine --data five_min.csv --dataset nifty
 
+  sandbox      Build your own strategies from indicators and backtest them in the
+               browser. Runs on this computer only, at any time of day, and never
+               touches the live bot or a broker. Stop it with Ctrl+C.
+      python algo.py sandbox
+
   run          Start the multithreaded front-test master (all strategies at once).
                Paper by default; goes live only if you configured a broker in
                dependencies/.env (see the README). Reads ALL its settings from
@@ -163,6 +168,7 @@ BROKER_DIAGNOSTICS = {
 }
 
 # Commands that always map to exactly one script (no selector needed).
+SANDBOX_SCRIPT = "strategy_sandbox/run_sandbox.py"
 MASTER_SCRIPT = "nifty_multi_strategy_master.py"
 TOKEN_SETUP_SCRIPT = "dependencies/dhan_token_setup.py"
 POSITION_BROKER_TOKEN_SCRIPT = "dependencies/position_broker_token_setup.py"
@@ -236,6 +242,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--strategy", required=True, choices=sorted(BACKTEST_SCRIPTS),
         help="Which strategy to backtest. Flags like --data and --dataset pass "
              "through to that strategy's backtest script.",
+    )
+
+    sub.add_parser(
+        "sandbox",
+        help="Build strategies and backtest them in the browser (--port to change the port).",
     )
 
     sub.add_parser(
@@ -314,6 +325,8 @@ def main(argv=None) -> int:
         return _run(EXPIRED_OPTIONS_SCRIPTS[args.index], forwarded)
     if args.command == "backtest":
         return _run(BACKTEST_SCRIPTS[args.strategy], forwarded)
+    if args.command == "sandbox":
+        return _run(SANDBOX_SCRIPT, forwarded)
     if args.command == "run":
         return _run(MASTER_SCRIPT, forwarded)
     if args.command == "setup-token":

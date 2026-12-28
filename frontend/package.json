@@ -9,7 +9,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --mode live && vite build --mode sandbox",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest"

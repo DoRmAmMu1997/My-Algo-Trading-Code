@@ -41,6 +41,10 @@ to lose track of a position.**
  (data_extractors/)       (backtest_files/)              when explicitly enabled)
 ```
 
+A separate program, [the strategy sandbox](../lld/strategy_sandbox.md), covers the step before
+all this: trying out a rule in the browser, on the same candles, before anybody writes it as a
+strategy.
+
 Only the third phase touches money. The first two exist so that a strategy's
 behaviour is known before it is given capital, and both consume the *same*
 1-minute candles the live runner consumes — which is why the websocket producer
@@ -105,6 +109,18 @@ trues its bars up against official REST candles (see §5.2).
    Claude / Codex  ◄─────────────────┘  (optional, only if the AI agents are enabled)
    subscriptions
 ```
+
+Beside that process there may be two browser pages. The **dashboard** is served by the process
+itself and only shows what it is doing. The **strategy sandbox** is a program of its own:
+
+```
+   browser ──► 127.0.0.1:8787  dashboard, inside the front-test process   (reads; one opt-in switch)
+   browser ──► 127.0.0.1:8788  strategy sandbox, a separate process       (no broker, no .env)
+                                     └─► candle and option CSVs in backtest_outputs/
+```
+
+Both answer only on this computer. They are two pages of one React app, and share nothing while
+they run except a link.
 
 Note that DhanHQ appears on both sides of the boundary: it is the market-data
 provider for every run, and it is *also* one of the four selectable execution
@@ -277,6 +293,10 @@ the month can be backfilled from the same log.
 | Strategy workers | ~29 core + up to 2 optional agents, minus disabled ones | Read the store, decide, execute |
 | Telegram worker | 1 (if enabled) | Drain the event queue |
 | Main | 1 | Start, supervise, shut down |
+| Dashboard | 1 builder, plus one short-lived thread per request (if enabled) | Copy the state for the page; never touches a worker or a broker |
+
+The strategy sandbox has no thread here. It is a separate process that lowers its own priority,
+so a five-year backtest cannot delay a live decision.
 
 Shared state is kept behind a small, explicit set of synchronization boundaries:
 
@@ -335,6 +355,8 @@ The recurring shape: **an ambiguous state is treated as the dangerous state.**
 | Per-strategy size multiplier, no global | One typo cannot enlarge every strategy | Scaling the whole book means editing every strategy | [0006](../adr/0006_per_strategy_size_multiplier.md) |
 | LLM agents opt-in, host owns gates | A model can be wrong without being dangerous | Two runtimes and two subscriptions to maintain | [0007](../adr/0007_llm_agents_as_opt_in_workers.md) |
 | One `.env` | One place to look; one place to audit | A large flat file; discovery depends on `env.example` staying current | [0008](../adr/0008_single_env_as_config_source.md) |
+| Dashboard page in React, build committed | Normal tooling and tests; the trading machine needs no Node | A generated file in git, kept honest by CI | [0027](../adr/0027_react_frontend_with_a_committed_build.md) |
+| Strategy sandbox as its own program | Works in the evening; the trading process gains no code path | One more command; a second replay engine to keep correct | [0028](../adr/0028_strategy_sandbox_as_a_separate_program.md) |
 | Strategy modules loaded by path (`load_module`) | One shared copy of each module; siblings keep their bare-name imports | Tests need explicit path bootstraps | [0009](../adr/0009_importlib_loading_for_spaced_filenames.md), [0025](../adr/0025_snake_case_for_every_path.md) |
 
 ---

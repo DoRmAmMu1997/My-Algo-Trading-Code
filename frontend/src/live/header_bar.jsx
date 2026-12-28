@@ -1,8 +1,11 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { PageLinks } from "../shared/page_links.jsx";
 import { Money, isMissing } from "../shared/values.jsx";
+import { OpenStrip } from "./open_strip.jsx";
 
 /* A feed older than this many seconds gets a warning chip. */
 const OLD_FEED_SECONDS = 30;
+const PHASES = { PRE_OPEN: "Before the open", OPEN: "Market open", CLOSED: "Market closed" };
 
 /* The chart fills the window below this header, and the header WRAPS to two or three
  * rows on a narrow window. So its real height is measured and handed to the CSS, where
@@ -33,6 +36,17 @@ function publishHeight(node) {
   if (height !== "0px" && style.getPropertyValue("--header-h") !== height) style.setProperty("--header-h", height);
 }
 
+/* PAPER, or LIVE with how many strategies that means: one of thirty is not the same as all. */
+function ModeBadge({ anyLive, strategies }) {
+  if (!anyLive) return <span className="badge">PAPER</span>;
+  const live = strategies.filter((row) => row.live_trading).map((row) => row.strategy);
+  return (
+    <span className="badge live" title={live.join(", ")}>
+      LIVE{live.length > 0 && `: ${live.length} of ${strategies.length} strategies`}
+    </span>
+  );
+}
+
 /* One figure with its name above it. `big` is for the one that matters most. */
 function Total({ label, big = false, children }) {
   return (
@@ -47,23 +61,24 @@ function Total({ label, big = false, children }) {
 export function HeaderBar({ doc, liveness }) {
   const ref = useRef(null);
   usePublishedHeight(ref);
-  const { session = {}, feed = {}, totals = {}, generated_at: generatedAt } = doc || {};
+  const { session = {}, feed = {}, totals = {}, strategies = [], generated_at: generatedAt } = doc || {};
   const age = feed.fetch_age_seconds;
   const unpriced = totals.unpriced_strategies || 0;
 
   return (
-    <header id="header" ref={ref}>
+    <header id="header" ref={ref} className={session.any_live ? "real-money" : ""}>
       <div className="brand">
         <span className={`dot ${liveness}`} />
         <strong>Algo Runner</strong>
+        <PageLinks current="live" />
+        <ModeBadge anyLive={session.any_live} strategies={strategies} />
         <span className="muted">{session.date || "—"}</span>
-        <span className={session.any_live ? "badge live" : "badge"}>{session.any_live ? "LIVE" : "PAPER"}</span>
-        <span className="badge subtle">{(session.phase || "—").replace("_", " ")}</span>
+        <span className="muted">{PHASES[session.phase] || session.phase || "—"}</span>
       </div>
 
       <div className="feed">
-        <span className="chip">{feed.source || "—"}</span>
         <span className="chip">NIFTY {feed.spot ?? "—"}</span>
+        <span className="chip">{feed.source || "—"}</span>
         <span className="chip">bar {feed.newest_bar || "—"}</span>
         {!isMissing(age) && age > OLD_FEED_SECONDS && (
           <span className="chip" id="stale-chip">FEED {age.toFixed(0)}s OLD</span>
@@ -78,8 +93,10 @@ export function HeaderBar({ doc, liveness }) {
           {unpriced > 0 && <> <span className="dash">({unpriced} unpriced)</span></>}
         </Total>
         <Total label="Total" big><Money value={totals.total} /></Total>
-        <Total label="Updated"><span className="mono">{generatedAt || "—"}</span></Total>
+        <Total label="Updated">{generatedAt || "—"}</Total>
       </div>
+
+      <OpenStrip trades={doc && (doc.open_positions || [])} />
     </header>
   );
 }

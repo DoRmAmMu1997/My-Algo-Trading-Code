@@ -194,6 +194,8 @@ python algo.py backtest --strategy supertrend-port
 ```
 Any other flag goes straight to the script, for example `--start 2025-01-01 --end 2025-03-31` for a quick test of one of the replay scripts. A five-year run takes from about ten minutes to several hours.
 
+To try your own rules without writing a script, use [the strategy sandbox](../README.md#strategy-sandbox): `python algo.py sandbox`.
+
 ## Data you need first
 
 **Index candles** (every script except BTST): `python algo.py fetch-data --index nifty` writes the CSV that the scripts read by default. Use `--data <path>` for another file. Goldmine and Money Machine always need `--data`, pointing to a CSV that already holds **5-minute** candles.
@@ -202,8 +204,8 @@ Any other flag goes straight to the script, for example `--start 2025-01-01 --en
 
 | Folder | Command | Needed by |
 |---|---|---|
-| `nifty/` | `python algo.py fetch-expired-options --index nifty --lookback 5y` | BTST, Trend-Day Rider, the hedged sellers, CPR Algo 3 |
-| `nifty_next/` | the same, plus `--expiry-code 2 --output-dir backtest_outputs/expired_options/nifty_next` | BTST on expiry days |
+| `nifty/` | `python algo.py fetch-expired-options --index nifty --lookback 5y` | BTST, Trend-Day Rider, the hedged sellers, CPR Algo 3, the strategy sandbox |
+| `nifty_next/` | the same, plus `--expiry-code 2 --output-dir backtest_outputs/expired_options/nifty_next` | BTST and the strategy sandbox, on expiry days |
 | `nifty_next_all/` | the same, plus `--expiry-code 2 --strike-range 5 --output-dir backtest_outputs/expired_options/nifty_next_all` | the 14 shared-harness strategies, Renko (`renko-live`), Opening Strike, CPR Algo 3 |
 
 Without `nifty_next_all/`, the 14 shared-harness strategies and `renko-live` still report spot points.

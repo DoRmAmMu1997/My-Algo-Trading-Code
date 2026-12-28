@@ -11,10 +11,25 @@ import { defineConfig } from "vitest/config";
 /* A file of this folder as the full path Vite needs, whatever folder the command runs in. */
 const page = (name) => fileURLToPath(new URL(name, import.meta.url));
 
-export default defineConfig({
+/* Each page is built on its own (`npm run build` runs both), so each is one file that
+ * holds everything it needs. Work on the sandbox therefore cannot change a single byte of
+ * the page the live runner serves. */
+const PAGES = { live: { dashboard: page("index.html") }, sandbox: { sandbox: page("sandbox.html") } };
+
+export default defineConfig(({ mode }) => ({
   plugins: [react()],
-  /* `npm run dev` shows changes at once and takes its data from a running runner. */
-  server: { proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: true } } },
+  /* `npm run dev` shows changes at once and takes its data from the running programs. */
+  server: {
+    proxy: {
+      "/api/sandbox": {
+        target: "http://127.0.0.1:8788",
+        changeOrigin: true,
+        /* The sandbox answers only its own page, so a development copy says it is that. */
+        configure: (proxy) => proxy.on("proxyReq", (request) => request.setHeader("origin", "http://127.0.0.1:8788")),
+      },
+      "/api": { target: "http://127.0.0.1:8787", changeOrigin: true },
+    },
+  },
   build: {
     outDir: page("../dependencies/dashboard_assets"),
     /* The output folder also holds the chart library's licence, which is not built. */
@@ -25,7 +40,7 @@ export default defineConfig({
     /* Lists the licence of every package that ends up in the bundle. */
     license: { fileName: "third_party_licenses.md" },
     rolldownOptions: {
-      input: { dashboard: page("index.html") },
+      input: PAGES[mode],
       output: {
         entryFileNames: "[name].js",
         chunkFileNames: "[name].js",
@@ -38,5 +53,8 @@ export default defineConfig({
     include: ["tests/**/*.test.{js,jsx}"],
     setupFiles: ["tests/setup.js"],
     restoreMocks: true,
+    /* Longer than one wait for something to appear (tests/setup.js), or that limit could
+     * never be reached. */
+    testTimeout: 20_000,
   },
-});
+}));
