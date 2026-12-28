@@ -4,7 +4,7 @@ The app bundles dependencies which contain the following licenses:
 
 ## fancy-canvas - 2.1.0 (MIT)
 
-## lightweight-charts - 5.2.1 (Apache-2.0)
+## lightweight-charts - 5.4.0 (Apache-2.0)
 
 Apache License
                            Version 2.0, January 2004
