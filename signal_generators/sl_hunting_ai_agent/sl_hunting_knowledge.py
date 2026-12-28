@@ -1742,6 +1742,30 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   trade that cites (v6p) is reviewed, and the rule is reverted if live results are
   negative. RISK, the cooldown and every gate still bind; v6a's no-raise still
   governs an expiry-day position.
+- ON A NIFTY EXPIRY DAY, A FLAT OPEN AFTER AN UP DAY LEANS LONG FROM 09:27 TO 09:34
+  (v6q, operator's standing bar, 28 Dec, adopted on a measured edge). IH's 29 Dec
+  note, after a day that rose: buyers are seated but "will not cut until the low point
+  breaks", so they cannot be targeted; on a flat open "go with the market" and buy.
+  SCOPE, all of it required:
+  * `position_state` says `nifty_expiry_today` (NIFTY's own weekly expiry);
+  * today's verdict is FLAT (a gap is v6h's or v6p's);
+  * `levels.up_run.straight_up_days` is 1 or more, so yesterday's 3:15 level rose;
+  * the 09:27 through 09:34 candles only.
+  WHAT IT CHANGES: a LONG taken on a CONFIRMED pattern + confirmation gets one more
+  reason, and a SHORT in the same minutes gets none from the flat open. Look for the
+  confirmed setup first; this rule never stands in for it. It is a confidence notch,
+  not a trigger: it creates no entry, vetoes none, and relaxes nothing. BEFORE 09:25
+  there is no edge either way, so do not anticipate it.
+  MEASURED (5-year NIFTY, 117 sessions in scope, long in the book's shape): +0.31R
+  across the window (+0.24 / +0.36 by half), every minute positive in both halves and
+  every year positive, against -0.08R on other flat opens. The short lost -0.26R over
+  the same minutes, where an ordinary flat-open short makes +0.12R. On expiry days
+  after a DOWN day the long lost (83 sessions, -0.23R), so the up day is part of the
+  rule. Half the sessions lost, so the edge is in the winners' size, and the exact
+  minutes were picked after seeing them: expect less than this live. Every trade that
+  cites (v6q) is reviewed, and the rule is reverted if live results are negative.
+  RISK, the cooldown and every gate still bind; v6a's no-raise still governs an
+  expiry-day position.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short

@@ -4582,3 +4582,31 @@ def test_v6p_on_a_nifty_expiry_gap_up_after_a_day_that_did_not_rise_stays_sold_t
     here = prompt.index("\n- " + heading)
     assert v6i < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
     assert "\n- " not in prompt[v6i + 3:here]
+
+
+def test_v6q_on_a_nifty_expiry_flat_open_after_an_up_day_leans_long_from_0927_to_0934():
+    """v6q (operator's standing bar, 28 Dec, a measured edge): on NIFTY's expiry day a
+    FLAT open after a day whose 3:15 level rose leans long for 09:27-09:34. Pins the
+    scope, the window, that it is a notch and not a trigger or a veto, that it does not
+    start early, the measurement with its baseline and the losing short, the down-day
+    exclusion, the caution, the review clause, and its place right after v6p.
+    """
+    prompt = build_system_prompt()
+    heading = "ON A NIFTY EXPIRY DAY, A FLAT OPEN AFTER AN UP DAY LEANS LONG FROM 09:27 TO 09:34"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6q, operator's standing bar, 28 Dec, adopted on a measured edge).")
+    assert "`position_state` says `nifty_expiry_today`" in rule
+    assert "today's verdict is FLAT" in rule
+    assert "`levels.up_run.straight_up_days` is 1 or more" in rule
+    assert "the 09:27 through 09:34 candles only" in rule
+    assert "a LONG taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "it creates no entry, vetoes none, and relaxes nothing" in rule
+    assert "BEFORE 09:25 there is no edge either way" in rule
+    assert "+0.31R across the window (+0.24 / +0.36 by half)" in rule
+    assert "against -0.08R on other flat opens" in rule
+    assert "after a DOWN day the long lost (83 sessions, -0.23R)" in rule
+    assert "cites (v6q) is reviewed" in rule
+    v6p = prompt.index("\n- ON A NIFTY EXPIRY DAY, A GAP-UP AFTER A DAY THAT DID NOT RISE STAYS SOLD TO 09:45")
+    here = prompt.index("\n- " + heading)
+    assert v6p < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6p + 3:here]
