@@ -1,14 +1,14 @@
 /* Today's finished trades, grouped by strategy. Each group folds open to show its trades. */
-import { Dash, Money, Price, Text } from "../shared/values.jsx";
+import { Dash, Money, Price, Text, plural } from "../shared/values.jsx";
 
 /* One finished trade. A price or time nobody recorded is a dash. */
 function TradeRow({ trade }) {
   return (
     <tr>
-      <td className="mono"><Text value={trade.entry_time} /></td>
-      <td className="mono"><Text value={trade.exit_time} /></td>
+      <td className="digits"><Text value={trade.entry_time} /></td>
+      <td className="digits"><Text value={trade.exit_time} /></td>
       <td><Text value={trade.direction} /></td>
-      <td className="mono"><Text value={(trade.symbols || []).join(" + ")} /></td>
+      <td className="digits"><Text value={(trade.symbols || []).join(" + ")} /></td>
       <td className="num">{trade.quantity || <Dash />}</td>
       <td className="num"><Price value={trade.entry_price} /></td>
       <td className="num"><Price value={trade.exit_price} /></td>
@@ -32,7 +32,7 @@ export function ClosedTrades({ groups, survivesRestart }) {
       <h2>Closed trades today <span className="count">{total}</span></h2>
       {!survivesRestart && (
         <p className="note">
-          Session state is off, so this list covers the current process only and is lost on restart.
+          Session state is off (SESSION_STATE_ENABLED), so this list starts empty after a restart.
         </p>
       )}
       {/* The browser remembers which groups are open. The key keeps each group the same
@@ -41,16 +41,17 @@ export function ClosedTrades({ groups, survivesRestart }) {
         <details key={group.strategy}>
           <summary>
             <span className="name"><Text value={group.strategy} /></span>
-            <span className="muted">{`${group.trades} trade(s)`}</span>
-            <span className="mono"><Money value={group.realized} /></span>
+            <span className="muted">{plural(group.trades, "trade")}</span>
+            <span className="digits"><Money value={group.realized} /></span>
           </summary>
           <div className="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Entry</th><th>Exit</th><th>Dir</th><th>Symbol</th><th className="num">Qty</th>
-                  <th className="num">Entry px</th><th className="num">Exit px</th><th className="num">P&amp;L</th>
-                  <th>Reason</th><th>Mode</th><th>Pairing</th>
+                  <th>Opened</th><th>Closed</th><th>Direction</th><th>Contract</th><th className="num">Quantity</th>
+                  <th className="num">Entry price</th><th className="num">Exit price</th><th className="num">P&amp;L</th>
+                  <th>Closed by</th><th>Mode</th>
+                  <th title="How the exit was matched with its entry, when that was not certain">Matched by</th>
                 </tr>
               </thead>
               <tbody>{group.rows.map((trade, index) => <TradeRow key={index} trade={trade} />)}</tbody>

@@ -1,6 +1,6 @@
 # Low-level design: the strategy sandbox
 
-**Owns:** `strategy_sandbox/` · `tests/strategy_sandbox/` · `backtest_outputs/sandbox/` (not tracked)
+**Owns:** `strategy_sandbox/` · `frontend/src/sandbox/` · their tests · `backtest_outputs/sandbox/` (not tracked) · `algo.py sandbox`
 **Decision record:** [`ADR-0028`](../adr/0028_strategy_sandbox_as_a_separate_program.md)
 
 A separate program that backtests strategies described as JSON. It never touches the runner,
@@ -35,6 +35,7 @@ page ──POST strategy──► strategy_spec     checks every value, or refus
 | `strategy_store.py` | Saved strategies, one JSON file each |
 | `sandbox_jobs.py` | One background job at a time, with progress and cancel |
 | `sandbox_server.py` | The local addresses and who may use them |
+| `run_sandbox.py` | What `python algo.py sandbox` starts. Only puts the repository on the import path |
 
 ## Rules of the replay
 
@@ -50,6 +51,7 @@ page ──POST strategy──► strategy_spec     checks every value, or refus
 | Both sides want to open? | Neither does, and the page says how often |
 | The day's last bar, held overnight? | Fills at the next session's first minute |
 | Short special sessions? | Nothing opens on them |
+| Dates without any candles? | The run is refused, with the dates the download covers |
 
 **Options.** Long buys a CE or sells a PE; short the reverse. The strike comes from a distance
 in steps (positive is out of the money) or from the nearest premium among the 21 recorded
@@ -74,7 +76,8 @@ whole.
 
 `index.json` holds a fingerprint of every source file's size and time. When it differs, new
 files are written under new names and the index switches last, because Windows does not allow
-replacing a file another sandbox has open.
+replacing a file another sandbox has open. A cache file that is missing or damaged is built again:
+they are large, and easy to delete by mistake.
 
 ## Addresses
 
@@ -91,10 +94,51 @@ Origin check, security headers and loopback-only bind.
 | `GET trade?id=&n=` | One trade's chart |
 | `POST save`, `POST delete` | Change saved strategies |
 
+Every request gets an answer. One that fails unexpectedly, on a full disk for example, is a 500 with
+one sentence for the page and the whole story in the sandbox window. Without an answer the page can
+only assume that the sandbox is not running, and it says so.
+
+## The page
+
+`frontend/src/sandbox/`, built into `sandbox.html`, `sandbox.css` and `sandbox.js`.
+
+| File | Job |
+|---|---|
+| `sandbox_page.jsx` | Holds the strategy on screen, saving, opening and the unsaved-changes question |
+| `strategy_document.js` | Every change to the document, as plain functions |
+| `builder/` | The left side. Menus, labels and limits come from `GET catalogue` |
+| `sandbox_api.js`, `use_job.js` | The only code that talks to the server; starts, follows and cancels a job |
+| `results/` | The right side, one file per tab, and `line_chart.jsx` around the chart library |
+
+- **The server decides what is valid.** After each change the page asks `POST describe`. The
+  answer is the strategy in words, or the reason it cannot run, which also switches off Run and
+  Save. The page repeats no rule of `strategy_spec.py`. When nobody answers, it asks again every two
+  seconds, so the buttons come back by themselves once the sandbox is started again.
+- **A result opens as a contract note** (`contract_note.jsx`, `waterfall.js`): profit before costs,
+  slippage, brokerage, charges, and what is left, each drawn as a step from the one before. That
+  is the question a backtest has to answer. Many ideas make points and lose money: EMA 10/25 with
+  ₹100 weekly calls earns ₹11,482 before costs and loses ₹52,082 after them. The costs are grey,
+  because red belongs to the result. Drawdown comes next, before every other figure.
+- **It can be used from the keyboard.** Ctrl+Enter runs the backtest from any field, and the arrow
+  keys move between the tabs.
+- **Results say when they are out of date.** They stay on screen while the strategy changes,
+  under a line that says so.
+- **The strategy on screen survives a reload.** It is kept in the browser
+  (`algoSandbox.draft.v1`) and compared with its saved copy when the page opens.
+- **A trade's chart draws what the rules used.** `trade_chart.py` sends each indicator with the
+  pane it belongs to, and the fixed numbers it is compared with (RSI above 65) as lines.
+- **Page and server cannot drift apart unnoticed.** `test_sandbox_page_answers.py` compares real
+  answers with `frontend/tests/fixtures/sandbox_answers.json`, which the page's tests use.
+
 ## Traps worth remembering
 
 **A breakout level must leave the current candle out.** A close can never be above a high that
-already contains it. Donchian and "today so far" are therefore shifted by one candle.
+already contains it. Donchian and "today so far" are therefore shifted by one candle. The day's
+first candle has nothing before it and gets its own high and low.
+
+**Two threads use the same indicators.** The page draws a trade while a check fills the cache, and
+the cache is emptied when it is full. So `compute` returns the value it holds in its hand, and never
+looks into the cache a second time.
 
 **An unknown value must never read as a signal.** Comparing with NaN is always false, so rules
 are written as "is above", never as "is not below".
@@ -124,5 +168,8 @@ costs for nothing.
 
 ## Tests
 
-`tests/strategy_sandbox/`, one file per module, plus `slow_simulator.py`: the replay written
-again minute by minute, which the fast one must match trade for trade.
+- `tests/strategy_sandbox/`: one file per module, plus `slow_simulator.py`, the replay written
+  again minute by minute, which the fast one must match trade for trade.
+- `frontend/tests/sandbox/`: the page, driven the way a person would, against a pretend server.
+- `tests/dependencies/test_frontend_policy.py`: the sandbox page knows no address but
+  `/api/sandbox/`, and the live page does not know that one.

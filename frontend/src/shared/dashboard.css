@@ -1,11 +1,18 @@
-/* Read-only monitoring dashboard.
+/* The look of both pages: the live dashboard and the strategy sandbox.
  *
- * Dark by default and deliberately low-contrast except where it matters:
- * this page sits on a second monitor for six hours, so only P&L, flags and
- * notices are allowed to be loud. A dash means "not known" -- it is styled
- * distinctly from a zero, because confusing the two is the single most
- * expensive misreading this page could cause.
- */
+ * The live page sits on a second monitor for six hours, so it is dark and quiet, and
+ * only P&L, flags and notices are allowed to be loud.
+ *
+ * EVERY COLOUR HAS ONE JOB. Green and red are money. Amber is something to check. Blue is
+ * something to press. Used for anything else, a colour stops being noticed when it counts.
+ *
+ * TWO TYPEFACES. Figures, tables and titles are in Bahnschrift, the DIN lettering of
+ * instrument panels. Its digits all have the same width, so columns line up, and it comes
+ * with Windows: the page may not download a font (see the Content-Security-Policy in
+ * dashboard_server.py). Sentences and controls are in Segoe UI.
+ *
+ * A dash means "not known". It is dimmer than a zero, because confusing the two is the
+ * most expensive misreading this page could cause. */
 
 :root {
   --bg: #14161a;
@@ -13,12 +20,12 @@
   --panel-2: #21262f;
   --line: #2c333d;
   --text: #dfe4ec;
-  --muted: #8b94a3;
+  --muted: #98a2b1;
   --pos: #35c46b;
   --neg: #ef5f5f;
   --warn: #e8b13a;
   --accent: #5b9dd9;
-  --mono: "Cascadia Mono", "Consolas", "SF Mono", ui-monospace, monospace;
+  --figures: Bahnschrift, "DIN Alternate", "Segoe UI", system-ui, sans-serif;
 }
 
 * { box-sizing: border-box; }
@@ -28,7 +35,11 @@ body {
   background: var(--bg);
   color: var(--text);
   font: 13px/1.45 "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
+
+/* Whatever has the keyboard's attention says so, on both pages. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 /* ------------------------------------------------------------------ header */
 #header {
@@ -40,27 +51,36 @@ body {
   gap: 10px 22px;
   align-items: center;
   justify-content: space-between;
-  padding: 9px 16px;
+  padding: 7px 16px 8px;
   background: var(--panel);
+  border-top: 3px solid var(--line);
   border-bottom: 1px solid var(--line);
 }
+/* Real money is at stake: the one state of this page worth seeing from across the room. */
+#header.real-money { border-top-color: var(--neg); }
 
-.brand { display: flex; align-items: center; gap: 9px; font-size: 14px; }
+.brand { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 14px; white-space: nowrap; }
 .brand strong { letter-spacing: 0.2px; }
+
+/* The two pages, Live and Sandbox. The current one is plain text. */
+.page-links { display: flex; gap: 10px; font-size: 12px; }
+.page-links a { color: var(--accent); text-decoration: none; }
+.page-links a:hover { text-decoration: underline; }
+.page-links [aria-current] { color: var(--muted); }
 
 /* Pulses on every successful poll, so a frozen page is visible at a glance
  * without reading a timestamp. */
 .dot {
   width: 9px; height: 9px; border-radius: 50%;
-  background: var(--muted); transition: background 0.2s;
+  background: var(--muted);
 }
 .dot.ok { background: var(--pos); }
 .dot.stale { background: var(--warn); }
 .dot.dead { background: var(--neg); }
 
 .badge {
-  padding: 2px 8px; border-radius: 3px; font-size: 11px;
-  font-weight: 600; letter-spacing: 0.4px;
+  padding: 2px 8px; border-radius: 3px; font-size: 12px;
+  font-family: var(--figures); font-weight: 600;
   background: var(--panel-2); border: 1px solid var(--line);
 }
 .badge.live { background: #4a1d1d; border-color: var(--neg); color: #ffb4b4; }
@@ -68,16 +88,35 @@ body {
 
 .feed { display: flex; gap: 7px; flex-wrap: wrap; }
 .chip {
-  padding: 2px 8px; border-radius: 3px; font-size: 11px;
-  background: var(--panel-2); color: var(--muted); font-family: var(--mono);
+  padding: 2px 8px; border-radius: 3px; font-size: 12px;
+  background: var(--panel-2); color: var(--muted); font-family: var(--figures);
 }
 #stale-chip { background: #4a3a12; color: #ffd98a; }
 
-.totals { display: flex; gap: 18px; align-items: baseline; }
+.totals { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; }
 .total { display: flex; flex-direction: column; align-items: flex-end; }
-.total .label { font-size: 10px; text-transform: uppercase; color: var(--muted); letter-spacing: 0.6px; }
-.total .value { font-family: var(--mono); font-size: 15px; }
-.total.big .value { font-size: 20px; font-weight: 600; }
+.total .label { font-size: 12px; line-height: 1.2; color: var(--muted); }
+.total .value { font-family: var(--figures); font-size: 16px; }
+.total.big .value { font-size: 22px; line-height: 1.15; font-weight: 600; }
+
+/* Every open trade in one line, so none of them needs a scroll past the chart. Many trades
+ * scroll sideways here: a second line would take its height from the chart. */
+.open-strip {
+  flex: 1 0 100%;
+  display: flex; gap: 4px 6px; align-items: center;
+  overflow-x: auto; scrollbar-width: thin;
+  padding-top: 7px; border-top: 1px solid var(--line);
+  font-family: var(--figures);
+}
+.open-strip a {
+  display: inline-flex; gap: 8px; align-items: baseline; flex: none;
+  padding: 2px 9px; border-radius: 3px;
+  background: var(--panel-2); color: var(--text); text-decoration: none;
+}
+.open-strip a:hover { background: var(--line); }
+.open-strip .flag { margin: 0; }
+/* A link from the strip must not leave the table's title under the sticky header. */
+#open-trades { scroll-margin-top: calc(var(--header-h, 46px) + 12px); }
 
 .banner {
   padding: 7px 16px; background: #4a3a12; color: #ffd98a;
@@ -94,16 +133,16 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   border-radius: 5px;
   padding: 10px 12px 12px;
 }
-.pane h2 {
-  margin: 0 0 8px; font-size: 11px; font-weight: 600;
-  text-transform: uppercase; letter-spacing: 0.8px; color: var(--muted);
-}
+.pane h2 { margin: 0 0 8px; font: 600 14px/1.3 var(--figures); }
 .count {
   margin-left: 6px; padding: 1px 6px; border-radius: 9px;
-  background: var(--panel-2); color: var(--text); font-size: 11px;
+  background: var(--panel-2); color: var(--text); font-size: 12px;
 }
 
 .columns { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; }
+/* Lets a pane become narrower than its table, which then scrolls inside the pane. Without
+ * it one wide table made the whole page scroll sideways. */
+.columns > * { min-width: 0; }
 .columns .wide { flex: 3 1 560px; }
 .columns .narrow { flex: 2 1 380px; }
 
@@ -146,7 +185,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   align-items: center;
   gap: 4px 12px;
   margin-bottom: 6px;
-  font-size: 11px;
+  font-size: 12px;
   color: var(--muted);
 }
 .chart-controls label {
@@ -168,7 +207,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   background: var(--panel-2);
   color: var(--muted);
   font: inherit;
-  font-family: var(--mono);
+  font-family: var(--figures);
   cursor: pointer;
 }
 .tf-switch .tf.active { background: var(--accent); color: #0e1116; font-weight: 600; }
@@ -229,7 +268,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
-  font-family: var(--mono);
+  font-family: var(--figures);
 }
 .menu-go {
   padding: 2px 10px;
@@ -270,7 +309,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
 }
 .menu-active .drop:hover { color: var(--neg); }
 
-.menu-note { margin: 8px 0 0; font-size: 10px; line-height: 1.4; color: var(--muted); }
+.menu-note { margin: 8px 0 0; font-size: 12px; line-height: 1.4; color: var(--muted); }
 
 /* The S/R panel carries more per row -- a colour, one or two prices, a label
  * and a remove button -- so it gets more width than the indicator menu. */
@@ -294,7 +333,7 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
   background: var(--panel-2);
   color: var(--text);
   font: inherit;
-  font-family: var(--mono);
+  font-family: var(--figures);
 }
 .menu-active input.label {
   width: 100%;
@@ -312,55 +351,71 @@ main { padding: 12px; display: flex; flex-direction: column; gap: 12px; }
  * says so -- the only feedback there is before the first click lands. */
 #chart.arming, #chart.arming canvas { cursor: crosshair; }
 
-.provenance { margin: 6px 2px 0; font-size: 11px; color: var(--muted); }
+.provenance { margin: 6px 2px 0; font-size: 12px; color: var(--muted); }
 
 /* Wide tables scroll inside their own pane; the page body never scrolls
  * sideways. */
 .scroll { overflow-x: auto; max-height: 46vh; overflow-y: auto; }
 
-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+table { width: 100%; border-collapse: collapse; font: 13px/1.4 var(--figures); }
 th {
   position: sticky; top: 0; z-index: 1;
   text-align: left; padding: 5px 8px; white-space: nowrap;
   background: var(--panel-2); color: var(--muted);
-  font-weight: 600; font-size: 10.5px; text-transform: uppercase;
-  letter-spacing: 0.4px; border-bottom: 1px solid var(--line);
+  font-weight: 400; border-bottom: 1px solid var(--line);
 }
 td { padding: 4px 8px; border-bottom: 1px solid #232932; white-space: nowrap; }
 tbody tr:hover td { background: var(--panel-2); }
-.num { text-align: right; font-family: var(--mono); }
+.num { text-align: right; }
 tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 
 .pos { color: var(--pos); }
 .neg { color: var(--neg); }
 /* A dash is NOT a zero. It is dimmer and centred so the eye separates
  * "no number available" from "the number is zero". */
-.dash { color: var(--muted); opacity: 0.65; }
+.dash { color: var(--muted); opacity: 0.75; }
 
 .flag {
   display: inline-block; margin-right: 4px; padding: 1px 5px;
-  border-radius: 3px; font-size: 10px; font-weight: 600;
+  border-radius: 3px; font: 600 11px/1.35 var(--figures);
   background: var(--panel-2); color: var(--muted);
 }
 .flag.live { background: #4a1d1d; color: #ffb4b4; }
 .flag.warn { background: #4a3a12; color: #ffd98a; }
 .flag.bad { background: #4a1d1d; color: #ff9c9c; }
 
+/* A strategy's share of the day: right of the middle it made money, left of it lost.
+ * The longest bar is the largest result, and the figure beside it gives the amount. */
+.share { min-width: 90px; }
+.share span { position: relative; display: block; height: 8px; border-left: 1px solid var(--line); margin-left: 50%; }
+.share i { position: absolute; top: 0; height: 100%; border-radius: 1px; }
+.share .gain { left: 0; background: var(--pos); }
+.share .loss { right: 100%; background: var(--neg); }
+/* Nothing done and nothing open today: still listed, but out of the way. */
+tr.idle td { color: var(--muted); }
+
 /* The live/paper toggle (ADR-0021). Going LIVE is the risky direction, so it
  * carries the same red as the LIVE badge. */
-.live-toggle {
-  margin-left: 6px; padding: 0 6px; font-size: 10px; font-weight: 600;
+.live-toggle, .dialog-buttons button {
   border: 1px solid var(--muted); border-radius: 3px;
-  background: var(--panel-2); color: var(--muted); cursor: pointer;
+  background: var(--panel-2); color: var(--text); font: inherit; cursor: pointer;
 }
-.live-toggle.to-live { border-color: var(--neg); color: #ffb4b4; }
+.live-toggle { margin-left: 6px; padding: 0 7px; font-size: 12px; color: var(--muted); }
+.live-toggle:hover, .dialog-buttons button:hover:not(:disabled) { border-color: var(--text); color: var(--text); }
+.live-toggle.to-live, .dialog-buttons button.to-live { border-color: var(--neg); color: #ffb4b4; }
+.dialog-buttons button { padding: 5px 13px; }
+.dialog-buttons button:disabled { opacity: 0.45; cursor: not-allowed; }
+.dialog-buttons button.to-live { background: #4a1d1d; font-weight: 600; }
 #live-toggle-dialog {
-  max-width: 360px; padding: 16px; border: 1px solid var(--muted); border-radius: 6px;
+  max-width: 380px; padding: 16px; border: 1px solid var(--muted); border-radius: 6px;
   background: var(--panel-2); color: inherit;
 }
 #live-toggle-dialog::backdrop { background: rgba(0, 0, 0, 0.6); }
 #live-toggle-message { white-space: pre-line; margin: 0 0 10px; }
-#live-toggle-input { width: 100%; box-sizing: border-box; margin-bottom: 10px; }
+#live-toggle-input {
+  width: 100%; margin-bottom: 12px; padding: 5px 8px;
+  border: 1px solid var(--muted); border-radius: 3px; background: var(--bg); color: var(--text); font: inherit;
+}
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 
 .leg-row td { color: var(--muted); }
@@ -369,7 +424,7 @@ tfoot td { font-weight: 600; border-top: 1px solid var(--line); }
 .empty { margin: 6px 2px 0; color: var(--muted); font-style: italic; }
 .note { margin: 0 0 8px; color: var(--warn); font-size: 12px; }
 .muted { color: var(--muted); }
-.mono { font-family: var(--mono); }
+.digits { font-family: var(--figures); }
 
 /* ----------------------------------------------------------- closed trades */
 details {
@@ -377,19 +432,20 @@ details {
   margin-bottom: 6px; background: var(--panel-2);
 }
 summary {
-  cursor: pointer; padding: 6px 10px; font-size: 12px;
+  cursor: pointer; padding: 6px 10px;
   display: flex; gap: 14px; align-items: baseline;
 }
 summary::-webkit-details-marker { color: var(--muted); }
 summary .name { font-weight: 600; flex: 1; }
 details > .scroll { padding: 0 10px 8px; background: var(--panel); }
 
-#notices { margin: 0; padding-left: 18px; font-size: 12px; }
-#notices li { margin-bottom: 2px; color: var(--muted); }
-#notices li.urgent { color: #ff9c9c; }
+#notices { display: grid; grid-template-columns: auto auto 1fr; gap: 2px 14px; margin: 0; padding: 0; list-style: none; }
+#notices li { display: contents; }
+#notices time { color: var(--muted); font-family: var(--figures); }
+#notices li.urgent strong { color: #ff9c9c; }
 
 footer {
   display: flex; gap: 18px; flex-wrap: wrap;
   padding: 9px 16px; border-top: 1px solid var(--line);
-  color: var(--muted); font-size: 11px;
+  color: var(--muted); font-size: 12px;
 }

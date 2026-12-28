@@ -103,19 +103,19 @@ describe("the caption under the chart", () => {
 
   it("shows the numbers the levels came from, and the pivot the strategies trade", () => {
     expect(provenanceText(cpr, null)).toBe(
-      "Prior 2026-12-24 09:15-15:15 · 361 bars · H 10 L 5 C 8 · pivot 7.67 (chart) · "
-      + "strategies 7.7 (full session) · partial prior session · NARROW",
+      "Prior 2026-12-24 09:15-15:15, 361 bars, H 10 L 5 C 8, pivot 7.67 (chart), "
+      + "strategies 7.7 (full session), partial prior session, NARROW",
     );
   });
 
   it("describes the month on the daily chart, and says nothing without one", () => {
     const monthly = { previous: "2026-11", levels: { prev_high: 9, prev_low: 1, pivot: 4 } };
-    expect(provenanceText(cpr, monthly)).toBe("Prior month 2026-11 · H 9 L 1 · pivot 4 (chart) · sessions truncated at 15:15");
+    expect(provenanceText(cpr, monthly)).toBe("Prior month 2026-11, H 9 L 1, pivot 4 (chart), sessions truncated at 15:15");
     expect(provenanceText(cpr, { levels: null })).toBe("");
   });
 
   it("explains a missing CPR when the runner gave a reason", () => {
-    expect(provenanceText({ available: false, unavailable_reason: "no prior session" }, null)).toBe("CPR unavailable — no prior session.");
+    expect(provenanceText({ available: false, unavailable_reason: "no prior session" }, null)).toBe("No CPR: no prior session.");
     expect(provenanceText(null, null)).toBe("");
   });
 });

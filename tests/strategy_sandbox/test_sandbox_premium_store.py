@@ -6,8 +6,8 @@ from datetime import date
 
 import pytest
 
-from backtest_files.expired_option_book import Contract, day_offset
-from strategy_sandbox.premium_store import PremiumStore, PremiumsUnavailable
+from backtest_files.expired_option_book import Contract, _key, day_offset
+from strategy_sandbox.premium_store import PremiumStore, PremiumsUnavailable, one_key
 from tests.strategy_sandbox.option_files import next_thursday, premium, write_option_folder
 from tests.strategy_sandbox.sandbox_support import minute_frame
 
@@ -70,6 +70,15 @@ def test_a_minute_without_a_print_uses_the_last_one_and_says_so(store, minutes):
     assert store.price_at(Contract("PE", THURSDAY, 100), session, 602) is None, "no such contract"
 
 
+@pytest.mark.parametrize("contract", [Contract("CE", THURSDAY, 50), Contract("PE", date(2031, 12, 31), 99_950)])
+def test_the_quick_key_is_the_shared_one(contract):
+    """The faster version must give the very same number, or lookups would silently find nothing."""
+
+    for session, minute in ((0, 0), (4_000, 555), (9_999, 929)):
+        shared = _key(int(contract.right == "PE"), day_offset(contract.expiry), contract.strike // 50, session, minute)
+        assert one_key(contract, session, minute) == int(shared)
+
+
 def test_the_contract_to_trade_on_each_day(store):
     """This week's until it expires, then the choice between today's and next week's."""
 
@@ -98,6 +107,24 @@ def test_the_nearest_premium_is_found_among_the_recorded_strikes(store, minutes)
     found = store.nearest_premium("CE", THURSDAY, day_offset(date(2026, 1, 7)), 660, spot, 40.0)
     prices = {strike: premium("CE", strike, spot, 1) for strike in range(atm - 500, atm + 501, 50)}
     assert found.strike == min(prices, key=lambda strike: (abs(prices[strike] - 40), strike))
+
+
+@pytest.mark.parametrize("minute", [500, 555, 602, 660, 929])
+@pytest.mark.parametrize("target", [1.0, 40.0, 300.0, 5_000.0])
+@pytest.mark.parametrize("right", ["CE", "PE"])
+def test_searching_all_strikes_at_once_equals_looking_them_up_one_by_one(store, minutes, right, minute, target):
+    """Also at minutes without a candle, where each strike falls back to its last close."""
+
+    spot, atm = spot_at(minutes, "2026-01-07 11:00")
+    session = day_offset(date(2026, 1, 7))
+    prices = {}
+    for strike in range(atm - 500, atm + 501, 50):
+        found = store.price_at(Contract(right, THURSDAY, strike), session, minute)
+        if found:
+            prices[strike] = found[0]
+    expected = min(prices, key=lambda strike: (abs(prices[strike] - target), strike)) if prices else None
+    contract = store.nearest_premium(right, THURSDAY, session, minute, spot, target)
+    assert (contract and contract.strike) == expected
 
 
 def test_a_price_after_the_strike_left_the_files_is_the_last_one_ever_seen(store, minutes):

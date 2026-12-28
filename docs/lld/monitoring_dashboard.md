@@ -46,7 +46,7 @@ worker objects         ──attribute reads──────────┤
 | Transport | `dependencies/dashboard_server.py` | Event sink, publisher, builder thread, HTTP server, asset whitelist. Reads **no** configuration of its own. |
 | Collector | `nifty_multi_strategy_master.py` (after `_session_state_snapshots`) | The only code that reaches into live workers and the store. It lives in the master because a `dependencies/` module doing that would have to import the master back. |
 | Page, source | `frontend/` | The React app and its tests. `src/live/` is the page, `src/live/chart/` the chart; see [the page](#the-page). |
-| Page, built | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js` and the bundled packages' licences. Written by `npm run build`, committed, and never edited by hand. |
+| Page, built | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js` and the bundled packages' licences. Written by `npm run build`, committed, and never edited by hand. The `sandbox.*` files beside them belong to [the strategy sandbox](strategy_sandbox.md); the runner does not serve them. The header links to it, and that link is all the two pages share while running. |
 
 A test asserts that neither `dependencies/` module imports `os` or reads an env
 key, using the repo's own AST auditor (`check_env_config.env_keys_read_by`) so
@@ -272,11 +272,12 @@ The CSS styles a dash distinctly from a value for exactly that reason.
 
 | Situation | Rendered |
 |---|---|
-| No cached LTP for a leg | LTP `—`, Unrealised `—` |
-| A hedged pair with only one leg priced | Unrealised `—` — the unpriced leg is the one that offsets the other |
-| `live_leg.exposure_indeterminate` | Unrealised `—` plus an `INDETERMINATE` flag; the *quantity* is unknown |
+| No cached LTP for a leg | Last price `—`, Open P&L `—` |
+| A hedged pair with only one leg priced | Open P&L `—` — the unpriced leg is the one that offsets the other |
+| `live_leg.exposure_indeterminate` | Open P&L `—` plus an `INDETERMINATE` flag; the *quantity* is unknown |
 | A strategy with any unpriced position | its Open **and** Total `—`; Realized still shown |
-| Session Open total | the sum of what could be priced, annotated `(N unpriced)` |
+| Session Open total | the sum of what could be priced, annotated `(N unpriced)`, in the header and in the browser tab |
+| The numbers have stopped moving | a banner, and the browser tab says `Not updating` instead of a total |
 | Unpaired closed trade | entry time `—` plus the pairing marker |
 
 ## Degraded states
@@ -285,7 +286,7 @@ The CSS styles a dash distinctly from a value for exactly that reason.
 |---|---|
 | `SESSION_STATE_ENABLED=false` | Everything still works through the sink; the closed-trade pane notes it covers this process only |
 | Pre-open | Empty tables that say so, "waiting for the first candle" |
-| Cold LTP cache | Open rows show `—` for LTP and Unrealised; Realized still shown |
+| Cold LTP cache | Open rows show `—` for Last price and Open P&L; Realized still shown |
 | Builder raised | The **last good** payload keeps serving; five identical polls in a row surface a "frozen" banner |
 | Port already bound | `start_dashboard` returns `None`, the runner logs a warning and trades on |
 | Runner exited | The page keeps the last data on screen behind a dimmed banner and retries every 5 s |
@@ -308,14 +309,34 @@ something process exit depends on. A source-order test pins that sequence.
 ## Layout
 
 The chart pane fills the viewport below the sticky header, TradingView-style;
-the tables sit below the fold. `#chart` is `flex: 1` inside a flex-column pane,
+the tables sit below the fold. So the header carries what must never need a
+scroll: the day's totals, and a strip with every open trade, its P&L and its
+warnings (`open_strip.jsx`). A click on one goes to the table. `#chart` is `flex: 1` inside a flex-column pane,
 so the chart absorbs whatever the head and the provenance caption leave -- the
 head wraps freely at narrow widths and nothing needs recalculating.
 
 The one number CSS cannot know is the header's height, because `#header` wraps
-(62px open, 94px on a narrow window). `header_bar.jsx` measures it and publishes
+(about 99px on a wide window, 229px on a phone-sized one). `header_bar.jsx` measures it and publishes
 `--header-h`. It is re-measured **after every poll**, not left to a
 `ResizeObserver` alone -- see the traps below.
+
+## How it looks, and why
+
+The page is glanced at from a second screen for six hours, so it is dark and quiet and
+the exceptions stand out. The rules are at the top of `frontend/src/shared/dashboard.css`:
+
+- **Each colour has one job.** Green and red are money, amber is something to check, blue is
+  something to press. A colour used for anything else stops being noticed when it counts.
+- **Real money is visible from across the room.** While any strategy is live, the header has a
+  red edge and says how many: `LIVE: 1 of 29 strategies`.
+- **Figures and titles are in Bahnschrift**, the DIN lettering of instrument panels. Its digits
+  have one width, so columns line up. It comes with Windows, and it has to: the security headers
+  let the page load no font. Elsewhere the next font in the list is used.
+- **Words, not codes.** `EXIT_FAILED` is written "Exit failed", and "px" and "LTP" are spelled out.
+- **A trade with several legs has a row for the whole and a row per leg.** Prices are only in the
+  rows of the legs. The first leg's price in the top row read like the whole trade's.
+- **"Per strategy" has a bar beside each total**, from the middle to the right for a gain and to the
+  left for a loss, against the day's largest result. A strategy that has done nothing is dimmer.
 
 ## The page
 
@@ -325,7 +346,9 @@ A React app (`frontend/`). React draws everything except the chart, from the one
 | File in `frontend/src/live/` | What it does |
 |---|---|
 | `runner_poll.js` | The one polling loop: ETag, staleness, retry, hidden tab |
-| `live_page.jsx` and the table files beside it | The header, tables and notices |
+| `live_page.jsx`, `header_bar.jsx` and the table files beside them | The header, tables and notices |
+| `open_strip.jsx`, `flags.jsx` | Every open trade in one line of the header, and the warnings of a trade |
+| `tab_title.js` | The browser tab: today's total, or that the numbers are frozen |
 | `live_toggle_api.js`, `live_toggle_dialog.jsx` | The opt-in toggle. The first file holds the page's only POST |
 | `chart/chart_pane.jsx`, `chart_controls.jsx`, the menus | The controls, and the saved view and levels |
 | `chart/chart_controller.js` | Owns the chart library: decides what to fetch and redraw |
@@ -392,6 +415,14 @@ window the merge drops all of it: the chart does not grow, the viewport does
 not move, and no range event arrives to ask for the next page -- scroll-back
 just stops. Not reachable at the shipped sizes (2,000 against 375), but
 `DASHBOARD_CHART_BARS` goes to 2,200. A page that adds nothing pulls the next.
+
+**A flex item is never narrower than its content unless it is told so.** `.columns > *` has
+`min-width: 0` for that reason. Without it one wide table made the whole page scroll sideways on
+a narrow window, instead of scrolling inside its own pane.
+
+**The build depends on line endings.** With Windows line endings in `index.html`, Vite writes a
+stray character into the page, and CI calls the committed build out of date. `.gitattributes`
+gives `frontend/` the same endings everywhere.
 
 **CPR bands must be clipped to the bars loaded.** Every series shares one time
 scale built from the UNION of their times, so handing over five years of bands

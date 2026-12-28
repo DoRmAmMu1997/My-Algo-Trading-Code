@@ -24,8 +24,10 @@ from pathlib import Path
 import numpy as np
 
 from backtest_files.expired_option_book import (
+    _EXPIRY_BITS,
     _MINUTE_BITS,
     _SESSION_BITS,
+    _STRIKE_BITS,
     STRIKE_STEP,
     Contract,
     _key,
@@ -81,6 +83,20 @@ def _fingerprint(files: Sequence[Path]) -> str:
 
     facts = [(str(path), path.stat().st_size, path.stat().st_mtime_ns) for path in files]
     return hashlib.sha256(json.dumps([_LAYOUT, facts]).encode()).hexdigest()
+
+
+def one_key(contract: Contract, session: int, minute: int) -> int:
+    """`expired_option_book._key` for a single moment, in plain integers.
+
+    That function works on whole arrays and is 40 times slower for one value, which adds up:
+    a backtest looks up tens of thousands.
+    """
+
+    key = 0 if contract.right == "CE" else 1
+    key = key << _EXPIRY_BITS | day_offset(contract.expiry)
+    key = key << _STRIKE_BITS | contract.strike // STRIKE_STEP
+    key = key << _SESSION_BITS | session
+    return key << _MINUTE_BITS | minute
 
 
 class PremiumStore:
@@ -176,9 +192,7 @@ class PremiumStore:
     def _bound(self, contract: Contract, session: int, minute: int) -> int:
         """Position of the first candle of ``contract`` at or after a moment."""
 
-        right = 0 if contract.right == "CE" else 1
-        key = _key(right, day_offset(contract.expiry), contract.strike // STRIKE_STEP, session, minute)
-        return int(np.searchsorted(self._keys, key))
+        return int(np.searchsorted(self._keys, one_key(contract, session, minute)))
 
     def _row(self, contract: Contract, session: int, minute: int, *, since_session: int) -> tuple[float, bool] | None:
         """The open at ``minute``, else the last close since the start of ``since_session``."""
@@ -235,11 +249,20 @@ class PremiumStore:
     ) -> Contract | None:
         """The contract trading nearest ``target`` rupees, among the strikes the files hold."""
 
-        atm = round(spot / STRIKE_STEP) * STRIKE_STEP
-        best: tuple[float, Contract] | None = None
-        for steps in range(-STRIKE_BAND, STRIKE_BAND + 1):
-            contract = Contract(right, expiry, atm + steps * STRIKE_STEP)
-            found = self.price_at(contract, session, minute)
-            if found and (best is None or abs(found[0] - target) < best[0]):
-                best = (abs(found[0] - target), contract)
-        return best[1] if best else None
+        steps = np.arange(-STRIKE_BAND, STRIKE_BAND + 1) + round(spot / STRIKE_STEP)
+        code = 0 if right == "CE" else 1
+        # `price_at` for all 21 strikes in one search: where each one's day starts, where
+        # this minute is, and where the next minute is.
+        day, now, after = (
+            np.searchsorted(self._keys, _key(np.full(len(steps), code), day_offset(expiry), steps, session, moment))
+            for moment in (0, minute, minute + 1)
+        )
+        exact = now < after
+        traded = exact | (now > day)
+        if not traded.any():
+            return None
+        rows = np.where(exact, now, now - 1)[traded]
+        prices = np.asarray(self._prices[rows], dtype=float).round(2)
+        paid = np.where(exact[traded], prices[:, _OPEN], prices[:, _CLOSE])
+        nearest = steps[traded][np.argmin(np.abs(paid - target))]
+        return Contract(right, expiry, int(nearest) * STRIKE_STEP)

@@ -12,6 +12,7 @@ import { Notices } from "./notices.jsx";
 import { OpenTradesTable } from "./open_trades_table.jsx";
 import { startPolling } from "./runner_poll.js";
 import { StrategyTable } from "./strategy_table.jsx";
+import { tabTitle } from "./tab_title.js";
 
 /* The newest document from the runner, asked for about once a second while the page is
  * open, and whether those answers are still arriving. */
@@ -48,6 +49,7 @@ export function LivePage() {
   const token = useToggleToken();
   const [toggleRequest, setToggleRequest] = useState(null);
   const [vwapIsProxy, setVwapIsProxy] = useState(true);
+  useEffect(() => { document.title = tabTitle(doc, liveness.state); }, [doc, liveness.state]);
   const { session = {}, open_positions: open = [], strategies = [], closed_trades: closed = [], notices = [] } = doc || {};
 
   return (
@@ -66,12 +68,12 @@ export function LivePage() {
         <ClosedTrades groups={closed} survivesRestart={session.session_state_enabled !== false} />
       </main>
       <footer>
-        <span>Informational only — the broker is the authority on what is open.</span>
-        <span className="muted">Read-only · loopback · GET only</span>
+        <span>For information only. The broker is the authority on what is open.</span>
+        <span className="muted">Only this computer can open this page.</span>
         {vwapIsProxy && (
-          <span className="muted">* VWAP is an equal-weight proxy — the index feed carries no volume.</span>
+          <span className="muted">* VWAP gives every candle the same weight, because the index feed carries no volume.</span>
         )}
-        <span className="muted">Charts by TradingView Lightweight Charts™ — Apache-2.0</span>
+        <span className="muted">Charts by TradingView Lightweight Charts™ (Apache-2.0)</span>
       </footer>
       {toggleRequest && (
         <LiveToggleDialog request={toggleRequest} token={token} onClose={() => setToggleRequest(null)} />

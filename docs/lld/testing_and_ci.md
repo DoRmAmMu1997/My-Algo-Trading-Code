@@ -10,7 +10,7 @@
 ## 1. Layout
 
 **Every Python test lives under `tests/`, mirroring the source tree.** Runtime folders
-contain only runtime code. The React dashboard is the one exception: its tests are in
+contain only runtime code. The React pages are the one exception: their tests are in
 `frontend/tests/`, mirroring `frontend/src/`
 ([ADR-0027](../adr/0027_react_frontend_with_a_committed_build.md)).
 
@@ -160,8 +160,8 @@ catches newer-only syntax). `permissions: contents: read` — the workflow only 
 | `bandit -r .` | security; B101/B105/B110 skipped, vendored + reference code excluded |
 
 **Job `frontend`:** installs the locked npm packages, audits them, lints, runs the
-Vitest suite and builds the dashboard page. It then fails if
-`dependencies/dashboard_assets/` changed, because the runner serves the committed
+Vitest suite and builds the dashboard and sandbox pages. It then fails if
+`dependencies/dashboard_assets/` changed, because the programs serve the committed
 build. It is the only job that needs Node.js.
 
 **Job `broker-dependencies`:** installs `requirements_brokers.txt` in its own
@@ -188,7 +188,7 @@ runtime. It asserts, without contacting any network:
 - dependency sets are exact (`==` pins) and Kotak uses its official Git tag;
 - CI runs the audit, branch coverage, and every dependency set;
 - Dependabot updates pip, npm and GitHub Actions weekly;
-- CI tests the frontend and compares the committed page with a fresh build;
+- CI tests the frontend and compares the committed pages with a fresh build;
 - coverage config stays branch-enabled at the 77% floor;
 - every `cpr_ai_*.py` module is inside mypy's scope;
 - `env.example` documents every `_env_*` key the code reads (>300 found, as a

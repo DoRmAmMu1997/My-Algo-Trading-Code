@@ -172,10 +172,10 @@ export function provenanceText(cpr, monthly) {
     return [
       `Prior month ${monthly.previous || ""}`.trim(), `H ${high} L ${low}`, `pivot ${pivot} (chart)`,
       "sessions truncated at 15:15",
-    ].join(" · ");
+    ].join(", ");
   }
   if (!cpr || !cpr.available) {
-    return cpr && cpr.unavailable_reason ? `CPR unavailable — ${cpr.unavailable_reason}.` : "";
+    return cpr && cpr.unavailable_reason ? `No CPR: ${cpr.unavailable_reason}.` : "";
   }
   const parts = [
     `Prior ${cpr.prior_session_date} ${cpr.window}`, `${cpr.bars_used} bars`,
@@ -186,5 +186,5 @@ export function provenanceText(cpr, monthly) {
   }
   if (cpr.partial) parts.push("partial prior session");
   if (cpr.width) parts.push(cpr.width);
-  return parts.join(" · ");
+  return parts.join(", ");
 }

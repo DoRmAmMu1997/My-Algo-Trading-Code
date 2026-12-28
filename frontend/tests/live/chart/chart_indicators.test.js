@@ -8,6 +8,7 @@ import reference from "../../fixtures/talib_indicators.json";
 import { INDICATORS, byId, normalizeParams } from "../../../src/live/chart/chart_indicators.js";
 
 const TOLERANCE = 1e-6;
+/* Where an indicator's warm-up ends. */
 const firstValue = (values) => values.findIndex((value) => value !== null);
 
 describe("every chart indicator matches the strategies' own helper", () => {
