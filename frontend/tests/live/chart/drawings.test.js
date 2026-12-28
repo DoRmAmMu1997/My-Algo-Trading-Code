@@ -1,3 +1,4 @@
+/* Placing, editing and grabbing support and resistance, as plain lists. */
 import { describe, expect, it, vi } from "vitest";
 import {
   DRAWINGS_KEY, editDrawing, loadDrawings, nearestEdge, placeLine, placeZone, saveDrawings, shade, validDrawings, zoneSpan,

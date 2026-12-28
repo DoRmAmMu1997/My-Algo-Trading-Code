@@ -23,11 +23,14 @@ export const MAX_LABEL_LENGTH = 24;
 /* Within this many pixels counts as grabbing a level. */
 const GRAB_PIXELS = 5;
 
+/* Every saved level, by instrument: `{NIFTY: [...], BANKNIFTY: [...]}`. Empty when nothing
+ * is saved or the saved text is damaged. */
 export function loadDrawings() {
   const stored = readStoredJson(DRAWINGS_KEY);
   return isPlainObject(stored) ? stored : {};
 }
 
+/* Remember the levels in this browser. */
 export function saveDrawings(drawings) {
   writeStoredJson(DRAWINGS_KEY, drawings);
 }
@@ -45,10 +48,13 @@ export function validDrawings(stored) {
   ));
 }
 
+/* Two decimals, as prices are quoted. Without it a dragged level would read
+ * 25012.340000000002. */
 export function round2(value) {
   return Math.round(value * 100) / 100;
 }
 
+/* A new level at the end of `list`, with an id of its own and the next colour in turn. */
 function newDrawing(list, kind, prices) {
   return {
     /* The list length keeps two levels placed in the same millisecond apart. */
@@ -59,6 +65,7 @@ function newDrawing(list, kind, prices) {
   };
 }
 
+/* The list with one more horizontal line at `price`. */
 export function placeLine(list, price) {
   return [...list, newDrawing(list, "line", [price])];
 }

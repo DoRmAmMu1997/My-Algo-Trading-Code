@@ -1,3 +1,5 @@
+/* Which CPR levels belong on the chart, where each one starts, and above all where it
+ * stops. */
 import { describe, expect, it } from "vitest";
 import {
   cprBandsForView, cprLinePoints, cprRuns, dayKey, dayLadder, monthKey, newestMonthBand, provenanceText,

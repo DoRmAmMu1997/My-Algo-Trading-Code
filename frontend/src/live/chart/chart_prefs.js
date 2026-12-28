@@ -31,6 +31,7 @@ export function loadPrefs() {
   return merged;
 }
 
+/* Remember the choices for the next visit. */
 export function savePrefs(prefs) {
   writeStoredJson(PREFS_KEY, prefs);
 }

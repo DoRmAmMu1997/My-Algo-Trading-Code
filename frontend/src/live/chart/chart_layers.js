@@ -19,10 +19,13 @@ export function setPaneHeight(chart, index, height) {
   }
 }
 
+/* CPR and the pivot levels. One series per level and run of days, all taken down and drawn
+ * again when something they depend on changes. */
 export function createCprLayer(chart, library) {
   let series = [];
   let drawn = null;
 
+  /* Take every CPR line off the chart. */
   function clear() {
     for (const handle of series) chart.removeSeries(handle);
     series = [];
@@ -73,10 +76,13 @@ export function createCprLayer(chart, library) {
   };
 }
 
+/* The indicators chosen in the menu. Overlays share the candles' pane; oscillators such as
+ * RSI get a pane of their own below. */
 export function createIndicatorLayer(chart, library) {
   let items = [];
   let builtFrom = "[]";
 
+  /* Take down every indicator, then the panes that are empty as a result. */
   function removeAll() {
     for (const handle of items.flatMap((item) => item.handles)) chart.removeSeries(handle);
     items = [];
@@ -89,6 +95,7 @@ export function createIndicatorLayer(chart, library) {
     }
   }
 
+  /* Create the series for each chosen indicator, still without data. `draw` fills them. */
   function build(specs) {
     let nextPane = FIRST_MENU_PANE;
     for (const { entry, params } of specs) {
@@ -132,10 +139,12 @@ export function createIndicatorLayer(chart, library) {
   };
 }
 
+/* The operator's own support and resistance: lines as price lines, zones as shaded bands. */
 export function createDrawingLayer(chart, candles, library) {
   let lines = [];
   let zones = [];
 
+  /* Take every line and zone off the chart. */
   function clear() {
     for (const handle of lines) candles.removePriceLine(handle);
     for (const handle of zones) chart.removeSeries(handle);

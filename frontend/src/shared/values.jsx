@@ -4,8 +4,10 @@
  * as a dash, never as 0. The server sends null for it, and turning that into a zero
  * would understate an open loss. */
 
+/* True for a value the server could not work out. Zero is a value, so it is not missing. */
 export const isMissing = (value) => value === null || value === undefined || value === "";
 
+/* Stands for "not known". Dimmer than a number, so the two are not confused at a glance. */
 export function Dash() {
   return <span className="dash">—</span>;
 }

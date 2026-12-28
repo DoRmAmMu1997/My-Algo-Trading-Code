@@ -16,6 +16,8 @@ export function historyCut(historyBars, liveBars) {
   return cut;
 }
 
+/* History up to the cut, then the live candles. `cut` comes from `historyCut`, so no minute
+ * is in the result twice. */
 export function mergeBars(historyBars, liveBars, cut) {
   if (!historyBars.length) return liveBars;
   return historyBars.slice(0, cut).concat(liveBars);

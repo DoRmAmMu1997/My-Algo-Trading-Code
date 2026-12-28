@@ -28,11 +28,18 @@ export function hasCandles(info) {
   return info?.state === "OK" && Boolean(info.last_bar);
 }
 
+/* The answer as JSON, or null when the runner has nothing at this address (a 404 or 503). A
+ * runner that cannot be reached at all makes `fetch` throw; the callers handle that. */
 async function fetchJson(url) {
   const response = await fetch(url, { cache: "no-store" });
   return response.ok ? response.json() : null;
 }
 
+/* Makes the controller of one chart. Nothing is drawn until the first candle arrives.
+ *
+ * `container` is the element the chart fills and `settings` the first `{prefs, drawings,
+ * drawMode}`. The last two arguments exist for the tests, which pass a pretend chart
+ * library and a pretend server. */
 export function createChartController({
   container, settings, onView, onDrawings, onPlace, library = lightweightCharts, getJson = fetchJson,
 }) {
@@ -59,6 +66,8 @@ export function createChartController({
   let historyInFlight = false;
   let dragging = null;
 
+  /* The loaded data of the instrument on screen, and what the newest document says about
+   * it. */
   const current = () => data[settings.prefs.inst];
   const liveInfo = () => (doc.chart || {})[settings.prefs.inst];
 
@@ -265,6 +274,8 @@ export function createChartController({
     fitIfPending();
   }
 
+  /* Update the last candle from the newest document, about once a second. It is the only
+   * part of the chart that moves between two finished minutes. */
   function moveFormingCandle() {
     const { inst, tf } = settings.prefs;
     const source = current();
@@ -280,6 +291,7 @@ export function createChartController({
   /* ---------------------------------------------------------------- dragging */
   const heightOf = (event) => event.clientY - container.getBoundingClientRect().top;
 
+  /* The mouse went down: if a drawn level is under the pointer, hold on to it. */
   function beginDrag(event) {
     if (settings.drawMode !== "off") return;
     dragging = nearestEdge(settings.drawings, heightOf(event), (price) => candles.priceToCoordinate(price));
@@ -289,6 +301,7 @@ export function createChartController({
     event.preventDefault();
   }
 
+  /* The mouse moved: the held level follows it. Shown at once, but not saved yet. */
   function moveDrag(event) {
     if (!dragging) return;
     const price = candles.coordinateToPrice(heightOf(event));
@@ -301,6 +314,8 @@ export function createChartController({
     onDrawings(drawings, false);
   }
 
+  /* The mouse was released, anywhere on the page: let go, and save where the level ended
+   * up. */
   function endDrag() {
     if (!dragging) return;
     dragging = null;
