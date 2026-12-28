@@ -68,3 +68,9 @@ docs/superpowers/
 # Git worktrees for isolated feature work. Never tracked: a worktree is a
 # second checkout of this same repository, not content that belongs in it.
 .worktrees/
+
+# Frontend development only (docs/adr/0027). `.node_env/` is a project-local Node.js
+# made by `nodeenv`; the finished page is committed in dependencies/dashboard_assets/,
+# so running the bot needs neither of these.
+.node_env/
+frontend/node_modules/
