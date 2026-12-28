@@ -11,6 +11,7 @@ from strategy_sandbox.robustness import check, settings_of
 from strategy_sandbox.strategy_spec import SpecError, load_examples, parse_strategy
 from strategy_sandbox.trade_simulator import simulate
 from tests.strategy_sandbox.sandbox_support import (
+    INTRADAY,
     OPTION,
     block,
     business_days,
@@ -102,7 +103,9 @@ def test_the_grid_runs_every_combination_and_ranks_the_chosen_one(candles):
 
 
 def test_the_halves_add_up_and_the_first_halfs_best_is_judged_on_the_second(candles):
-    found = check(cross_strategy(timeframe=5), ["ema.period=10"], run_on(candles), quiet)
+    # Closed every day, so no trade is open between the halves and nothing is cut in two.
+    document = cross_strategy(timeframe=5, hours=INTRADAY)
+    found = check(document, ["ema.period=10"], run_on(candles), quiet)
     for cell in found["cells"]:
         assert cell["first"]["trades"] + cell["second"]["trades"] == cell["trades"]
         assert (cell["first"]["net"] or 0) + (cell["second"]["net"] or 0) == pytest.approx(cell["net"], abs=0.02)
@@ -116,6 +119,46 @@ def test_the_halves_add_up_and_the_first_halfs_best_is_judged_on_the_second(cand
         "net_second": seconds[best],
         "rank_second": 1 + sum(net > seconds[best] for net in seconds),
     }
+
+
+def test_the_first_half_knows_nothing_of_what_comes_after_it():
+    """The point of the split: a trade held across it must not bring later prices back."""
+
+    frame = minute_frame(business_days("2026-01-05", 20))
+    crash = frame.copy()
+    later = crash["timestamp"] >= "2026-01-19"
+    crash.loc[later, ["open", "high", "low", "close"]] -= 3_000
+    # In the market from the first signal to the last candle.
+    held = {"entry": block({"left": ema(10), "op": "above", "right": number(1)}), "exit": block()}
+    settings = ["ema.period=10"]
+    calm, crashed = (
+        check(cross_strategy(long=held), settings, run_on(IndexCandles(prices)), quiet) for prices in (frame, crash)
+    )
+    assert calm["split"] == crashed["split"] == "2026-01-19"
+    assert [cell["first"] for cell in calm["cells"]] == [cell["first"] for cell in crashed["cells"]]
+    assert calm["best_first_half"]["net_first"] == crashed["best_first_half"]["net_first"]
+    for prices, found in ((frame, calm), (crash, crashed)):
+        # The second half opens its own trade on its own first day, and holds it to the end.
+        half = found["cells"][found["current"]]["second"]
+        opened = prices.loc[prices["timestamp"] == "2026-01-19 09:30", "open"].item()
+        assert (half["trades"], half["points"]) == (1, pytest.approx(prices["close"].iloc[-1] - opened, abs=0.01))
+
+
+def test_lots_start_again_in_the_second_half(candles):
+    """Lots earned in the first half would make a lucky setting look better in the second."""
+
+    size = {"lot_size": 65, "lots": 1, "capital": 100000, "scaling": {"step": 5000, "cut": False, "max_lots": 0}}
+    document = cross_strategy(timeframe=5, size=size)
+    found = check(document, ["ema.period=10"], run_on(candles), quiet)
+    alone = run_on(candles)({**document, "start": found["split"]})
+    expected = round(sum(trade.money.net for trade in alone.trades), 2)
+    assert found["cells"][found["current"]]["second"]["net"] == expected
+
+
+def test_a_period_that_cannot_be_split_is_refused(candles):
+    document = cross_strategy(timeframe=5, start="2026-01-20", end="2026-01-20")
+    with pytest.raises(SpecError, match="too short"):
+        check(document, ["ema.period=10"], run_on(candles), quiet)
 
 
 def test_a_neighbour_that_is_not_allowed_is_marked_and_skipped(candles):

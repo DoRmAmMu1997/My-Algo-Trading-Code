@@ -5,8 +5,9 @@ them. Two simple tests show it, and both come from the same small grid of runs:
 
 - NEIGHBOURS. The strategy is run again with nearby settings. A real idea also works at
   EMA 8/20 and 12/30, not only at 10/25.
-- TWO HALVES. Each run is split at the middle of the period. If the best setting of the
-  first half is an ordinary one in the second, picking the best was luck.
+- TWO HALVES. Each setting also runs on the first and on the second half of the period
+  alone. If the best setting of the first half is an ordinary one in the second, picking
+  the best was luck.
 
 The result is counts and ranks, never a verdict: no backtest can prove a strategy safe.
 """
@@ -16,6 +17,7 @@ from __future__ import annotations
 import copy
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import date
 from itertools import product
 from typing import Any
 
@@ -147,6 +149,31 @@ def _rank(values: Sequence[float | None], at: int) -> int | None:
     return None if mine is None else 1 + sum(value is not None and value > mine for value in values)
 
 
+def _halves(
+    document: dict[str, Any], whole: Simulation, run: Callable[[dict[str, Any]], Simulation]
+) -> tuple[date, dict[str, dict[str, Any]]]:
+    """The strategy on each half of the period, as two runs that know nothing of each other.
+
+    Sorting the trades of the whole run by their entry day would not do. A trade held
+    overnight across the middle would give the first half a profit made with later prices,
+    and lots grown in the first half would enlarge the second. So the first run closes what
+    is open on its last day, and the second starts with nothing open and the first lot size.
+    Indicators still see all earlier candles in both.
+    """
+
+    tape = whole.candles.tape
+    first = tape.at_or_after(day_offset(whole.first_day), 0)
+    last = tape.last_of_session(day_offset(whole.last_day))
+    middle = int(tape.session[(first + last + 1) // 2])
+    if middle == tape.session[first]:
+        raise SpecError("This period is too short to split in two. Choose a longer one.")
+    split = session_date(middle)
+    return split, {
+        "first": headline(run({**document, "end": str(session_date(middle - 1))})),
+        "second": headline(run({**document, "start": str(split)})),
+    }
+
+
 def check(
     document: dict[str, Any],
     keys: Sequence[str],
@@ -167,7 +194,7 @@ def check(
     current = grid.index(tuple(round(setting.value, 6) for setting in chosen))
 
     cells: list[dict[str, Any]] = []
-    split = None
+    split: date | None = None
     for done, values in enumerate(grid):
         progress(done, len(grid))
         try:
@@ -177,15 +204,7 @@ def check(
             cells.append({"values": values, "error": str(refused), "net": None, "first": None, "second": None})
             continue
         simulation = run(changed)
-        tape = simulation.candles.tape
-        first = tape.at_or_after(day_offset(simulation.first_day), 0)
-        last = tape.last_of_session(day_offset(simulation.last_day))
-        middle = int(tape.session[(first + last + 1) // 2])
-        split = str(session_date(middle))
-        halves = {
-            "first": headline(simulation, [t for t in simulation.trades if tape.session[t.entry] < middle]),
-            "second": headline(simulation, [t for t in simulation.trades if tape.session[t.entry] >= middle]),
-        }
+        split, halves = _halves(changed, simulation, run)
         whole = headline(simulation)
         cells.append(
             {
@@ -219,7 +238,7 @@ def check(
         "tried": sum(value is not None for value in nets()),
         "profitable": sum(value is not None and value > 0 for value in nets()),
         "rank": _rank(nets(), current),
-        "split": split,
+        "split": split and str(split),
         "best_first_half": None
         if best_first is None
         else {
