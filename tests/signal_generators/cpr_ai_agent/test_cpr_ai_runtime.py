@@ -597,6 +597,10 @@ def test_runtime_configuration_is_read_only_and_sanitizes_credentials(tmp_path):
         "unified_exec",
     }
     assert all(value is False for value in config["features"].values())
+    # ``features.multi_agent`` only governs Codex's older sub-agent system. The
+    # model catalogue puts gpt-5.6-terra on the newer one, which only this
+    # switch turns off.
+    assert config["agents"] == {"enabled": False}
     assert config["web_search"] == "disabled"
     assert config["mcp_servers"]["cpr_ai"]["enabled_tools"] == list(EXPECTED_TOOL_NAMES)
 
