@@ -14,6 +14,8 @@ import { startPolling } from "./runner_poll.js";
 import { StrategyTable } from "./strategy_table.jsx";
 import { tabTitle } from "./tab_title.js";
 
+/* The newest document from the runner, asked for about once a second while the page is
+ * open, and whether those answers are still arriving. */
 function useRunnerState() {
   const [doc, setDoc] = useState(null);
   const [liveness, setLiveness] = useState({ state: "", message: "" });
@@ -29,6 +31,8 @@ function useRunnerState() {
   return { doc, liveness };
 }
 
+/* The key that lets this page ask for a live/paper switch, or "" while the runner offers
+ * none. Without it the page draws no buttons. */
 function useToggleToken() {
   const [token, setToken] = useState("");
   useEffect(() => {
@@ -39,6 +43,7 @@ function useToggleToken() {
   return token;
 }
 
+/* The whole page. Everything below it only shows what it is given. */
 export function LivePage() {
   const { doc, liveness } = useRunnerState();
   const token = useToggleToken();

@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { requestMode } from "./live_toggle_api.js";
 
+/* What the operator is asked, line by line. Going live says plainly that it is real money. */
 function question({ strategy, target, cancel }) {
   const lines = cancel
     ? [`Withdraw the pending switch for ${strategy}?`, "", `It stays ${target}.`]
@@ -19,6 +20,8 @@ function question({ strategy, target, cancel }) {
 /* The button repeats the action, so nobody presses "Confirm" on a question half read. */
 const actionName = ({ target, cancel }) => (cancel ? "Withdraw" : target === "LIVE" ? "Go live" : "Go paper");
 
+/* `request` is `{strategy, target, cancel}`: which strategy, which mode, and whether this
+ * only withdraws an earlier request. `onClose` is called however the dialog ends. */
 export function LiveToggleDialog({ request, token, onClose }) {
   const dialog = useRef(null);
   const [typed, setTyped] = useState("");
@@ -28,6 +31,7 @@ export function LiveToggleDialog({ request, token, onClose }) {
 
   useEffect(() => dialog.current.showModal(), []);
 
+  /* Send the request, but only when the name was typed exactly. The runner checks it again. */
   async function confirm() {
     if (sending) return;
     if (typed !== request.strategy) {

@@ -54,14 +54,20 @@ TRADE_COLUMNS = (
 
 
 def _round(value: float | None, digits: int = 2) -> float | None:
+    """Rounded for the page. A value that is missing or not a real number stays None."""
+
     return None if value is None or not math.isfinite(value) else round(float(value), digits)
 
 
 def _ratio(top: float, bottom: float) -> float | None:
+    """``top / bottom``, or None instead of dividing by zero."""
+
     return top / bottom if bottom else None
 
 
 def _clock(simulation: Simulation, at: int) -> str:
+    """A tape position as the day and time a person reads: ``2026-01-05 09:30``."""
+
     tape = simulation.candles.tape
     minute = int(tape.minute[at])
     return f"{session_date(tape.session[at])} {minute // 60:02d}:{minute % 60:02d}"
@@ -87,6 +93,8 @@ def max_drawdown(values: np.ndarray) -> float:
 
 
 def _longest_run(flags: Iterable[bool]) -> int:
+    """The most True values in a row, for winning and losing streaks."""
+
     longest = current = 0
     for flag in flags:
         current = current + 1 if flag else 0
@@ -142,6 +150,8 @@ def headline(simulation: Simulation, trades: Sequence[Trade] | None = None) -> d
 
 
 def _charges(simulation: Simulation) -> dict[str, float]:
+    """What all priced trades earned before costs, each kind of cost, and what was left."""
+
     money = [trade.money for trade in simulation.trades if trade.money]
     parts = {
         name: float(sum(getattr(item, name) for item in money))
@@ -231,6 +241,11 @@ def _monthly(simulation: Simulation) -> tuple[list[dict[str, Any]], dict[str, An
 def _group(
     simulation: Simulation, key: Callable[[Trade], Hashable], label: Callable[[Any], str]
 ) -> list[dict[str, Any]]:
+    """The same few figures for each group of trades: per year, per direction, per way of closing.
+
+    ``key`` puts a trade into its group and ``label`` turns that key into the text of the row.
+    """
+
     groups: dict[Hashable, list[Trade]] = {}
     for trade in simulation.trades:
         groups.setdefault(key(trade), []).append(trade)
@@ -243,6 +258,8 @@ def _group(
 
 
 def _option_name(trade: Trade) -> str | None:
+    """``25250 CE 24 Dec 2026``, or None for a trade on the index itself."""
+
     if trade.contract is None:
         return None
     return f"{trade.contract.strike} {trade.contract.right} {trade.contract.expiry:%d %b %Y}"
@@ -279,6 +296,8 @@ def _trade_rows(simulation: Simulation) -> list[list[Any]]:
 
 
 def _plural(count: int, one: str, many: str) -> str:
+    """``1 trade`` or ``1,234 trades``."""
+
     return f"{count:,} {one if count == 1 else many}"
 
 

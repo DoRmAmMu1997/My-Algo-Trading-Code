@@ -1,7 +1,9 @@
+/* The open trades, with their newest prices and running profit. */
 import { Fragment } from "react";
 import { Dash, Money, Price, Text } from "../shared/values.jsx";
 import { Flags } from "./flags.jsx";
 
+/* One trade: a row for the trade, and one per leg when it has more than one. */
 function TradeRows({ trade }) {
   const legs = trade.legs || [];
   const main = legs[0] || {};
@@ -40,6 +42,8 @@ function TradeRows({ trade }) {
   );
 }
 
+/* `phase` is the runner's word for the time of day, so that an empty table can say why it
+ * is empty. */
 export function OpenTradesTable({ trades, phase }) {
   return (
     <section className="pane wide" id="open-trades">

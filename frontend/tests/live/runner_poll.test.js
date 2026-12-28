@@ -1,3 +1,5 @@
+/* The page's heartbeat: one request at a time, honest about old numbers, gentle in the
+ * background. */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startPolling } from "../../src/live/runner_poll.js";
 

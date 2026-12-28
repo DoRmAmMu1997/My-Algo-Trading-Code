@@ -33,6 +33,8 @@ def slow_trades(spec, candles):
     short_days = set(candles.short_session_numbers)
 
     def distance(rule, price, bar):
+        """A stop or target in index points for a trade opened at ``price``."""
+
         if rule is None:
             return None
         return rule.value * {"points": 1, "percent": price / 100, "atr": atr[bar]}[rule.unit]
@@ -42,6 +44,10 @@ def slow_trades(spec, candles):
         session, minute, price = tape.session[now], tape.minute[now], tape.open[now]
 
         def close(reason, at, value, exit_bar=None):
+            """Write the open trade down as finished. An exit bar is remembered, because the same
+            bar may not open the same side again.
+            """
+
             nonlocal trade, touched, closed_by_rule
             done.append((trade["side"], trade["entry"], at, value, reason))
             closed_by_rule = (exit_bar, trade["side"]) if exit_bar is not None else None
@@ -64,6 +70,7 @@ def slow_trades(spec, candles):
             open_now = (
                 spec.hours.first_entry <= decision <= spec.hours.last_entry
                 and bars.session[bar] not in short_days
+                and session not in short_days
                 and (np.isfinite(atr[bar]) or not needs_atr)
                 and long_in[bar] != short_in[bar]
             )

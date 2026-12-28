@@ -48,6 +48,7 @@ export function dayKey(time) {
   return Math.floor(time / 86_400);
 }
 
+/* A number that is the same for every bar of one month, and one higher for the next. */
 export function monthKey(time) {
   const when = new Date(time * 1000);
   return when.getUTCFullYear() * 12 + when.getUTCMonth();
@@ -69,6 +70,7 @@ export function cprBandsForView({ bars, timeframe, ladders, liveCpr, liveDays })
   if (!bars.length) return [];
   const leftEdge = bars[0].time;
   const rightEdge = bars[bars.length - 1].time;
+  /* Whether any part of a band lies between the first and the last loaded candle. */
   const loaded = (band) => band.to >= leftEdge && band.from <= rightEdge;
 
   /* The monthly ladder already covers the current month, so nothing is cut or added. */

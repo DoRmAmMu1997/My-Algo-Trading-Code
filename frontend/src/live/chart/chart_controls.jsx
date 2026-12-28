@@ -1,3 +1,5 @@
+/* The row of controls above the chart: instrument, timeframe, what to draw, and the two
+ * menus. */
 import { useState } from "react";
 import { ChartMenu, useMenuDismissal } from "./chart_menu.jsx";
 import { INSTRUMENTS, indicatorSpecs } from "./chart_prefs.js";
@@ -24,10 +26,14 @@ function instrumentOption(name, offered) {
   return { value: name, label: name, title };
 }
 
+/* `prefs` is what is chosen now, and `onPrefs({name: value})` reports a change. The parent
+ * owns both, so the chart and these controls can never disagree. */
 export function ChartControls({ prefs, onPrefs, offered, vwapNote, drawings, onDrawings, drawMode, onDrawMode, zoneStart }) {
   const [indicatorsOpen, setIndicatorsOpen] = useState(false);
   const [drawingOpen, setDrawingOpen] = useState(false);
 
+  /* Closing the menu also puts the drawing tool down. Otherwise the next click on the chart
+   * would place a level with nothing on screen explaining why. */
   function closeDrawing() {
     setDrawingOpen(false);
     onDrawMode("off");

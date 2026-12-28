@@ -15,6 +15,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import json
+import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date
@@ -36,6 +37,8 @@ from backtest_files.expired_option_book import (
 from dependencies.atomic_json import write_json_atomic
 from strategy_sandbox.candle_store import OUTPUT_DIR, session_date
 from strategy_sandbox.strategy_spec import STRIKE_BAND
+
+logger = logging.getLogger(__name__)
 
 #: The current week's contracts for every day, and next week's for expiry days.
 OPTION_FOLDERS = (OUTPUT_DIR / "expired_options" / "nifty", OUTPUT_DIR / "expired_options" / "nifty_next")
@@ -62,6 +65,10 @@ class Span:
 
 
 def _option_files(folders: Sequence[Path]) -> list[Path]:
+    """Every option CSV in the folders, or `PremiumsUnavailable` with the command that downloads
+    them.
+    """
+
     files = [path for folder in folders for path in sorted(folder.glob("nifty_1m_WEEK_ATM*_*.csv"))]
     if not files:
         raise PremiumsUnavailable(
@@ -117,13 +124,20 @@ class PremiumStore:
 
         files = _option_files(folders)
         fingerprint = _fingerprint(files)
-        index_file = cache_dir / "index.json"
         try:
-            index = json.loads(index_file.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            index = {}
-        if index.get("fingerprint") != fingerprint:
-            index = cls._build(files, fingerprint, cache_dir, progress)
+            index = json.loads((cache_dir / "index.json").read_text(encoding="utf-8"))
+            if index["fingerprint"] == fingerprint:
+                return cls._opened(cache_dir, index)
+        except (OSError, ValueError, KeyError, TypeError):
+            # Missing on the first run. Later it means that somebody deleted or damaged one of
+            # the files; they are large and easy to mistake for leftovers. Both are rebuilt.
+            logger.info("The option price cache is missing or not readable, so it is built now.")
+        return cls._opened(cache_dir, cls._build(files, fingerprint, cache_dir, progress))
+
+    @classmethod
+    def _opened(cls, cache_dir: Path, index: dict) -> PremiumStore:
+        """The cache that ``index`` describes. Raises OSError or ValueError when a file is unusable."""
+
         return cls(
             np.load(cache_dir / index["keys"], mmap_mode="r"),
             np.load(cache_dir / index["prices"], mmap_mode="r"),
@@ -132,6 +146,12 @@ class PremiumStore:
 
     @staticmethod
     def _build(files: Sequence[Path], fingerprint: str, cache_dir: Path, progress: Callable[[int, int], None]) -> dict:
+        """Read every CSV once and write the two number files and their index.
+
+        The index is written last. Until then the old cache stays the valid one, so a build that
+        is cancelled or interrupted leaves nothing half finished behind.
+        """
+
         keys, prices = [], []
         expiries: dict[int, set[int]] = {}
         for done, path in enumerate(files, start=1):

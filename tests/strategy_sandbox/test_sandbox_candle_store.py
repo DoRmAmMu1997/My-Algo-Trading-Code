@@ -41,6 +41,8 @@ def test_a_bar_with_a_missing_minute_is_left_out():
 
 
 def test_a_decision_fills_at_the_next_minute_that_exists():
+    """A missing minute delays the fill. It must not make the order disappear."""
+
     frame = minute_frame(business_days("2026-01-08", 3)).drop(index=5).reset_index(drop=True)  # 09:20, Thursday
     candles = IndexCandles(frame)
     bars = candles.bars(5)
@@ -64,6 +66,8 @@ def test_a_print_after_the_close_is_ignored():
 
 
 def test_short_special_sessions_are_recognised():
+    """The Diwali session lasts an hour and has no 15:15."""
+
     evening = minute_frame(["2026-01-06"]).iloc[200:260]
     candles = IndexCandles(pd.concat([minute_frame(["2026-01-05"]), evening], ignore_index=True))
     assert [str(day) for day in candles.short_sessions] == ["2026-01-06"]

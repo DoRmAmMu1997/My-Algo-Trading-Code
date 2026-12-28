@@ -13,8 +13,11 @@ import { TIMEFRAMES } from "./chart_prefs.js";
  * count would be spent in the first second. */
 const GIVE_UP_MS = 5 * 60 * 1000;
 
+/* Scrolled-back candles of one timeframe: none yet, starting from the newest page. */
 const emptyHistory = () => ({ bars: [], columns: {}, nextPage: 0, exhausted: false });
 
+/* The store for one instrument. `getJson` fetches an address and answers null when there is
+ * nothing there; the tests pass a pretend one. */
 export function createInstrumentData(instrument, getJson) {
   const history = Object.fromEntries(TIMEFRAMES.map((timeframe) => [timeframe, emptyHistory()]));
   let firstRefusalAt = null;
@@ -106,6 +109,7 @@ export function createInstrumentData(instrument, getJson) {
     },
   };
 
+  /* The address of one history page. `series` is a timeframe, or "cpr" for the ladders. */
   function historyUrl(series, page) {
     return `/api/history?inst=${encodeURIComponent(instrument)}&tf=${encodeURIComponent(series)}&page=${page}`;
   }

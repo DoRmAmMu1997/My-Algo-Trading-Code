@@ -81,6 +81,8 @@ class _Scripts(HTMLParser):
     """Reads a page the way a browser does and keeps every script: its attributes and its text."""
 
     def __init__(self, html: str) -> None:
+        """Read ``html`` at once; the result is in ``found``."""
+
         super().__init__()
         self.found: list[tuple[dict[str, str | None], str]] = []
         self._open = False
@@ -88,15 +90,21 @@ class _Scripts(HTMLParser):
         self.close()
 
     def handle_starttag(self, tag, attrs):
+        """A new tag. The parser has already made its name lower case."""
+
         if tag == "script":
             self._open = True
             self.found.append((dict(attrs), ""))
 
     def handle_endtag(self, tag):
+        """The script is over; what follows is ordinary page text."""
+
         if tag == "script":
             self._open = False
 
     def handle_data(self, data):
+        """Text between tags. It may arrive in pieces, so it is added to what is there."""
+
         if self._open:
             attributes, text = self.found[-1]
             self.found[-1] = (attributes, text + data)

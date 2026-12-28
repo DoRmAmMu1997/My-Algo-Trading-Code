@@ -4,6 +4,7 @@
  * the operator is trading beside. So every access is wrapped: a read that fails gives
  * `null`, and a write that fails is simply not remembered. */
 
+/* The stored value, or null when there is none or it cannot be read. */
 export function readStoredJson(key) {
   try {
     return JSON.parse(localStorage.getItem(key));
@@ -12,6 +13,7 @@ export function readStoredJson(key) {
   }
 }
 
+/* Store a value. A browser that refuses is not an error worth showing. */
 export function writeStoredJson(key, value) {
   try {
     localStorage.setItem(key, JSON.stringify(value));

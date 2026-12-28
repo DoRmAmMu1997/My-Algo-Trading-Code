@@ -27,6 +27,8 @@ ROOT = Path(__file__).resolve().parents[2]
 
 @pytest.fixture(scope="module")
 def candle_files(tmp_path_factory):
+    """One index with candles and one without, as after a partial download."""
+
     path = tmp_path_factory.mktemp("candles") / "nifty.csv"
     minute_frame(business_days("2026-01-05", 12)).to_csv(path, index=False)
     return {"NIFTY": path, "BANKNIFTY": path.with_name("missing.csv")}
@@ -36,10 +38,14 @@ class Client:
     """Talks to the server the way the page does, unless a test says otherwise."""
 
     def __init__(self, server):
+        """Remember the port, and the name the server answers to."""
+
         self.port = server.server_address[1]
         self.host = f"127.0.0.1:{self.port}"
 
     def send(self, method, path, body=None, **headers):
+        """One request. A header given as None is left out."""
+
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=10)
         sent = {"Host": self.host, **headers}
         if method == "POST":
@@ -54,12 +60,18 @@ class Client:
         )
 
     def get(self, name, **headers):
+        """Read from one of the sandbox's addresses."""
+
         return self.send("GET", f"/api/sandbox/{name}", **headers)
 
     def post(self, name, body, **headers):
+        """Send to one of them."""
+
         return self.send("POST", f"/api/sandbox/{name}", body, **headers)
 
     def finished(self, job):
+        """Wait for a job, the way the page does, and return how it ended."""
+
         for _ in range(400):
             status, state = self.get(f"job?id={job}")
             assert status == 200
@@ -71,7 +83,13 @@ class Client:
 
 @pytest.fixture()
 def server(candle_files, tmp_path):
+    """A running server on a free port, with its own folder for saved strategies and no option
+    prices.
+    """
+
     def no_options(progress):
+        """Stands in for a computer without option files."""
+
         raise PremiumsUnavailable("No option prices were found.")
 
     running = start_server(0, workbench=Workbench(candle_files, no_options), store=StrategyStore(tmp_path))
@@ -84,6 +102,8 @@ def server(candle_files, tmp_path):
 
 @pytest.fixture()
 def client(server):
+    """Talks to that server."""
+
     return Client(server)
 
 
@@ -91,6 +111,8 @@ def client(server):
 # Using it
 # ---------------------------------------------------------------------------
 def test_a_strategy_is_run_and_its_result_and_trades_can_be_opened(client):
+    """The whole way the page goes: start, wait, fetch, open a trade."""
+
     status, reply = client.post("run", {"strategy": cross_strategy(timeframe=5)})
     assert status == 200
     assert client.finished(reply["job"])["state"] == "done"
@@ -104,6 +126,8 @@ def test_a_strategy_is_run_and_its_result_and_trades_can_be_opened(client):
 
 
 def test_the_check_runs_and_reports_its_grid(client):
+    """One setting, so five cells."""
+
     _status, reply = client.post("check", {"strategy": cross_strategy(timeframe=5), "settings": ["ema.period=10"]})
     assert client.finished(reply["job"])["state"] == "done"
     assert len(client.get(f"result?id={reply['job']}")[1]["cells"]) == 5
@@ -137,6 +161,8 @@ def test_one_day_is_enough_to_test(client):
 
 
 def test_saved_strategies_can_be_listed_opened_compared_and_deleted(client):
+    """The life of a saved strategy, through the same addresses the page uses."""
+
     ids = [
         client.post("save", {"strategy": cross_strategy(name=name, timeframe=size)})[1]["id"]
         for name, size in (("One", 5), ("Two", 15))
@@ -158,6 +184,8 @@ def test_saved_strategies_can_be_listed_opened_compared_and_deleted(client):
 
 
 def test_the_page_can_ask_what_a_strategy_means_before_running_it(client):
+    """Asked after every change, so it must not start any work."""
+
     status, reply = client.post("describe", {"strategy": cross_strategy()})
     assert status == 200
     assert reply["rules"][0] == "NIFTY, 15-minute candles, all available dates."
@@ -165,6 +193,8 @@ def test_the_page_can_ask_what_a_strategy_means_before_running_it(client):
 
 
 def test_the_catalogue_holds_what_the_menus_need(client, monkeypatch, candle_files):
+    """Including an index whose candles were never downloaded."""
+
     monkeypatch.setattr(sandbox_server, "CANDLE_FILES", candle_files)
     status, found = client.get("catalogue")
     assert status == 200
@@ -185,6 +215,8 @@ def test_the_catalogue_holds_what_the_menus_need(client, monkeypatch, candle_fil
 # ---------------------------------------------------------------------------
 @pytest.mark.parametrize("address", ["run", "check", "describe", "save"])
 def test_a_bad_strategy_is_refused_with_its_reason(client, address):
+    """At every address that takes one."""
+
     body = {"strategy": cross_strategy(timeframe=7), "settings": ["stop"]}
     assert client.post(address, body) == (400, {"error": "Candle size must be one of: 1, 3, 5, 10, 15, 30, 60."})
 
@@ -200,6 +232,8 @@ def test_a_bad_strategy_is_refused_with_its_reason(client, address):
     ],
 )
 def test_missing_downloads_are_explained(client, changes, message):
+    """With the command to run, not with a file name."""
+
     _status, reply = client.post("run", {"strategy": cross_strategy(**changes)})
     state = client.finished(reply["job"])
     assert (state["state"], state["error"]) == ("failed", message)
@@ -207,7 +241,11 @@ def test_missing_downloads_are_explained(client, changes, message):
 
 
 def test_an_unexpected_error_is_logged_and_the_next_run_still_works(client, monkeypatch, caplog):
+    """One broken run must not block the sandbox."""
+
     def broken(*_args, **_kwargs):
+        """A mistake in the program itself."""
+
         raise ZeroDivisionError("secret detail")
 
     monkeypatch.setattr(sandbox_jobs, "build_report", broken)
@@ -222,10 +260,37 @@ def test_an_unexpected_error_is_logged_and_the_next_run_still_works(client, monk
     assert client.finished(reply["job"])["state"] == "done"
 
 
+def test_a_disk_problem_is_said_instead_of_dropping_the_connection(client, server, monkeypatch, caplog):
+    """Without an answer the page would tell the user that the sandbox is not running."""
+
+    def full(*_args):
+        """What a full disk does."""
+
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(server.store, "save", full)
+    with caplog.at_level(logging.ERROR):
+        status, reply = client.post("save", {"strategy": cross_strategy()})
+    assert status == 500
+    assert "details are in the sandbox window" in reply["error"]
+    assert "No space left on device" in caplog.text
+
+
+def test_a_number_too_large_for_the_computer_is_refused(client):
+    """JSON allows whole numbers of any length. Python cannot turn all of them into a price."""
+
+    body = json.dumps({"strategy": cross_strategy()}).replace('"lots": 1', '"lots": 1' + "0" * 400)
+    assert client.post("describe", body.encode()) == (400, {"error": "Lots must be a number."})
+
+
 def test_only_one_job_runs_and_it_can_be_cancelled(client, monkeypatch):
+    """A second start is refused rather than queued, so the page never waits without knowing why."""
+
     started = threading.Event()
 
     def endless(_spec, _candles, _premiums, should_stop):
+        """A run that only ends when it is cancelled."""
+
         started.set()
         while not should_stop():
             time.sleep(0.005)
@@ -244,11 +309,15 @@ def test_only_one_job_runs_and_it_can_be_cancelled(client, monkeypatch):
 
 
 def test_a_new_download_is_picked_up_without_a_restart(tmp_path):
+    """The candles are kept in memory, but not for longer than the file stays the same."""
+
     path = tmp_path / "nifty.csv"
     minute_frame(business_days("2026-01-05", 3)).to_csv(path, index=False)
     bench = Workbench({"NIFTY": path})
 
     def last_day():
+        """The last day a fresh run covers."""
+
         job = bench.job(bench.start_run(cross_strategy(timeframe=5)))
         while job.state == "running":
             time.sleep(0.01)
@@ -264,10 +333,14 @@ def test_a_new_download_is_picked_up_without_a_restart(tmp_path):
 # Who may talk to it
 # ---------------------------------------------------------------------------
 def test_only_this_computer_can_reach_it(server):
+    """The address is fixed in the code. There is no setting for it."""
+
     assert server.server_address[0] == "127.0.0.1"
 
 
 def test_a_website_in_the_same_browser_can_neither_read_nor_start_anything(client):
+    """Each of the guards on its own: name, origin and content type."""
+
     body = {"strategy": cross_strategy()}
     assert client.get("strategies", Host="evil.example")[0] == 403
     assert client.post("run", body, Host="evil.example")[0] == 403
@@ -278,6 +351,8 @@ def test_a_website_in_the_same_browser_can_neither_read_nor_start_anything(clien
 
 
 def test_a_body_that_is_too_large_or_unreadable_is_refused(client):
+    """The size is checked before anything is read."""
+
     assert client.post("run", b"x" * (MAX_BODY_BYTES + 1))[0] == 413
     for junk in (b"{half", b"[1]", b'"text"', b"[" * 5000):
         assert client.post("run", junk) == (400, {"error": "The request is not readable."})
@@ -285,6 +360,8 @@ def test_a_body_that_is_too_large_or_unreadable_is_refused(client):
 
 
 def test_unknown_addresses_and_methods_are_refused(client):
+    """The list of addresses is fixed. Nothing is looked up on disk."""
+
     assert client.get("nope")[0] == 404
     assert client.post("nope", {})[0] == 404
     assert client.send("GET", "/../algo.py")[0] == 404
@@ -293,6 +370,8 @@ def test_unknown_addresses_and_methods_are_refused(client):
 
 
 def test_every_answer_carries_the_security_headers(client):
+    """The same ones the live dashboard sends."""
+
     connection = http.client.HTTPConnection("127.0.0.1", client.port, timeout=5)
     connection.request("GET", "/api/sandbox/strategies", headers={"Host": client.host})
     headers = connection.getresponse().headers
@@ -301,6 +380,8 @@ def test_every_answer_carries_the_security_headers(client):
 
 
 def test_a_taken_port_is_explained_instead_of_crashing(caplog):
+    """Most often the sandbox is simply running already."""
+
     with socket.socket() as holder:
         holder.bind(("127.0.0.1", 0))
         holder.listen()

@@ -9,6 +9,8 @@ export function IndicatorMenu({ stored, onChange }) {
   const [typed, setTyped] = useState({});
   const entry = byId(chosen);
   const specs = indicatorSpecs(stored);
+  /* Keep only what has to be remembered. `entry`, which holds the calculation itself, is
+   * found again by its id. */
   const save = (list) => onChange(list.map(({ uid, id, params }) => ({ uid, id, params })));
 
   return (

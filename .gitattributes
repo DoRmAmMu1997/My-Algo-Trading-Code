@@ -2,3 +2,6 @@
 # the same source gives the same bytes on Windows and on CI, which compares them.
 # "generated" collapses the files in reviews and leaves them out of language statistics.
 dependencies/dashboard_assets/** text eol=lf linguist-generated
+# The source needs them too: with Windows line endings the build writes a stray character
+# into index.html, and CI then says that the committed page is out of date.
+frontend/** text=auto eol=lf

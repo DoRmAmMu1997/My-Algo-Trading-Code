@@ -1,3 +1,5 @@
+/* The chart as a whole, driven through its controller with a pretend chart library and a
+ * pretend server. Checks what is drawn, when it is fetched, and what the view does. */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createChartController } from "../../../src/live/chart/chart_controller.js";
 import { fakeChartLibrary } from "../../shared/fake_chart_library.js";

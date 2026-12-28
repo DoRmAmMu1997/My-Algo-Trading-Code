@@ -41,6 +41,7 @@ function filled(count) {
   return new Array(Math.max(0, count)).fill(null);
 }
 
+/* The closing prices alone, which most indicators work on. */
 function closes(bars) {
   return bars.map((bar) => bar.close);
 }
@@ -237,6 +238,8 @@ export function adx(bars, period) {
     sumMinus += minusMoves[i];
   }
 
+  /* One candle further: move the three running sums on, and return this candle's DX, the
+   * distance between the up and the down movement as a share of both. */
   function step(i) {
     sumRange = sumRange - sumRange / period + ranges[i];
     sumPlus = sumPlus - sumPlus / period + plusMoves[i];
@@ -437,6 +440,8 @@ export const INDICATORS = [
   },
 ];
 
+/* The registry entry with this id, or null. A saved setting may name an indicator that no
+ * longer exists. */
 export function byId(id) {
   return INDICATORS.find((entry) => entry.id === id) || null;
 }

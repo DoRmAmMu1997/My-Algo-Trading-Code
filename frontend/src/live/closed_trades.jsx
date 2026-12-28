@@ -1,5 +1,7 @@
+/* Today's finished trades, grouped by strategy. Each group folds open to show its trades. */
 import { Dash, Money, Price, Text, plural } from "../shared/values.jsx";
 
+/* One finished trade. A price or time nobody recorded is a dash. */
 function TradeRow({ trade }) {
   return (
     <tr>
@@ -21,6 +23,8 @@ function TradeRow({ trade }) {
   );
 }
 
+/* `survivesRestart` is false when the runner keeps no session file, and then the list says
+ * so. */
 export function ClosedTrades({ groups, survivesRestart }) {
   const total = groups.reduce((sum, group) => sum + group.trades, 0);
   return (

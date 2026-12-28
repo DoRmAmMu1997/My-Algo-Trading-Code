@@ -26,12 +26,14 @@ export function startPolling({ onDocument, onLiveness }) {
   let inFlight = false;
   let stopped = false;
 
+  /* Ask again after `delaySeconds`. The only place that sets a timer. */
   function schedule(delaySeconds) {
     /* Cancelling first is what keeps this to ONE loop. */
     clearTimeout(timer);
     if (!stopped) timer = setTimeout(poll, delaySeconds * 1000);
   }
 
+  /* Turn one answer into a new document, or into a warning that the numbers are not moving. */
   async function read(response) {
     if (response.status === 304) {
       /* Nothing new since this tab's last answer. Once only means we asked inside a
@@ -56,6 +58,7 @@ export function startPolling({ onDocument, onLiveness }) {
     }
   }
 
+  /* Ask once, then schedule the next time whatever happened. */
   async function poll() {
     /* A request is already out; it schedules the next one when it lands. */
     if (inFlight || stopped) return;

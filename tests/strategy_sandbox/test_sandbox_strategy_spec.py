@@ -13,6 +13,8 @@ from tests.strategy_sandbox.sandbox_support import OPTION, block, cross_strategy
 
 
 def test_a_complete_document_is_read():
+    """Every part arrives as a checked value of the right kind."""
+
     spec = parse_strategy(cross_strategy())
     assert (spec.instrument, spec.timeframe, spec.start, spec.option, spec.short) == ("NIFTY", 15, None, None, None)
     assert spec.hours.first_entry == 9 * 60 + 15
@@ -63,6 +65,8 @@ def test_a_complete_document_is_read():
     ],
 )
 def test_a_bad_document_is_refused_in_one_plain_sentence(changes, message):
+    """One broken value at a time, each with the words the user will read."""
+
     with pytest.raises(SpecError) as refused:
         parse_strategy(cross_strategy(**changes))
     assert str(refused.value) == message
@@ -110,6 +114,8 @@ def test_a_bad_document_is_refused_in_one_plain_sentence(changes, message):
     ],
 )
 def test_a_bad_rule_is_named_so_it_can_be_found(condition, message):
+    """"Long entry rule 2", not just "a number is wrong"."""
+
     document = cross_strategy()
     document["long"]["entry"] = block(condition)
     with pytest.raises(SpecError) as refused:
@@ -118,12 +124,16 @@ def test_a_bad_rule_is_named_so_it_can_be_found(condition, message):
 
 
 def test_anything_that_is_not_a_document_is_refused():
+    """Lists, texts and nothing at all."""
+
     for junk in (None, [], "x", 3):
         with pytest.raises(SpecError):
             parse_strategy(junk)
 
 
 def test_reading_never_changes_the_document():
+    """The same document is saved afterwards."""
+
     document = cross_strategy()
     before = copy.deepcopy(document)
     parse_strategy(document)
@@ -131,6 +141,8 @@ def test_reading_never_changes_the_document():
 
 
 def test_the_description_says_what_will_be_tested():
+    """The sentences the user checks a strategy by, word for word."""
+
     text = describe(
         parse_strategy(
             cross_strategy(
@@ -162,6 +174,8 @@ def test_the_description_says_what_will_be_tested():
 
 
 def test_the_description_covers_selling_index_trades_and_joined_rules():
+    """The cases where the direction or the instrument turns around."""
+
     side = {
         "entry": block(
             {"left": {"kind": "price", "field": "close", "ago": 0}, "op": "above", "right": ema(20, ago=2)},
@@ -192,6 +206,8 @@ def test_the_description_covers_selling_index_trades_and_joined_rules():
 
 
 def test_every_starter_strategy_is_valid_and_different():
+    """They are the first thing a new user sees."""
+
     examples = load_examples()
     assert len(examples) == len(EXAMPLES) == 4
     for document in examples:

@@ -4,11 +4,14 @@ import { Money, Text } from "../shared/values.jsx";
  * row goes back to just its mode badge. */
 const REFUSAL_SHOWN_SECONDS = 10 * 60;
 
+/* "10:05:00" as seconds after midnight, or null when it is not a time. */
 function clockSeconds(value) {
   const match = /^(\d{2}):(\d{2}):(\d{2})$/.exec(value || "");
   return match && Number(match[1]) * 3600 + Number(match[2]) * 60 + Number(match[3]);
 }
 
+/* Whether a refused switch is still worth showing. Both times come from the runner's clock,
+ * so a wrong clock on this computer does not matter. */
 function refusalIsRecent(refusedAt, now) {
   const at = clockSeconds(refusedAt);
   const current = clockSeconds(now);
@@ -63,6 +66,8 @@ function ShareBar({ total, largest }) {
 
 const isIdle = (row) => !row.trades && !row.open_positions && !row.live_trading && row.snapshot_valid !== false;
 
+/* One row per strategy with its mode and result. `now` is the runner's time of day; `onAsk`
+ * opens the switch dialog, or is null when switching is off. */
 export function StrategyTable({ rows, now, onAsk }) {
   const largest = Math.max(...rows.map((row) => Math.abs(row.total || 0)), 1);
   return (
