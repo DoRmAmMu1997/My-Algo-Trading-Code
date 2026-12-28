@@ -124,7 +124,7 @@ budgets are enforced from `coverage.json` by
 
 | Tier | Floor | Modules |
 |---|---|---|
-| Repository floor | **77%** | everything (CI measures **77.4%** on PR #266, which raised it from 76%; 76% came from 75% in PR #244; 75% came from 74% in PR #230; 74% came from 73% in PR #195; PR #181 had made CI run the SL Hunting worker tests; original MAT-110 baseline was 54.7%) |
+| Repository floor | **79%** | everything (CI measured **79.8%** on `main` at `2f5594a`; PR #303 raised it from 77%; 77% came from 76% in PR #266; 76% came from 75% in PR #244; 75% came from 74% in PR #230; 74% came from 73% in PR #195; PR #181 had made CI run the SL Hunting worker tests; original MAT-110 baseline was 54.7%) |
 | Safety / data-safety | **90%** | `broker_contract`, `execution_ledger`, `startup_exposure`, `trading_lifecycle`, `market_data_health`, `tick_bar_builder`, `next_open_entry`, `risk_sizing`, `order_splitting`, `secret_redaction` |
 | Broker adapters | **80%** | Kotak, Shoonya, Flattrade, Dhan, Zerodha, mStock |
 
@@ -189,7 +189,7 @@ runtime. It asserts, without contacting any network:
 - CI runs the audit, branch coverage, and every dependency set;
 - Dependabot updates pip, npm and GitHub Actions weekly;
 - CI tests the frontend and compares the committed pages with a fresh build;
-- coverage config stays branch-enabled at the 77% floor;
+- coverage config stays branch-enabled at the 79% floor;
 - every `cpr_ai_*.py` module is inside mypy's scope;
 - `env.example` documents every `_env_*` key the code reads (>300 found, as a
   sanity check that the AST walk still works);

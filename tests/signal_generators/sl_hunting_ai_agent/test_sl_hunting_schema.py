@@ -4470,7 +4470,8 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     FLAT open leans short for the 09:16-09:22 candles only. Pins the computed block,
     the window and why it closes (the short loses by 09:30), the confirmed-setup
     caveat, that it is a notch and not a trigger, that it replaces the retired v5x,
-    the measurement, the review clause, and its place right after v6l.
+    the measurement, the review clause, and its place right after v6l. Also pins the
+    28 Dec narrowing: off after a break of three or more days, with the reason why.
     """
     prompt = build_system_prompt()
     heading = "AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY"
@@ -4488,6 +4489,11 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     assert "+0.20R (+0.20 / +0.20)" in rule
     assert "about +0.21R across the window" in rule
     assert "By year 2024 was slightly negative." in rule
+    assert "NOT AFTER A BREAK OF THREE OR MORE CALENDAR DAYS (narrowed 28 Dec, operator's call)" in rule
+    assert "the short made +0.13R over the window (42 sessions), no more than any flat open's +0.12R" in rule
+    assert "then LOST -0.35R from 09:23 to 09:29" in rule
+    assert "On an ordinary next day (118 sessions) it made +0.26R (+0.29 / +0.25 by half)" in rule
+    assert "this rule says nothing on such a day" in rule
     assert "Every trade that cites (v6m) is reviewed" in rule
     v6l = prompt.index("\n- AFTER A MORNING LOW THAT RETRACED INTO THE MIDDLE, A SETTLED OPEN LEANS SHORT")
     here = prompt.index("\n- " + heading)
@@ -4582,3 +4588,31 @@ def test_v6p_on_a_nifty_expiry_gap_up_after_a_day_that_did_not_rise_stays_sold_t
     here = prompt.index("\n- " + heading)
     assert v6i < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
     assert "\n- " not in prompt[v6i + 3:here]
+
+
+def test_v6q_on_a_nifty_expiry_flat_open_after_an_up_day_leans_long_from_0927_to_0934():
+    """v6q (operator's standing bar, 28 Dec, a measured edge): on NIFTY's expiry day a
+    FLAT open after a day whose 3:15 level rose leans long for 09:27-09:34. Pins the
+    scope, the window, that it is a notch and not a trigger or a veto, that it does not
+    start early, the measurement with its baseline and the losing short, the down-day
+    exclusion, the caution, the review clause, and its place right after v6p.
+    """
+    prompt = build_system_prompt()
+    heading = "ON A NIFTY EXPIRY DAY, A FLAT OPEN AFTER AN UP DAY LEANS LONG FROM 09:27 TO 09:34"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6q, operator's standing bar, 28 Dec, adopted on a measured edge).")
+    assert "`position_state` says `nifty_expiry_today`" in rule
+    assert "today's verdict is FLAT" in rule
+    assert "`levels.up_run.straight_up_days` is 1 or more" in rule
+    assert "the 09:27 through 09:34 candles only" in rule
+    assert "a LONG taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "it creates no entry, vetoes none, and relaxes nothing" in rule
+    assert "BEFORE 09:25 there is no edge either way" in rule
+    assert "+0.31R across the window (+0.24 / +0.36 by half)" in rule
+    assert "against -0.08R on other flat opens" in rule
+    assert "after a DOWN day the long lost (83 sessions, -0.23R)" in rule
+    assert "cites (v6q) is reviewed" in rule
+    v6p = prompt.index("\n- ON A NIFTY EXPIRY DAY, A GAP-UP AFTER A DAY THAT DID NOT RISE STAYS SOLD TO 09:45")
+    here = prompt.index("\n- " + heading)
+    assert v6p < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6p + 3:here]

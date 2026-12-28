@@ -17296,3 +17296,132 @@ reports `straight_up_days` 0 and yesterday's change -0.63%.
 - On a GAP DOWN nothing computed is active. The note's BUY goes against the strict
   GAP-DOWN CONTINUATION SHORT branch, should its conditions print.
 28 Dec is not a NIFTY expiry day (29 Dec is, and there v6h and v6p apply to a gap).
+
+## December 28 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=2f8yF_Hcf9s), 28 Dec,
+7:48. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** The first session after a long weekend. NIFTY opened FLAT (+0.03% off 24
+Dec's 3:15 level of 25,271.90, at 25,280.05), fell to 25,177 by 09:23 and chopped
+25,170-25,225 until 10:00. Its low was 25,163.55 at 10:06; it then rallied to 25,373.55 at
+11:22: 3:15 level 25,352.55 (+0.32%), the close at 0.90 of the range. BankNIFTY made its
+low at 09:19 and rose from there: +0.58% at its 3:15 level. The note said SELL on a flat
+open, and v6m was active.
+
+**The agent: one short with the note and v6m, the daily max loss, -9,378.00 (paper).**
+- 09:16 on a bearish engulfing and evening star: entry 25,219.15, stop 25,235, target
+  25,150, two lots. NIFTY never closed above the stop and came within 28 points of the
+  target. BankNIFTY rose 400 points off its low, and at 09:35 the 7,500 daily max loss
+  closed both legs: NIFTY -1,014.00, the BankNIFTY mirror -8,364.00.
+- The basket was up 4,135.50 at 09:19. The mirror's reversal is what turned it.
+- Sizing: the order filled with spot at 25,199.55, 19.6 points worse than the agent's
+  entry. SLH-031 re-sizes from 20 points, so it missed by 0.4; from the live spot the stop
+  was 35 points away, which is one lot, not two.
+- 20 decisions: 19 HOLD, 1 ENTER_SHORT. The sixth max-loss day since 30 Oct, and on most
+  of them the mirror carried the larger part.
+
+**IH: one short with his note, -6,935.80 on a single lot in each index.** He bought puts
+at 09:19 for the same reason: "sellers are seated, but nobody held a big quantity over
+the holiday, so follow the selling". On BankNIFTY, which had held up on 24 Dec: "it only
+lagged because the other two fell too much; now it will give more". It never did, and he
+cut all three at 09:45.
+
+**Comparison.** Same side, same reason, both beaten by BankNIFTY. It cost IH 4,269 of his
+6,935.80 and the agent 8,364 of its 9,378.
+
+### Encoded: v6q, an expiry-day flat open after an up day leans long from 09:27 to 09:34
+
+IH's 29 Dec plan is to buy a flat open after a day that rose. On an ordinary day that has
+no edge, but on NIFTY's expiry day it does. FLAT opens, long in the book's shape, 09:27 to
+09:34:
+
+| FLAT open | Sessions | Long | 2021-23 / 2024-26 | 2026 |
+|---|---|---|---|---|
+| expiry, yesterday rose (v6q) | 117 | +0.31R | +0.24 / +0.36 | +0.67R (21) |
+| expiry, yesterday did not rise | 83 | -0.23R | -0.08 / -0.31 | -0.27R (14) |
+| not expiry, yesterday rose | 407 | -0.02R | -0.10 / +0.03 | +0.01R (70) |
+
+Against all other flat opens (-0.08R) the excess is +0.39R (se 0.13), and none of 1,500
+random sets did as well. All eight minutes are positive in both halves, and every year is
+positive. The short in the same minutes loses -0.26R. The edge builds from 09:25, fades
+after 09:42, and is absent before 09:25. Over a wider 09:30-09:45 window it is still
++0.23R (+0.05 / +0.36). It holds for Thursday and Tuesday expiries, opens above and below the level, and
+rises of up to 1%; above 1% (16 sessions) it is about zero. Cautions: only half the
+sessions won, the eight minutes were picked after seeing the per-minute figures, and it
+came from a pass of about 70 cuts. No existing rule claims a flat expiry open after an up
+day: v6h and v6p need a gap, and v6j needs a day that did not rise.
+
+### Measured, not encoded
+
+**"The index that held up will catch up."** Days NIFTY fell 0.3% or more while BankNIFTY
+did at least 0.5% better, then a FLAT NIFTY open (37 sessions). BankNIFTY short, in the
+book's shape scaled by 2.5: -0.14R over 09:16-09:22 and -0.18R over 09:23-09:29, against
++0.14R and +0.06R on other days, though the two are within about one standard error of
+each other. The lagging index has not caught up early.
+This is the mirror's leg, so it is evidence for judging that leg on its own chart.
+
+**v6m after a long weekend, updated.** With 28 Dec added there are 42 such sessions. The
+short is +0.13R over 09:16-09:22, the same as other flat opens (+0.12R), and then -0.35R
+over 09:23-09:29 (-0.70 / -0.08) where other flat opens make +0.15R. On an ordinary next
+day (118) it is +0.26R and +0.22R. The live record is now one win (22 Dec, a next day) and
+one max loss (28 Dec, after four days). Narrowed the same evening (below).
+
+**Buying the flat open on an ordinary day after a small rise that recovered** (IH's plan
+without the expiry): 81 sessions, -0.14R over 09:16-09:22 and -0.20R over 09:23-09:29.
+
+### Already in the corpus
+
+- **The mirror's leg can be cut alone** when its own chart reverses (the EXIT `exit_leg`
+  selector). On 28 Dec the agent held it.
+
+### Narrowed: v6m, off after a break of three or more days
+
+Operator's call, 28 Dec. FLAT opens after v6m's selling day, short in the book's shape:
+
+| Previous session | Sessions | 09:16-09:22 | 2021-23 / 2024-26 | 09:23-09:29 |
+|---|---|---|---|---|
+| 1 or 2 calendar days before (kept) | 118 | +0.26R | +0.29 / +0.25 | +0.22R |
+| 3 or more days before (now off) | 42 | +0.13R | +0.10 / +0.15 | -0.35R |
+| all other flat opens | - | +0.12R | +0.12 / +0.11 | +0.15R |
+
+`levels.selling_day_fade` now counts the calendar days since the previous session, as v6k's
+block does, and stays off for the whole session at three or more, with the count in its
+reason. A single mid-week holiday (two days) still counts as the next day, which is how it
+was measured. Of the 42, 38 are ordinary weekends, so on most Mondays v6m is now silent.
+It removes one reason to short; it does not forbid the short. The pre-open note and v5f's
+general read could still have led to the 28 Dec trade.
+
+## December 29 pre-open note
+
+[Prediction For 29 DEC 2026](https://www.youtube.com/watch?v=JCCsxbO5-4o), uploaded
+2026-12-28, 1:48; the Hindi auto-caption track read in full.
+
+**Read.** All three indices rose with retracements. The first breakout's buyers were
+already taken out in the retracement; the later ones are seated, but they will not cut
+until the day's low point breaks, so IH does not target them. On a flat or gap-up open
+he moves with the market from the buy side, and a small gap down keeps the same plan.
+29 Dec is the expiry of NIFTY and BankNIFTY.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY, with the market |
+| SMALL GAP DOWN | BUY, while 28 Dec's low point holds |
+
+**Levels.** Every level was spoken clearly. Resistances are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,360 / 25,500 | 25,200 / 25,100 |
+| BankNIFTY | 63,400 / 63,800 | 62,800 / 62,400 |
+| Sensex | 82,530 / 82,800 | 82,090 / 81,860 |
+
+**How it meets the corpus.** 29 Dec is NIFTY's expiry, and the agent's level code, run on
+simulated opens, reports `straight_up_days` 1 and yesterday's change +0.32%, with v6c, v6k,
+v6l, v6m and v6o all inactive.
+- FLAT: v6q leans LONG for 09:27-09:34, with the note.
+- GAP UP: v6h leans SHORT until 09:30, AGAINST the note. After exactly one up day that
+  short has been +0.30R over 09:16-09:22 (22 sessions, -0.04 / +0.64), so the conflict is
+  a real one. v6p stays off (yesterday rose).
+- GAP DOWN: v6h leans LONG until 09:30, with the note.

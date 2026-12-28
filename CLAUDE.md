@@ -513,11 +513,11 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
   Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
   the façade's imports into `trading_runtime/`, plus `python -m mypy strategy_sandbox`), compileall,
-  Bandit, pre-commit, and the frontend's audit, lint, tests and build. Coverage floors are 77% overall, 90% for new
+  Bandit, pre-commit, and the frontend's audit, lint, tests and build. Coverage floors are 79% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the
   optional extras CI does not install (the broker SDKs, scikit-learn) runs 9
-  tests CI's verify job skips and reads ~0.5 points high (CI measures 77.4%).
+  tests CI's verify job skips and reads ~0.5 points high (CI measures 79.8%).
   The floor only ever moves UP, and only after a CI run shows headroom -- never
   lower it to make a red build pass.
 - **Dependencies:** `pip install -r requirements.txt` installs the runtime AND

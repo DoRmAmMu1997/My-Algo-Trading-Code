@@ -115,6 +115,10 @@ RETRACE_FADE_LAST_CANDLE = dt_time(9, 28)
 # every minute from 09:16 to 09:22 was positive in both halves (about +0.21R across
 # the window), while the long lost or did nothing; from 09:30 the short turned
 # negative. It took the place of v5x, the retired buy-side exception for these days.
+# Narrowed 2026-12-28: after a break of three or more calendar days (a weekend or a
+# longer holiday; 42 sessions) the short was no better than on any flat open (+0.13R
+# against +0.12R) and lost -0.35R from 09:23 to 09:29, so the block stays off there.
+SELLING_DAY_FADE_BREAK_DAYS = 3  # calendar days from the previous session to today
 SELLING_DAY_FADE_MAX_CHANGE_PCT = -0.5
 SELLING_DAY_FADE_MAX_POSITION = 1 / 3
 SELLING_DAY_FADE_FIRST_CANDLE = dt_time(9, 16)
@@ -630,6 +634,7 @@ def _retrace_fade(
 
 
 def _selling_day_fade(
+    dates: list[Any],
     open_classification: dict[str, Any],
     today_df: pd.DataFrame,
     up_run: dict[str, Any],
@@ -642,17 +647,27 @@ def _selling_day_fade(
     09:16 through 09:22 candles. It reads yesterday's change from `up_run` and the
     close position from v6c's prior-session read, so all three blocks agree.
     Deterministic: the model reads it, it does not re-derive it.
+
+    Counter-example (28 Dec 2026): 24 Dec fell 0.63% and closed at 0.08 of its range
+    and 28 Dec opened FLAT, but four calendar days lay between them, so the block is
+    off. It read active that day, before the narrowing, and the short hit the max loss.
     """
     window = "the 09:16 through 09:22 candles only"
     prior = (opening_follow or {}).get("prior_session") or {}
     position = prior.get("close_position_in_range")
-    if not up_run.get("available") or not open_classification.get("available") or position is None:
+    if (
+        len(dates) < 2 or not up_run.get("available")
+        or not open_classification.get("available") or position is None
+    ):
         return {"available": False, "active": False,
                 "reason": "no previous session (or no up-run read) to measure against"}
+    gap_days = (dates[-1] - dates[-2]).days
     change = cast(float, up_run.get("yesterday_change_pct"))
     verdict = open_classification.get("verdict")
     last_time = today_df["timestamp"].iloc[-1].time()
-    if change > SELLING_DAY_FADE_MAX_CHANGE_PCT:
+    if gap_days >= SELLING_DAY_FADE_BREAK_DAYS:
+        reason = f"{gap_days} calendar days since the last session: v6m needs an ordinary next day"
+    elif change > SELLING_DAY_FADE_MAX_CHANGE_PCT:
         reason = f"yesterday's 3:15 level changed {change:+.2f}%, not a fall of 0.5% or more"
     elif position > SELLING_DAY_FADE_MAX_POSITION:
         reason = "yesterday's 3:15 level did not close in the bottom third of its range"
@@ -667,6 +682,7 @@ def _selling_day_fade(
     return {
         "available": True,
         "active": reason is None,
+        "calendar_days_since_previous_session": gap_days,
         "yesterday_change_pct": change,
         "yesterday_close_position": position,
         "open_verdict": verdict,
@@ -970,7 +986,7 @@ def pivot_and_levels(
         if up_run is not None else {}
     ) | (
         # v6m: NIFTY's payload only; it reads v6e's change and v6c's close position.
-        {"selling_day_fade": _selling_day_fade(open_classification, today_df, up_run, opening_follow)}
+        {"selling_day_fade": _selling_day_fade(dates, open_classification, today_df, up_run, opening_follow)}
         if up_run is not None else {}
     ) | (
         # v6n: NIFTY's payload only; it reads the open verdict and the 09:15 candle.

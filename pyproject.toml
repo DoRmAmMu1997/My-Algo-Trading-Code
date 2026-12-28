@@ -316,6 +316,12 @@ omit = [
 # figure grew with the BTST worker, the overnight book and their tests, not from
 # any change in what CI runs. The margin is about 0.4pp.
 #
+# 79.0 (2026-12-28, PR #303), at the operator's direction: CI measured 79.8% on
+# main at 2f5594a, identical on Python 3.12, 3.13 and 3.14. It had already grown
+# to 78.9% on main (4d1d6fd); the rest came with the strategy sandbox (PRs #301 and
+# #302), whose well-covered code and own test suite CI now runs too. The margin is
+# about 0.8pp.
+#
 # USE THE CI NUMBER, NOT A LOCAL ONE. CI installs core + dev + ai + codex-ai
 # only, deliberately (Kotak's official SDK declares pandas<3 and cannot
 # share the audited core environment), so it lacks the optional extras -- the
@@ -332,7 +338,7 @@ omit = [
 # Raising this is deliberate and one-way: only move it UP, and only after a CI
 # run shows real headroom. Lowering it to make a red build pass defeats the gate
 # -- fix the tests instead.
-fail_under = 77.0
+fail_under = 79.0
 precision = 1
 show_missing = true
 skip_covered = false

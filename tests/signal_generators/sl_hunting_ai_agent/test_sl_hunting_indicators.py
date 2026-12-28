@@ -147,18 +147,21 @@ def test_v6l_retrace_fade_needs_a_morning_low_and_a_middle_close():
     assert "middle" in block["reason"]
 
 
-def _v6m_frame(today_rows):
-    """Wednesday flat, Thursday down 1.5% and closing at its low, then today's 1-min bars."""
+def _v6m_frame(today_rows, today="2026-06-26"):
+    """Wednesday flat, Thursday down 1.5% and closing at its low, then today's 1-min bars.
+
+    `today` moves the last session away from Thursday 25 June, to put a break between.
+    """
     wed = _ohlc([(100, 100.5, 99.5, 100)], start="2026-06-24 09:15")
     thu = _ohlc([(100, 100.2, 99.5, 99.6), (99.6, 99.7, 98.5, 98.5)], start="2026-06-25 09:15")
-    ts = pd.date_range(start="2026-06-26 09:15", periods=len(today_rows), freq="1min")
-    today = pd.DataFrame({
+    ts = pd.date_range(start=f"{today} 09:15", periods=len(today_rows), freq="1min")
+    bars = pd.DataFrame({
         "timestamp": ts,
         "open": [r[0] for r in today_rows], "high": [r[1] for r in today_rows],
         "low": [r[2] for r in today_rows], "close": [r[3] for r in today_rows],
         "volume": [100] * len(today_rows),
     })
-    return pd.concat([wed, thu, today], ignore_index=True)
+    return pd.concat([wed, thu, bars], ignore_index=True)
 
 
 def test_v6m_selling_day_fade_is_active_from_0916_to_0922_on_a_flat_open():
@@ -177,6 +180,21 @@ def test_v6m_selling_day_fade_needs_a_flat_open():
     gap_down = pivot_and_levels(_v6m_frame([(97.5, 97.6, 97.3, 97.4)] * 3))["selling_day_fade"]
     assert gap_down["active"] is False
     assert gap_down["reason"] == "today's open is GAP_DOWN, not FLAT"
+
+
+def test_v6m_selling_day_fade_is_off_after_a_break_of_three_or_more_days():
+    """Narrowed 28 Dec: one holiday in between (2 days) still counts as the next day,
+    but a weekend (3) or a longer break (4) switches the block off for the session."""
+    bars = [(98.4, 98.6, 98.2, 98.4)] * 2  # the same FLAT open, ending at 09:16
+    one_holiday = pivot_and_levels(_v6m_frame(bars, today="2026-06-27"))["selling_day_fade"]
+    assert one_holiday["active"] is True
+    assert one_holiday["calendar_days_since_previous_session"] == 2
+    for day, days in (("2026-06-28", 3), ("2026-06-29", 4)):
+        block = pivot_and_levels(_v6m_frame(bars, today=day))["selling_day_fade"]
+        assert block["available"] is True
+        assert block["active"] is False
+        assert block["calendar_days_since_previous_session"] == days
+        assert block["reason"] == f"{days} calendar days since the last session: v6m needs an ordinary next day"
 
 
 # v6n: a FLAT open (98.6 against Thursday's 98.5 3:15 level) whose 09:15 candle closes
