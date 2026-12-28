@@ -6,6 +6,7 @@ import { startPolling } from "../../src/live/runner_poll.js";
 const reply = (status, body = {}, etag = null) => ({
   status, ok: status === 200, headers: { get: (name) => (name === "ETag" ? etag : null) }, json: async () => body,
 });
+/* Put the tab in front ("visible") or behind ("hidden"). */
 const setVisibility = (value) => {
   Object.defineProperty(document, "visibilityState", { value, configurable: true });
   document.dispatchEvent(new Event("visibilitychange"));

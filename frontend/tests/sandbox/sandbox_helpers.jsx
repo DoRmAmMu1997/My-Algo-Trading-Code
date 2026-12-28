@@ -54,6 +54,8 @@ function pretendServer() {
 /* One group of rules in the builder, such as "Long entry". */
 export const rules = (name) => within(screen.getByRole("group", { name }));
 
+/* Everything a test needs: the pretend server, a user who clicks and types, and short names
+ * for the usual steps. */
 export function setUp() {
   const server = pretendServer();
   const user = userEvent.setup();

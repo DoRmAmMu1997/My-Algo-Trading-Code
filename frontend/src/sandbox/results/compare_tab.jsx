@@ -6,6 +6,7 @@ import { Figure, Rupees } from "./figures.jsx";
 import { JobStatus } from "./job_status.jsx";
 import { LineChart } from "./line_chart.jsx";
 
+/* Whole rupees for the chart's axis, which takes text rather than a component. */
 const rupeeText = (value) => `${value < 0 ? "−" : ""}₹${Math.abs(Math.round(value)).toLocaleString("en-IN")}`;
 const ROWS = [
   ["Net profit", (head) => <Rupees value={head.net} signed />], ["Max drawdown", (head) => <Rupees value={head.max_drawdown} />],
@@ -16,6 +17,8 @@ const ROWS = [
   ["Losing months", (head) => `${head.losing_months} of ${head.months}`], ["Sharpe ratio", (head) => <Figure value={head.sharpe} />],
 ];
 
+/* The finished comparison: one line per strategy, the same figures side by side, and what
+ * weakens each result. */
 function Comparison({ strategies }) {
   const lines = useMemo(() => strategies.map((item, index) => ({
     /* Two strategies can share a name only if one was renamed since; the number keeps
@@ -49,11 +52,13 @@ function Comparison({ strategies }) {
   );
 }
 
+/* `saved` are the saved strategies and `limit` how many the server compares at once. */
 export function CompareTab({ job, saved, limit }) {
   const [chosen, setChosen] = useState([]);
   const [dates, setDates] = useState({ start: "", end: "" });
   const ids = chosen.filter((id) => saved.some((item) => item.id === id));
   if (saved.length < 2) return <p className="empty">Save at least two strategies to compare them here.</p>;
+  /* Tick or untick one strategy. */
   const toggle = (id) => setChosen(ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]);
 
   return (

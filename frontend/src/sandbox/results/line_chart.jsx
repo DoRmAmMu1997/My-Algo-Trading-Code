@@ -7,6 +7,9 @@ import { useEffect, useRef, useState } from "react";
 import { chartTheme } from "../../shared/chart_theme.js";
 import { dayText } from "./figures.jsx";
 
+/* `format` writes a value for the axis and the legend. `label` describes the chart for
+ * people who cannot see it. The chart is made anew when its lines change, which is seldom
+ * enough. */
 export function LineChart({ lines, height, format, label }) {
   const container = useRef(null);
   /* The day under the pointer and each line's value there; null when it is elsewhere. */

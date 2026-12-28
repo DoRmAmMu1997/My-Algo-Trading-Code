@@ -71,6 +71,8 @@ def test_the_lines_are_the_values_the_backtest_used(simulation):
 
 
 def test_an_oscillator_gets_one_pane_with_the_levels_the_rules_use():
+    """RSI above 65 needs the 65 drawn beside it."""
+
     k, d = (
         {"kind": "indicator", "id": "stochastic", "params": {"period": 14, "smooth": 3, "d": 3}, "line": line, "ago": 0}
         for line in ("k", "d")

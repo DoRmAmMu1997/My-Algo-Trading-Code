@@ -58,6 +58,8 @@ class FakeChart {
   titled(title) { return this.series.filter((item) => item.options.title === title); }
 }
 
+/* Stands in for the chart library: it draws nothing and remembers everything it was told,
+ * which is what the tests look at. */
 export function fakeChartLibrary() {
   const library = {
     charts: [],

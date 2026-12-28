@@ -64,6 +64,8 @@ function ShareBar({ total, largest }) {
   );
 }
 
+/* Nothing traded, nothing held and no real money: such a row is written dimmer. A row that
+ * could not be read is never idle, because its zeroes may be wrong. */
 const isIdle = (row) => !row.trades && !row.open_positions && !row.live_trading && row.snapshot_valid !== false;
 
 /* One row per strategy with its mode and result. `now` is the runner's time of day; `onAsk`

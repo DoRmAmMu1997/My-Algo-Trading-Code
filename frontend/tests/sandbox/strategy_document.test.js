@@ -1,3 +1,5 @@
+/* Changing a strategy document: nothing but the asked part changes, and it stays
+ * consistent. */
 import { describe, expect, it } from "vitest";
 import answers from "../fixtures/sandbox_answers.json";
 import {

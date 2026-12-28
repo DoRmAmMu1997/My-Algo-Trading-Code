@@ -9,6 +9,8 @@ import { Rupees } from "./figures.jsx";
 const ENTRY = "#dfe4ec";
 const EXIT = "#e8b13a";
 
+/* The index chart. Returns the function that takes it down again, which is what React's
+ * effects expect. */
 function drawIndex(container, chartData) {
   const chart = library.createChart(container, chartTheme(library));
   const candles = chart.addSeries(library.CandlestickSeries, CANDLE_COLORS, 0);
@@ -37,6 +39,7 @@ function drawIndex(container, chartData) {
   return () => chart.remove();
 }
 
+/* The option's own candles, with the price paid and the price received as dotted lines. */
 function drawOption(container, option) {
   const chart = library.createChart(container, chartTheme(library));
   const candles = chart.addSeries(library.CandlestickSeries, CANDLE_COLORS, 0);
@@ -50,6 +53,7 @@ function drawOption(container, option) {
   return () => chart.remove();
 }
 
+/* An empty box that `draw` fills with a chart. It is drawn again when `data` changes. */
 function Chart({ draw, data, height, label }) {
   const container = useRef(null);
   useEffect(() => draw(container.current, data), [draw, data]);

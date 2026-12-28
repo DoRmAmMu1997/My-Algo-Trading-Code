@@ -39,6 +39,8 @@ def answers() -> dict[str, Any]:
     document = cross_strategy(timeframe=5)
 
     def run(changed: dict[str, Any]) -> Any:
+        """Replay one document on those candles."""
+
         return simulate(parse_strategy(changed), candles)
 
     simulation = run(document)
@@ -69,6 +71,10 @@ def shape(value: Any) -> Any:
 
 
 def test_the_pages_sample_answers_have_todays_shape():
+    """If this fails, the server's answers changed. Look at the page, then write the file again as
+    described at the top.
+    """
+
     stored = json.loads(FIXTURE.read_text(encoding="utf-8"))
     today = json.loads(json.dumps(answers(), allow_nan=False))
     # The menus must match word for word: the page is tested on finding them by name.

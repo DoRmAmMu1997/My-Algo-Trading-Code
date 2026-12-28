@@ -1,3 +1,9 @@
+/* The left side of the Sandbox page: the whole strategy as a form.
+ *
+ * The parent holds the strategy as one plain document. Every control here asks for a
+ * changed copy of it and keeps nothing itself, except for rules that were switched off.
+ * Menus and limits come from the server's catalogue, so the page never offers something the
+ * server would refuse. */
 import { useState } from "react";
 import { Choice, Field, NumberInput, Section } from "../fields.jsx";
 import {
@@ -18,6 +24,8 @@ function yearsBefore(day, years) {
   return date.toISOString().slice(0, 10);
 }
 
+/* The strike menu, from deep in the money to far out of it. The numbers are what the server
+ * calls `steps`: positive is out of the money. */
 function strikeOptions(limit) {
   return Array.from({ length: 2 * limit + 1 }, (_, index) => {
     const steps = index - limit;
@@ -26,8 +34,10 @@ function strikeOptions(limit) {
   });
 }
 
+/* Which index, which candle size, and which days. */
 function MarketSection({ document, change, catalogue, onDocument }) {
   const { range } = catalogue.instruments.find((item) => item.id === document.instrument);
+  /* Set both ends of the period at once. An empty text means "no limit". */
   const dates = (start, end) => onDocument({ ...document, start, end });
   return (
     <Section title="Market">
@@ -60,6 +70,8 @@ function MarketSection({ document, change, catalogue, onDocument }) {
   );
 }
 
+/* What is bought or sold when a rule fires: the index itself, or a weekly option chosen by
+ * strike or by price. */
 function TradeSection({ document, change, catalogue, onDocument }) {
   const { trade } = document;
   const hasOptions = catalogue.instruments.find((item) => item.id === document.instrument).options;
@@ -95,17 +107,22 @@ function TradeSection({ document, change, catalogue, onDocument }) {
   );
 }
 
+/* "(buys a CE)" beside the side's name, because which option a long trade uses depends on
+ * whether options are bought or sold. */
 function optionWords(trade, side) {
   if (trade.kind === "index") return "";
   const right = (side === "long") === (trade.action === "BUY") ? "CE" : "PE";
   return ` (${trade.action === "BUY" ? "buys" : "sells"} a ${right})`;
 }
 
+/* The entry and exit rules of one direction. */
 function SideSection({ side, document, change, catalogue }) {
   /* Rules switched off are kept, so ticking the box again brings them back. */
   const [parked, setParked] = useState(null);
   const rules = document[side];
   const other = document[side === "long" ? "short" : "long"];
+  /* Switching a side on brings back its own rules, else the other side's turned around,
+   * else one example rule to start from. */
   function toggle(on) {
     if (!on) setParked(rules);
     change([side])(on ? parked ?? (other ? mirrored(other) : newSide(catalogue)) : null);
@@ -132,6 +149,7 @@ function SideSection({ side, document, change, catalogue }) {
   );
 }
 
+/* A stop, target or trailing stop: a box to switch it on, then how far and in which unit. */
 function DistanceField({ name, label, document, change }) {
   const distance = document[name];
   const units = document.trade.kind === "option" ? UNITS : UNITS.slice(0, 3);
@@ -151,8 +169,10 @@ function DistanceField({ name, label, document, change }) {
   );
 }
 
+/* When trades may open, and whether they are closed the same day. */
 function HoursSection({ document, change, onDocument }) {
   const { hours } = document;
+  /* A time box for one of the hours, limited to market hours. */
   const time = (name) => (
     <input type="time" min="09:15" max="15:30" value={hours[name]} onChange={({ target }) => change(["hours", name])(target.value)} />
   );
@@ -169,6 +189,7 @@ function HoursSection({ document, change, onDocument }) {
   );
 }
 
+/* How many lots, and whether the number grows with profit. */
 function SizeSection({ document, change }) {
   const { size } = document;
   return (
@@ -207,6 +228,8 @@ function SizeSection({ document, change }) {
   );
 }
 
+/* What every trade pays. Slippage is a share of the premium for options and index points
+ * otherwise, so only the one that counts is shown. */
 function CostSection({ document, change }) {
   const { costs, trade } = document;
   return (
@@ -229,6 +252,7 @@ function CostSection({ document, change }) {
 
 /* The whole strategy as a form. `onDocument` gets the next document on every change. */
 export function StrategyBuilder({ document, onDocument, catalogue }) {
+  /* `change(["size", "lots"])` gives a function that stores a new value at that place. */
   const change = (path) => (value) => onDocument(setAt(document, path, value));
   const shared = { document, change, catalogue, onDocument };
   return (

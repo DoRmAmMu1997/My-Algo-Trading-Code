@@ -113,6 +113,10 @@ class Workbench:
         return job.premiums
 
     def _load(self, spec: StrategySpec, job: Job) -> tuple[IndexCandles, PremiumStore | None]:
+        """Everything one strategy needs, loaded or taken from memory. Dates without any candle are
+        refused here.
+        """
+
         candles = self._load_candles(spec.instrument, job)
         # Said here, or the page would show a test without trades and blame the entry rules.
         tape = candles.tape
@@ -155,6 +159,8 @@ class Workbench:
         spec = parse_strategy(document)
 
         def work(job: Job) -> dict[str, Any]:
+            """One replay per setting, plus one for each half of the period."""
+
             # First, so that the progress line below is not replaced by "Opening ...".
             self._load(spec, job)
             return robustness.check(

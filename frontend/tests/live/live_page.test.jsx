@@ -19,6 +19,7 @@ let runner;
 let user;
 /* One beat of the page's own clock: the poll, and everything it sets off. */
 const beat = (seconds = 1) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000));
+/* Open the page on a pretend runner and wait for its first answer. */
 async function open(doc = stateDoc()) {
   runner = pretendRunner(doc);
   render(<LivePage />);

@@ -26,4 +26,5 @@ export const CANDLE_COLORS = {
 export const LINE_COLORS = ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b", "#0aac23", "#9887ef", "#eb6263"];
 /* For anything past the last of them: named in the legend, but not given a hue of its own. */
 export const SPARE_LINE_COLOR = "#8b94a3";
+/* The colour of line number `index`. */
 export const lineColor = (index) => LINE_COLORS[index] ?? SPARE_LINE_COLOR;

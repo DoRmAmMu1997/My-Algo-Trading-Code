@@ -15,7 +15,9 @@ trading**.
 The fourth surface, *where do I stand right now*, is the optional read-only
 dashboard: [`monitoring_dashboard.md`](monitoring_dashboard.md). It follows the
 same clause, more strictly — it is GET-only, loopback-only, and calls nothing
-that can reach a broker or move a risk gate.
+that can reach a broker or move a risk gate. Its header shows every open trade
+and how many strategies trade real money, and the browser tab shows the day's
+total, so both can be read without leaving another window.
 
 Every design choice here follows from that last clause. Reporting is
 best-effort, off the trading path, and a safe no-op when unconfigured.

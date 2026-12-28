@@ -76,7 +76,8 @@ whole.
 
 `index.json` holds a fingerprint of every source file's size and time. When it differs, new
 files are written under new names and the index switches last, because Windows does not allow
-replacing a file another sandbox has open.
+replacing a file another sandbox has open. A cache file that is missing or damaged is built again:
+they are large, and easy to delete by mistake.
 
 ## Addresses
 
@@ -93,6 +94,10 @@ Origin check, security headers and loopback-only bind.
 | `GET trade?id=&n=` | One trade's chart |
 | `POST save`, `POST delete` | Change saved strategies |
 
+Every request gets an answer. One that fails unexpectedly, on a full disk for example, is a 500 with
+one sentence for the page and the whole story in the sandbox window. Without an answer the page can
+only assume that the sandbox is not running, and it says so.
+
 ## The page
 
 `frontend/src/sandbox/`, built into `sandbox.html`, `sandbox.css` and `sandbox.js`.
@@ -107,7 +112,15 @@ Origin check, security headers and loopback-only bind.
 
 - **The server decides what is valid.** After each change the page asks `POST describe`. The
   answer is the strategy in words, or the reason it cannot run, which also switches off Run and
-  Save. The page repeats no rule of `strategy_spec.py`.
+  Save. The page repeats no rule of `strategy_spec.py`. When nobody answers, it asks again every two
+  seconds, so the buttons come back by themselves once the sandbox is started again.
+- **A result opens as a contract note** (`contract_note.jsx`, `waterfall.js`): profit before costs,
+  slippage, brokerage, charges, and what is left, each drawn as a step from the one before. That
+  is the question a backtest has to answer. Many ideas make points and lose money: EMA 10/25 with
+  ₹100 weekly calls earns ₹11,482 before costs and loses ₹52,082 after them. The costs are grey,
+  because red belongs to the result. Drawdown comes next, before every other figure.
+- **It can be used from the keyboard.** Ctrl+Enter runs the backtest from any field, and the arrow
+  keys move between the tabs.
 - **Results say when they are out of date.** They stay on screen while the strategy changes,
   under a line that says so.
 - **The strategy on screen survives a reload.** It is kept in the browser
@@ -120,7 +133,12 @@ Origin check, security headers and loopback-only bind.
 ## Traps worth remembering
 
 **A breakout level must leave the current candle out.** A close can never be above a high that
-already contains it. Donchian and "today so far" are therefore shifted by one candle.
+already contains it. Donchian and "today so far" are therefore shifted by one candle. The day's
+first candle has nothing before it and gets its own high and low.
+
+**Two threads use the same indicators.** The page draws a trade while a check fills the cache, and
+the cache is emptied when it is full. So `compute` returns the value it holds in its hand, and never
+looks into the cache a second time.
 
 **An unknown value must never read as a signal.** Comparing with NaN is always false, so rules
 are written as "is above", never as "is not below".

@@ -7,6 +7,7 @@ function flagClass(flag) {
   return flag === "STALE MARK" ? "flag warn" : "flag";
 }
 
+/* All warnings of one trade, side by side. */
 export function Flags({ flags }) {
   return (flags || []).map((flag) => <span key={flag} className={flagClass(flag)}>{flag}</span>);
 }

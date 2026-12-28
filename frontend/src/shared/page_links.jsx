@@ -5,6 +5,7 @@ const PAGES = [
   { id: "sandbox", label: "Sandbox", port: 8788, hint: "Start it with: python algo.py sandbox" },
 ];
 
+/* The current page is plain text; the other one is a link. */
 export function PageLinks({ current }) {
   return (
     <nav className="page-links" aria-label="Pages">

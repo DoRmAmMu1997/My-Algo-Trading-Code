@@ -1,3 +1,5 @@
+/* The drawing of the contract note, as plain numbers: every step has to start where the
+ * last one ended. */
 import { expect, it } from "vitest";
 import { waterfall } from "../../src/sandbox/results/waterfall.js";
 

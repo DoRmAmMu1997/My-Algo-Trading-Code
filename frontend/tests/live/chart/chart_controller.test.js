@@ -12,6 +12,7 @@ const minutes = (day, count, base = 100) => Array.from({ length: count }, (_, in
 const PREFS = {
   inst: "NIFTY", tf: "1", cpr: true, cprPD: true, cprRS1: false, cprRS3: false, vwap: true, stoch: true, indicators: [],
 };
+/* A CPR band whose levels are easy to recognise. */
 const levels = (pivot) => ({ pivot, bc: pivot - 1, tc: pivot + 1, prev_high: pivot + 9, prev_low: pivot - 9, r1: pivot + 5 });
 
 /* A pretend server: a table of address -> answer. A missing address is a 404 (null). */
@@ -35,6 +36,7 @@ const state = (instrument, version, bars) => ({
   [instrument]: { state: "OK", series_version: version, last_bar: bars[bars.length - 1], last_bar_5m: bars[bars.length - 1] },
 });
 const page = (bars, pages = 9) => ({ bars, pages });
+/* The address the page asks for an older slice of candles. */
 const historyUrl = (instrument, tf, number) => `/api/history?inst=${instrument}&tf=${tf}&page=${number}`;
 /* Lets every pending answer arrive and be drawn. */
 const settle = async () => {
@@ -47,6 +49,7 @@ const update = (changes, drawings = [], drawMode = "off") => {
   controller.update({ prefs: { ...PREFS, ...changes }, drawings, drawMode });
 };
 
+/* A controller on a pretend chart, with these settings and answers. */
 function build(changes = {}) {
   controller = createChartController({
     container, library, getJson: server.getJson, onView, onDrawings, onPlace,
@@ -428,6 +431,7 @@ describe("indicators from the menu", () => {
 describe("support and resistance", () => {
   const line = { uid: "l", kind: "line", prices: [900], color: "#ef5f5f", label: "R" };
   const zone = { uid: "z", kind: "zone", prices: [800, 700], color: "#35c46b" };
+  /* One mouse event at a height on the chart. */
   const mouse = (target, type, clientY) => target.dispatchEvent(new MouseEvent(type, { clientY, bubbles: true, cancelable: true }));
 
   beforeEach(async () => {

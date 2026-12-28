@@ -67,6 +67,14 @@ The indicator check against TA-Lib is split in two so that neither half can skip
 test keeps a committed file of TA-Lib values correct, and a Vitest test compares the page's
 indicators with that file.
 
+### 6. The move and the new look are separate changes
+
+The page first moved to React looking exactly as before, so it could be compared with the old one
+picture by picture. Its design was reworked afterwards, together with the sandbox page, on the same
+styles. What was decided there and why is in
+[the dashboard's design document](../lld/monitoring_dashboard.md#how-it-looks-and-why). Two limits
+came from this ADR: no font may be downloaded, and the page still sends nothing but the toggle.
+
 ## Options considered
 
 | Option | Verdict |
@@ -80,6 +88,8 @@ indicators with that file.
 
 - **Editing `dependencies/dashboard_assets/` by hand is always wrong.** The next build
   overwrites it, and CI refuses it.
+- **`frontend/` has fixed line endings** in `.gitattributes`. They end up in the built page, so a
+  Windows checkout would otherwise build a different one than CI.
 - **A package update needs a person.** Dependabot's pull request fails CI until somebody
   rebuilds the page and looks at it.
 - **The vendored chart library is gone.** The same version, 5.2.1, now comes from npm, with

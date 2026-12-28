@@ -194,6 +194,9 @@ One process, cooperating threads:
   intraday close -- those strategies are untouched, only the input WINDOW differs, and
   a test feeds an untruncated session through both to prove the algebra has not forked.
   See `docs/adr/0017`.
+  The chart fills the window, so the header carries what must not need a scroll: the totals, how many
+  strategies are live (red edge while any is) and a strip with every open trade (`open_strip.jsx`). The browser
+  tab shows the day's total (`tab_title.js`), marked when trades are unpriced and "Not updating" when frozen.
 - An **optional, opt-in position-group target monitor** (`GROUP_MONITOR_ENABLED`, default
   false; `docs/adr/0022`) watches the operator's CARRIED, hand-placed option-selling
   positions in a Zerodha/mStock account and **squares off a whole group with real
@@ -230,7 +233,9 @@ One process, cooperating threads:
   replay (`trade_simulator.py`) must match the slow twin in `tests/strategy_sandbox/slow_simulator.py` trade for
   trade, so change both together. Its indicators and option costs are the repository's own helpers. Results differ
   slightly from the replay backtests (full history instead of the workers' seven days); those stay the reference
-  for a strategy that may go live. Read `docs/lld/strategy_sandbox.md` first.
+  for a strategy that may go live. Three rules reviews found broken once: a level must be known one candle BEFORE
+  it can be crossed, a range of minutes is measured on 1-minute candles, and the overfitting check runs each half
+  of the period by itself. Read `docs/lld/strategy_sandbox.md` first.
 - Each entry/exit is published to a `queue.Queue` consumed by a single `TelegramMessageWorker`
   (best-effort alerts; never blocks trading). That same `publish_trade_event` choke point also
   mirrors every event into the **crash-durable session state** (`dependencies/session_state.py`,
@@ -496,7 +501,8 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   development tool only: `python -m nodeenv --node=lts .node_env` puts it in a git-ignored folder. The chart
   lives outside React in `chart_controller.js`. The live page may send one POST, in `live_toggle_api.js`.
   The two pages are built SEPARATELY (`src/live/`, `src/sandbox/`, common parts in `src/shared/`), so sandbox
-  work cannot change a byte of the page the runner serves. `frontend/tests/fixtures/sandbox_answers.json` holds
+  work cannot change a byte of the page the runner serves. Each colour has one job (green/red money, amber to
+  check, blue to press) and no font may be downloaded; the design rules head `src/shared/dashboard.css`. `frontend/tests/fixtures/sandbox_answers.json` holds
   real server answers for the page's tests; after changing an answer run
   `python tests/strategy_sandbox/test_sandbox_page_answers.py` to rewrite it.
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**

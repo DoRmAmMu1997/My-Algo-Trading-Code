@@ -45,14 +45,15 @@ The two pages are built separately, so a change in `src/sandbox/` cannot alter t
 
 | Folder | What it holds |
 |---|---|
-| `src/shared/` | How numbers are written, chart colours, the links between the pages, browser storage, styles |
+| `src/shared/` | Styles and chart colours, how numbers are written, browser storage, and the few parts both pages use |
 | `src/live/` | The live page: polling, tables, the live/paper toggle |
 | `src/live/chart/` | The chart. `chart_controller.js` drives the chart library; the other `.js` files are plain calculations |
 | `src/sandbox/` | The sandbox page. `builder/` is the left side, `results/` the right side |
 | `tests/` | One test file per source file or page, in the same folders |
 | `tests/fixtures/` | TA-Lib reference values and real sandbox answers, written by `tests/dependencies/test_dashboard_indicator_fixture.py` and `tests/strategy_sandbox/test_sandbox_page_answers.py` in the repository root |
 
-Three rules worth knowing before you change something:
+Four rules worth knowing before you change something:
+- Each colour has one job: green and red for money, amber for something to check, blue for something to press. The rest of the look is explained at the top of `src/shared/dashboard.css`.
 - A value nobody could work out is shown as a dash, never as 0.
 - Only `src/live/live_toggle_api.js` may send anything to the runner. A test enforces it.
 - File names are `snake_case`, as everywhere in this repository.

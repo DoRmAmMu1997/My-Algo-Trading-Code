@@ -3,6 +3,7 @@ import { Rupees } from "./figures.jsx";
 /* From profit before costs to what is left. */
 export function CostsTab({ report }) {
   const { charges, unit, headline } = report;
+  /* An amount per priced trade, or null when there was none. */
   const each = (value) => (headline.priced ? value / headline.priced : null);
   const rows = [
     ["Profit before costs", charges.gross, true], ["Slippage", -charges.slippage], ["Brokerage", -charges.brokerage],

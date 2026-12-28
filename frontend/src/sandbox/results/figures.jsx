@@ -17,6 +17,7 @@ export function Thousands({ value }) {
   return <span className={toneOf(value)}>{text}</span>;
 }
 
+/* Any other number, with Indian digit grouping. `signed` colours it like money. */
 export function Figure({ value, digits = 2, suffix = "", signed = false }) {
   if (isMissing(value)) return <Dash />;
   const text = `${value < 0 ? "−" : signed && value > 0 ? "+" : ""}${Math.abs(value).toLocaleString("en-IN", {
@@ -25,6 +26,7 @@ export function Figure({ value, digits = 2, suffix = "", signed = false }) {
   return signed ? <span className={toneOf(value)}>{text}</span> : text;
 }
 
+/* Green for a gain, red for a loss, neither for zero. */
 export function toneOf(value) {
   return value > 0 ? "pos" : value < 0 ? "neg" : "";
 }

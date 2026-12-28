@@ -1,3 +1,5 @@
+/* The right side of the Sandbox page: what is being tested, the result, and one tab per way
+ * of looking at it. */
 import { useState } from "react";
 import { plural } from "../../shared/values.jsx";
 import { sameStrategy } from "../strategy_document.js";
@@ -38,6 +40,8 @@ function Vitals({ head }) {
   );
 }
 
+/* The head of the last result. It is dimmed while the next one is being worked out, and
+ * says so when the strategy has changed since. */
 function RunResult({ job, document }) {
   const report = job.result;
   const changed = !sameStrategy(job.resultFor.strategy, document);
@@ -87,6 +91,8 @@ function NothingYet({ starters, onStarter }) {
 
 /* A tab bar is one stop for the Tab key, and the arrow keys move inside it. */
 function TabBar({ tab, onTab }) {
+  /* Arrow keys go to the neighbouring tab, around the ends as well. Home and End go to the
+   * first and the last. */
   function move(event) {
     const at = TABS.findIndex(([id]) => id === tab);
     const to = { ArrowRight: at + 1, ArrowLeft: at - 1, Home: 0, End: TABS.length - 1 }[event.key];

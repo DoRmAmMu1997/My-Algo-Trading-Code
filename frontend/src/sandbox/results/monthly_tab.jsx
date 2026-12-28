@@ -1,7 +1,10 @@
+/* Net profit by year and month. The tint makes good and bad stretches visible at once. */
 import { Thousands, tint } from "./figures.jsx";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
+/* The tint is measured against the largest single month, so one table can be read against
+ * itself but not against another strategy's. */
 export function MonthlyTab({ report }) {
   const largest = Math.max(...report.monthly.flatMap((row) => row.months.map((value) => Math.abs(value ?? 0))));
   return (

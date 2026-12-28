@@ -1,3 +1,5 @@
+/* Every trade as a table that can be sorted, a page at a time. A click shows the trade on a
+ * chart. */
 import { useMemo, useState } from "react";
 import { Text, plural } from "../../shared/values.jsx";
 import { Figure, Rupees } from "./figures.jsx";
@@ -19,6 +21,8 @@ function compare(first, second, column, direction) {
   return (a < b ? -1 : a > b ? 1 : 0) * direction;
 }
 
+/* What one column shows for one trade. A price that was missing, old or estimated is marked
+ * beside the result it affects. */
 function cell(trade, column) {
   if (column === "net") {
     return trade.mark === "unpriced" ? <span className="flag warn" title="No option price was recorded">NO PRICE</span> : (
@@ -35,6 +39,7 @@ function cell(trade, column) {
   return TEXT_COLUMNS.has(column) || column === "lots" ? <Text value={trade[column]} /> : <Figure value={trade[column]} />;
 }
 
+/* `runId` names the run on the server, which draws the chart of a single trade. */
 export function TradesTab({ report, runId }) {
   const [order, setOrder] = useState({ column: "n", direction: 1 });
   const [page, setPage] = useState(0);
@@ -50,6 +55,7 @@ export function TradesTab({ report, runId }) {
   const pages = Math.max(1, Math.ceil(sorted.length / PAGE));
   const shown = sorted.slice(page * PAGE, (page + 1) * PAGE);
 
+  /* Sort by a column, or turn the order around when it is that column already. */
   function sortBy(column) {
     setOrder({ column, direction: order.column === column ? -order.direction : 1 });
     setPage(0);

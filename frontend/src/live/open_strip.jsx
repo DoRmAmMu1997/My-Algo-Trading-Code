@@ -5,6 +5,8 @@
 import { Money, Text } from "../shared/values.jsx";
 import { Flags } from "./flags.jsx";
 
+/* One trade: strategy, contract, running profit and warnings. A profit nobody could work
+ * out is a dash, with the reason beside it. */
 function StripTrade({ trade }) {
   const legs = trade.legs || [];
   return (

@@ -5,8 +5,10 @@ import { sameStrategy } from "../strategy_document.js";
 import { Figure, Rupees, Thousands, dayText, tint } from "./figures.jsx";
 import { JobStatus } from "./job_status.jsx";
 
+/* The values of one setting pair as text: "10 / 25". */
 const listed = (values) => values.map((value) => value.toLocaleString("en-IN")).join(" / ");
 
+/* One cell per combination. With a single setting the grid has one row and no row title. */
 function Grid({ result }) {
   const [rows, columns] = result.settings.length === 2
     ? result.settings : [{ label: "", values: [null] }, result.settings[0]];
@@ -44,6 +46,8 @@ function Grid({ result }) {
   );
 }
 
+/* The user's own setting before and after the middle of the period, and how the best of the
+ * first half did in the second. */
 function Halves({ result }) {
   const mine = result.cells[result.current];
   const best = result.best_first_half;

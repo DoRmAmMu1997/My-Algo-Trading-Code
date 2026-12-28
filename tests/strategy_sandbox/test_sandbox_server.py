@@ -143,6 +143,8 @@ def test_the_check_runs_and_reports_its_grid(client):
     ],
 )
 def test_dates_without_candles_are_refused_with_the_dates_that_have_them(client, dates):
+    """An empty result would look as if the rules had never fired."""
+
     strategy = cross_strategy(timeframe=5, **dates)
     for name, body in (("run", {}), ("check", {"settings": ["ema.period=10"]})):
         _status, reply = client.post(name, {"strategy": strategy, **body})
@@ -154,6 +156,8 @@ def test_dates_without_candles_are_refused_with_the_dates_that_have_them(client,
 
 
 def test_one_day_is_enough_to_test(client):
+    """The last day of the download is a day like any other."""
+
     strategy = cross_strategy(timeframe=5, start="2026-01-20", end="2026-01-20")
     _status, reply = client.post("run", {"strategy": strategy})
     assert client.finished(reply["job"])["state"] == "done"

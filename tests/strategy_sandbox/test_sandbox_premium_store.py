@@ -72,6 +72,8 @@ def test_a_minute_without_a_print_uses_the_last_one_and_says_so(store, minutes):
 
 @pytest.mark.parametrize("contract", [Contract("CE", THURSDAY, 50), Contract("PE", date(2031, 12, 31), 99_950)])
 def test_the_quick_key_is_the_shared_one(contract):
+    """The faster version must give the very same number, or lookups would silently find nothing."""
+
     for session, minute in ((0, 0), (4_000, 555), (9_999, 929)):
         shared = _key(int(contract.right == "PE"), day_offset(contract.expiry), contract.strike // 50, session, minute)
         assert one_key(contract, session, minute) == int(shared)

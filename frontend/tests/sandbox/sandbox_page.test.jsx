@@ -1,3 +1,5 @@
+/* The Sandbox page as a whole: opening it, running a strategy, and keeping saved ones apart
+ * from unsaved work. */
 import { render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DRAFT_KEY, SandboxPage } from "../../src/sandbox/sandbox_page.jsx";
@@ -113,6 +115,18 @@ describe("running it", () => {
     const before = server.sent.filter((item) => item.name === "run").length;
     await user.keyboard("{Control>}{Enter}{/Control}");
     expect(server.sent.filter((item) => item.name === "run")).toHaveLength(before);
+  });
+
+  it("carries on by itself once a stopped sandbox is running again", async () => {
+    await open();
+    server.down = true;
+    await fill(screen.getByRole("spinbutton", { name: "Lots" }), "2");
+    expect(await screen.findByRole("alert")).toHaveTextContent("Start it again with: python algo.py sandbox");
+    expect(button("Run backtest")).toBeDisabled();
+    server.down = false;
+    /* Nothing on the page is touched here: the user is in the terminal, starting it. */
+    await waitFor(() => expect(button("Run backtest")).toBeEnabled(), { timeout: 4000 });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("folds the strategy's description away once there is a result, and opens it on a click", async () => {

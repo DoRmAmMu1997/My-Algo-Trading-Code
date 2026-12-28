@@ -5,8 +5,11 @@
 import { Rupees } from "./figures.jsx";
 import { waterfall } from "./waterfall.js";
 
+/* The colour of a bar: green or red for a result, grey for a cost. */
 const tone = ({ total, value }) => (!total ? "cost" : value < 0 ? "loss" : "gain");
 
+/* `charges` is the server's sum. Below 640 pixels the stylesheet stacks the steps and
+ * leaves the drawing out. */
 export function ContractNote({ charges }) {
   const { zero, steps } = waterfall(charges);
   return (

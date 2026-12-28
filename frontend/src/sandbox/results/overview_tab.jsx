@@ -1,3 +1,5 @@
+/* The first tab: the account over time, more figures, and the result by year, direction and
+ * way of closing. */
 import { useMemo, useState } from "react";
 import { Switch } from "../../shared/switch.jsx";
 import { LINE_COLORS } from "../../shared/chart_theme.js";
@@ -5,10 +7,13 @@ import { Dash, plural } from "../../shared/values.jsx";
 import { Figure, Rupees, dayText } from "./figures.jsx";
 import { LineChart } from "./line_chart.jsx";
 
+/* Whole rupees and whole points, as text for the chart's axis. */
 const rupeeText = (value) => `${value < 0 ? "−" : ""}₹${Math.abs(Math.round(value)).toLocaleString("en-IN")}`;
 const pointText = (value) => Math.round(value).toLocaleString("en-IN");
 const DRAWDOWN = "#eb6263";
 
+/* Net profit with the fall from its best below it, or the index points alone. Without a
+ * priced trade there are only points. */
 function AccountChart({ curve, priced }) {
   const [unit, setUnit] = useState(priced ? "rupees" : "points");
   const lines = useMemo(() => {
@@ -31,6 +36,7 @@ function AccountChart({ curve, priced }) {
   );
 }
 
+/* The same five figures for each group of trades. */
 function GroupTable({ title, rows }) {
   return (
     <div className="scroll">
@@ -58,6 +64,7 @@ function GroupTable({ title, rows }) {
   );
 }
 
+/* A holding time in the unit a person would use. */
 function held(minutes) {
   if (minutes === null) return <Dash />;
   if (minutes < 120) return plural(minutes, "minute");
@@ -65,6 +72,7 @@ function held(minutes) {
   return minutes < 375 ? `${(minutes / 60).toFixed(1)} hours` : `${(minutes / 375).toFixed(1)} trading days`;
 }
 
+/* Everything that did not fit at the top of the page. */
 function MoreFigures({ head }) {
   const spell = head.drawdown_spell;
   const rows = [
@@ -91,6 +99,7 @@ function MoreFigures({ head }) {
   );
 }
 
+/* Put together from the server's report. Nothing is calculated here. */
 export function OverviewTab({ report }) {
   return (
     <>

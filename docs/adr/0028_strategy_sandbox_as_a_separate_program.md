@@ -56,6 +56,9 @@ A trade without an option price keeps its index points, has no rupees, and is co
 screen. When an index move takes a held strike outside the recorded range, its exit is
 estimated, marked and counted. The overfitting check reports counts and ranks, never "safe".
 
+The two halves of that check are two separate runs. A trade held across the middle is closed at the
+end of the first half, so later prices cannot help to choose the setting that looks best there.
+
 ## Options considered
 
 | Option | Verdict |
@@ -67,6 +70,9 @@ estimated, marked and counted. The overfitting check reports counts and ranks, n
 | Let the user type Python rules | Rejected. A web page that runs whatever it is sent is a risk even on one computer. |
 
 ## Consequences
+
+- **The page leads with what is left after costs**, not with points or with the win rate. An idea
+  that earns points and loses money is the most common result, and the easiest one to misread.
 
 - **Results differ slightly from the other backtests.** The live workers see seven days of
   candles, and the sandbox uses all of them, so a long average has a different start. For a

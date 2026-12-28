@@ -3,6 +3,7 @@ import { ask, send } from "./sandbox_api.js";
 
 const FIRST_LOOK_MS = 120;
 const NEXT_LOOK_MS = 400;
+/* Wait, without blocking the page. */
 const pause = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
 
 /* Runs one background job on the server and follows it.
@@ -17,6 +18,8 @@ export function useJob() {
   const ticket = useRef(null);
   useEffect(() => () => { ticket.current = null; }, []);
 
+  /* Start a job and follow it to its end. `name` is "run", "check" or "compare", and `body`
+   * what the server gets. */
   const start = useCallback(async (name, body) => {
     const mine = { id: null, cancelled: false };
     ticket.current = mine;
@@ -40,6 +43,7 @@ export function useJob() {
     }
   }, []);
 
+  /* Ask the server to stop. The state changes when the job has really ended. */
   const cancel = useCallback(() => {
     const mine = ticket.current;
     if (!mine) return;

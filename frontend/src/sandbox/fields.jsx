@@ -33,6 +33,7 @@ export function Field({ label, hint, children }) {
   );
 }
 
+/* A titled part of the form. */
 export function Section({ title, children }) {
   return <fieldset className="section"><legend>{title}</legend>{children}</fieldset>;
 }

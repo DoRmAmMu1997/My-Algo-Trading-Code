@@ -8,6 +8,7 @@ import {
   OPERATORS, PRICES, isAlone, newRule, operandChoice, operandFor, setAt, withOperator,
 } from "../strategy_document.js";
 
+/* The menu "now, 1 candle ago, 2 candles ago, ..." up to the server's limit. */
 function agoOptions(limit) {
   return Array.from({ length: limit + 1 }, (_, count) => [count, count === 0 ? "now" : `${count} candle${count > 1 ? "s" : ""} ago`]);
 }
@@ -53,6 +54,8 @@ function OperandWords({ operand, onChange, catalogue, name }) {
   );
 }
 
+/* One comparison: left side, verb, right side, and a button to remove it. "Is rising" looks
+ * at one value alone, so it has no right side. */
 function Rule({ rule, onChange, onRemove, catalogue, name }) {
   return (
     <>

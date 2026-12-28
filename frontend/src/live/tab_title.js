@@ -5,10 +5,14 @@ import { isMissing, moneyText } from "../shared/values.jsx";
 
 const NAME = "Algo Runner";
 
+/* `liveness` is "ok", "stale" or "dead", as in the header. */
 export function tabTitle(doc, liveness) {
   if (liveness === "stale" || liveness === "dead") return `Not updating | ${NAME}`;
   if (!doc) return `${NAME} — Live`;
-  const total = (doc.totals || {}).total;
+  const { total, unpriced_strategies: unpriced } = doc.totals || {};
+  /* Without a price for every open trade the total is a partial sum. The header says so,
+   * and in a tab it matters more, because nothing else is there to say it. */
+  const missing = unpriced ? ` (${unpriced} unpriced)` : "";
   const mode = (doc.session || {}).any_live ? "LIVE " : "";
-  return `${mode}${isMissing(total) ? "—" : moneyText(total)} | ${NAME}`;
+  return `${mode}${isMissing(total) ? "—" : moneyText(total)}${missing} | ${NAME}`;
 }

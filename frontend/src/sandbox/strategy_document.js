@@ -14,6 +14,7 @@ const OPPOSITE = {
   crosses_above: "crosses_below", crosses_below: "crosses_above", above: "below", below: "above",
   rising: "falling", falling: "rising",
 };
+/* Whether a comparison looks at one value alone, like "is rising". */
 export const isAlone = (op) => OPERATORS.find((item) => item.id === op)?.alone === true;
 
 export const PRICES = [["open", "Open"], ["high", "High"], ["low", "Low"], ["close", "Close"]];
@@ -36,6 +37,7 @@ export function operandChoice(operand) {
   return operand.kind === "price" ? `price:${operand.field}` : operand.id;
 }
 
+/* A fresh side of a rule for that choice, with the indicator's usual settings. */
 export function operandFor(choice, catalogue) {
   if (choice === "number") return { kind: "number", value: 50 };
   if (choice.startsWith("price:")) return { kind: "price", field: choice.slice(6), ago: 0 };
@@ -46,6 +48,8 @@ export function operandFor(choice, catalogue) {
   };
 }
 
+/* The rule a new line starts with: close crosses above EMA. A complete rule, so the
+ * strategy stays valid. */
 export function newRule(catalogue) {
   return { left: operandFor("price:close", catalogue), op: "crosses_above", right: operandFor("ema", catalogue) };
 }
@@ -55,6 +59,7 @@ export function withOperator(rule, op, catalogue) {
   return { ...rule, op, right: isAlone(op) ? null : rule.right ?? operandFor("number", catalogue) };
 }
 
+/* The rules a side starts with when there is nothing to copy. */
 export function newSide(catalogue) {
   return { entry: { match: "all", conditions: [newRule(catalogue)] }, exit: { match: "any", conditions: [] } };
 }
@@ -77,6 +82,8 @@ export function withTrade(document, trade) {
 export const INDEX_TRADE = { kind: "index" };
 export const OPTION_TRADE = { kind: "option", action: "BUY", pick: "strike", steps: 0, premium: 100, expiry_day: "next" };
 
+/* Change the index, and with it the lot size. An index without option history goes back to
+ * index points. */
 export function withInstrument(document, id, catalogue) {
   const instrument = catalogue.instruments.find((item) => item.id === id);
   const next = { ...document, instrument: id, size: { ...document.size, lot_size: instrument.lot_size } };
@@ -88,12 +95,15 @@ export function withHold(document, hold) {
   return { ...document, hours: HOURS[hold] };
 }
 
+/* The same value with the keys of every object in alphabetical order. */
 function sorted(value) {
   if (Array.isArray(value)) return value.map(sorted);
   if (value === null || typeof value !== "object") return value;
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sorted(value[key])]));
 }
 
+/* Whether two documents say the same. The order of their fields does not count: a saved
+ * file may hold them in another one. */
 export function sameStrategy(first, second) {
   return JSON.stringify(sorted(first)) === JSON.stringify(sorted(second));
 }

@@ -53,5 +53,8 @@ export default defineConfig(({ mode }) => ({
     include: ["tests/**/*.test.{js,jsx}"],
     setupFiles: ["tests/setup.js"],
     restoreMocks: true,
+    /* Longer than one wait for something to appear (tests/setup.js), or that limit could
+     * never be reached. */
+    testTimeout: 20_000,
   },
 }));
