@@ -16,15 +16,15 @@ OVERNIGHT = {"hold": "overnight", "first_entry": "09:15", "last_entry": "15:30",
 def minute_frame(days: list[str], *, seed: int = 7, base: float = 24_000.0) -> pd.DataFrame:
     """Full 09:15-15:29 sessions of 1-minute candles that wander like a real index."""
 
-    random = np.random.default_rng(seed)
+    noise = np.random.default_rng(seed)
     parts, price = [], base
     for day in days:
         stamps = pd.date_range(f"{day} 09:15", periods=375, freq="min")
-        price += random.normal(0, 40)  # the overnight gap
-        close = price + np.cumsum(random.normal(0, 6, 375))
-        open_ = np.concatenate([[price], close[:-1]]) + random.normal(0, 1, 375)
-        high = np.maximum(open_, close) + random.uniform(0, 5, 375)
-        low = np.minimum(open_, close) - random.uniform(0, 5, 375)
+        price += noise.normal(0, 40)  # the overnight gap
+        close = price + np.cumsum(noise.normal(0, 6, 375))
+        open_ = np.concatenate([[price], close[:-1]]) + noise.normal(0, 1, 375)
+        high = np.maximum(open_, close) + noise.uniform(0, 5, 375)
+        low = np.minimum(open_, close) - noise.uniform(0, 5, 375)
         parts.append(pd.DataFrame({"timestamp": stamps, "open": open_, "high": high, "low": low, "close": close}))
         price = close[-1]
     frame = pd.concat(parts, ignore_index=True)

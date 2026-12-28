@@ -98,7 +98,8 @@ def test_the_fast_replay_makes_exactly_the_trades_of_the_slow_one():
     evening = minute_frame(["2026-01-15"], base=24_050).iloc[270:330]
     frame = pd.concat([frame.drop(index=[40, 41, 700, 1499, 1500]), evening], ignore_index=True)
     candles = IndexCandles(frame)
-    random_, reasons = random.Random(11), Counter()
+    random_ = random.Random(11)  # nosec B311 - picks test strategies, guards nothing
+    reasons = Counter()
     for attempt in range(150):
         changes = _random_strategy(random_)
         spec = parse_strategy(cross_strategy(**changes))
