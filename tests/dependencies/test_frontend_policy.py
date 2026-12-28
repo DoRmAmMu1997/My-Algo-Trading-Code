@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 import pytest
@@ -76,16 +77,48 @@ def test_every_built_file_is_served_and_every_served_file_is_built():
     assert built == live | sandbox | {"third_party_licenses.md"}
 
 
+class _Scripts(HTMLParser):
+    """Reads a page the way a browser does and keeps every script: its attributes and its text."""
+
+    def __init__(self, html: str) -> None:
+        super().__init__()
+        self.found: list[tuple[dict[str, str | None], str]] = []
+        self._open = False
+        self.feed(html)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "script":
+            self._open = True
+            self.found.append((dict(attrs), ""))
+
+    def handle_endtag(self, tag):
+        if tag == "script":
+            self._open = False
+
+    def handle_data(self, data):
+        if self._open:
+            attributes, text = self.found[-1]
+            self.found[-1] = (attributes, text + data)
+
+
+def test_scripts_are_found_however_they_are_written():
+    """The check below is only as good as this reader, so an odd spelling must not hide one."""
+
+    page = "<SCRIPT Src='/a.js'></SCRIPT ><script\n>alert(1)</script\t>"
+    assert _Scripts(page).found == [({"src": "/a.js"}, ""), ({}, "alert(1)")]
+
+
 @pytest.mark.parametrize("page", ["index.html", "sandbox.html"])
 def test_the_built_page_loads_nothing_the_security_headers_would_block(page):
     """`script-src 'self'` stops inline scripts and every other website's files."""
 
     html = (ASSETS_DIR / page).read_text(encoding="utf-8")
-    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.DOTALL)
+    scripts = _Scripts(html).found
     assert scripts, "the built page loads no script"
     for attributes, inline in scripts:
         assert inline.strip() == "", "an inline script would be blocked"
-        assert re.search(r'src="(/[^"/][^"]*)"', attributes), attributes
+        assert re.match(r"/[^/]", attributes.get("src") or ""), attributes
     assert "http" not in html
 
 
