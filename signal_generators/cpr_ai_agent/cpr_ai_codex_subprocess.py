@@ -88,6 +88,11 @@ def build_isolated_thread_config(snapshot_path: str, python_executable: str = sy
             "tool_search": False,
             "unified_exec": False,
         },
+        # ``features.multi_agent`` above only switches off Codex's older sub-agent
+        # system. The model catalogue puts gpt-5.6-terra on the newer one, which
+        # ignores that flag, so without this line the child is offered
+        # ``spawn_agent`` and its companions.
+        "agents": {"enabled": False},
         "web_search": "disabled",
         "shell_environment_policy": {"inherit": "none"},
         "mcp_servers": {
