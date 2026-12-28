@@ -21,13 +21,13 @@ import numpy as np
 import pandas as pd
 import talib
 
-from strategy_sandbox.candle_store import Bars
+from strategy_sandbox.candle_store import MARKET_OPEN, Bars
 
 # isort: split
 # Bare names: `strategy_sandbox/__init__.py` puts the strategies' folders on the import path.
 import misc_strategy_common as shared
 from cpr_strategy_logic import _add_daily_cpr
-from regime_common import attach_opening_range, attach_session_vwap
+from regime_common import attach_session_vwap
 
 Params = Mapping[str, float]
 Lines = Mapping[str, "np.ndarray | pd.Series"]
@@ -383,8 +383,22 @@ def _cpr(bars: Bars, _p: Params) -> Lines:
 
 
 def _opening_range(bars: Bars, p: Params) -> Lines:
-    frame = attach_opening_range(bars.frame, int(p["minutes"]))
-    return {"high": frame["or_high"], "low": frame["or_low"]}
+    """High and low of the session's first minutes, the same on every candle size.
+
+    Measured on the 1-minute candles. The live helper (`attach_opening_range`) counts whole
+    candles, so on 60-minute ones its 15-minute range would hold the first hour. Where the
+    candles fit into the range, both give the same values; a test compares them.
+    """
+
+    minutes = int(p["minutes"])
+    ends, tape = MARKET_OPEN + minutes, bars.tape
+    opening = tape.minute < ends
+    by_day = pd.DataFrame({"high": tape.high[opening], "low": tape.low[opening]}).groupby(tape.session[opening])
+    # A missing minute may have held the high, so that day has no range.
+    ranges = by_day.agg({"high": "max", "low": "min"})[by_day.size() == minutes].reindex(bars.session)
+    # A candle that ends with the range is part of it. The first later one can break it.
+    finished = bars.decision_minute > ends
+    return {name: ranges[name].where(finished) for name in ("high", "low")}
 
 
 _add(

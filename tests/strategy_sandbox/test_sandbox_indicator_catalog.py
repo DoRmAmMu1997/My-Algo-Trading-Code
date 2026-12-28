@@ -11,6 +11,7 @@ from strategy_sandbox.indicator_catalog import CATALOG, compute, defaults
 
 # isort: split
 import misc_strategy_common as strategies_own
+from regime_common import attach_opening_range
 
 
 @pytest.fixture(scope="module")
@@ -18,8 +19,9 @@ def candles(wandering_minutes):
     return IndexCandles(wandering_minutes)
 
 
+@pytest.mark.parametrize("size", [5, 60])
 @pytest.mark.parametrize("indicator", sorted(CATALOG))
-def test_no_value_ever_changes_when_later_candles_arrive(wandering_minutes, indicator):
+def test_no_value_ever_changes_when_later_candles_arrive(wandering_minutes, indicator, size):
     """The rule that makes a backtest honest: nothing may see the future.
 
     Each indicator is computed on the full history and again on a history cut in the
@@ -27,8 +29,8 @@ def test_no_value_ever_changes_when_later_candles_arrive(wandering_minutes, indi
     """
 
     cut = 375 * 21 + 140  # 21 whole sessions plus part of the next
-    whole = IndexCandles(wandering_minutes).bars(5)
-    partial = IndexCandles(wandering_minutes.iloc[:cut].reset_index(drop=True)).bars(5)
+    whole = IndexCandles(wandering_minutes).bars(size)
+    partial = IndexCandles(wandering_minutes.iloc[:cut].reset_index(drop=True)).bars(size)
     known = len(partial.frame)
     for name, values in compute(partial, indicator, defaults(indicator)).items():
         full = compute(whole, indicator, defaults(indicator))[name]
@@ -61,12 +63,40 @@ def test_yesterdays_levels_come_from_the_whole_previous_session(candles, wanderi
     assert np.isnan(cpr["pivot"][: second_day[0]]).all(), "the first day has no yesterday"
 
 
-def test_the_opening_range_is_unknown_until_it_is_finished(candles):
-    bars = candles.bars(5)
+@pytest.mark.parametrize("minutes", [15, 20])
+@pytest.mark.parametrize("size", [1, 5, 15, 30, 60])
+def test_the_opening_range_is_the_same_on_every_candle_size(candles, wandering_minutes, size, minutes):
+    """Fifteen minutes are fifteen minutes, also on a chart whose first candle lasts an hour."""
+
+    bars = candles.bars(size)
     day = np.flatnonzero(bars.session == bars.session[-1])
-    high = compute(bars, "opening_range", {"minutes": 15})["high"][day]
-    assert np.isnan(high[:3]).all()
-    assert (high[3:] == bars.frame["high"].to_numpy()[day[:3]].max()).all()
+    found = {name: values[day] for name, values in compute(bars, "opening_range", {"minutes": minutes}).items()}
+    opening = wandering_minutes.iloc[-375:].iloc[:minutes]
+    finished = bars.decision_minute[day] > 9 * 60 + 15 + minutes
+    assert finished.any()
+    for name, expected in (("high", opening["high"].max()), ("low", opening["low"].min())):
+        assert (found[name][finished] == expected).all()
+        assert np.isnan(found[name][~finished]).all(), "a range still being built must stay unknown"
+
+
+def test_the_opening_range_is_the_live_strategies_own_where_theirs_is_exact(candles):
+    """Their helper counts whole candles, which is exact when the candles fit into the range."""
+
+    bars = candles.bars(5)
+    own = attach_opening_range(bars.frame, 15)
+    found = compute(bars, "opening_range", {"minutes": 15})
+    np.testing.assert_array_equal(found["high"], own["or_high"])
+    np.testing.assert_array_equal(found["low"], own["or_low"])
+
+
+def test_a_day_with_a_missing_opening_minute_has_no_opening_range(wandering_minutes):
+    """The missing minute may have held the high. It must not move the range along either."""
+
+    bars = IndexCandles(wandering_minutes.drop(index=[375 + 4]).reset_index(drop=True)).bars(5)
+    high = compute(bars, "opening_range", {"minutes": 15})["high"]
+    first, second, third = np.unique(bars.session)[:3]
+    assert np.isnan(high[bars.session == second]).all()
+    assert np.isfinite(high[bars.session == first]).any() and np.isfinite(high[bars.session == third]).any()
 
 
 def test_breakout_levels_leave_out_the_current_candle(candles):

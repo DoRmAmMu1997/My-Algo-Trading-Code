@@ -127,6 +127,14 @@ are written as "is above", never as "is not below".
 
 **A cross needs both candles.** Without the previous one, "crosses above" is just "is above".
 
+**A range of minutes needs minutes.** The opening range is measured on the 1-minute candles. Taken
+from the strategy's own candles, a 15-minute range on a 60-minute chart was the high of the first
+hour, and one missing minute moved it along by a candle.
+
+**A half must not know what comes after it.** The overfitting check runs each half by itself.
+Sorting the trades of one long run by their entry day looks the same, until a trade is held across
+the middle: its whole result, made with later prices, then helped to choose the first half's best.
+
 **A setting usually appears twice.** EMA 10 is in the entry and in the exit. The overfitting
 check changes both, or it would test a different idea.
 
