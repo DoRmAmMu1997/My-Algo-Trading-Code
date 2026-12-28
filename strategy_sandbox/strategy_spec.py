@@ -159,6 +159,10 @@ def _section(value: Any, where: str, fields: Sequence[str]) -> Mapping[str, Any]
 
 
 def _number(value: Any, label: str, low: float, high: float, *, whole: bool = False) -> float:
+    """A number between ``low`` and ``high``. ``whole`` also refuses 10.5. ``label`` starts the
+    refusal, so it should read like the field's name on the page.
+    """
+
     try:
         usable = isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
     except OverflowError:  # a whole number with hundreds of digits
@@ -173,6 +177,8 @@ def _number(value: Any, label: str, low: float, high: float, *, whole: bool = Fa
 
 
 def _choice(value: Any, label: str, options: Sequence[Any]) -> Any:
+    """One of a few fixed values."""
+
     # `True` equals 1 in Python, so a boolean would pass for the 1-minute timeframe.
     if isinstance(value, bool) or value not in options:
         raise SpecError(f"{label} must be one of: {', '.join(map(str, options))}.")
@@ -180,6 +186,8 @@ def _choice(value: Any, label: str, options: Sequence[Any]) -> Any:
 
 
 def _date(value: Any, label: str) -> date | None:
+    """A day written as 2026-01-05. Empty means no limit, so it gives None."""
+
     if value in ("", None):
         return None
     try:
@@ -189,6 +197,8 @@ def _date(value: Any, label: str) -> date | None:
 
 
 def _minute(value: Any, label: str) -> int:
+    """A time of day as minutes after midnight, inside market hours. ``09:20`` gives 560."""
+
     match = re.fullmatch(r"(\d{2}):(\d{2})", value) if isinstance(value, str) else None
     if match is None or int(match[1]) > 23 or int(match[2]) > 59:
         raise SpecError(f"{label} must look like 09:20.")
@@ -202,6 +212,10 @@ def _minute(value: Any, label: str) -> int:
 # Reading the parts
 # ---------------------------------------------------------------------------
 def _operand(value: Any, where: str) -> Operand:
+    """One side of a comparison. ``where`` says which rule it belongs to, so that a refusal can be
+    found on the page.
+    """
+
     kind = value.get("kind") if isinstance(value, Mapping) else None
     if kind == "number":
         _section(value, where, ("kind", "value"))
@@ -236,6 +250,8 @@ def _operand(value: Any, where: str) -> Operand:
 
 
 def _condition(value: Any, where: str) -> Condition:
+    """One rule: two sides and how to compare them. Rising and falling have only a left side."""
+
     if not isinstance(value, Mapping):
         raise SpecError(f"{where} is not readable.")
     _section(value, where, ("left", "op", "right"))
@@ -248,6 +264,8 @@ def _condition(value: Any, where: str) -> Condition:
 
 
 def _block(value: Any, where: str) -> Block:
+    """The entry or the exit rules of one side."""
+
     section = _section(value, where, ("match", "conditions"))
     conditions = section.get("conditions")
     if not isinstance(conditions, list) or len(conditions) > MAX_RULES:
@@ -259,6 +277,8 @@ def _block(value: Any, where: str) -> Block:
 
 
 def _side(value: Any, name: str) -> Side | None:
+    """Long or short, or None when that side is switched off."""
+
     if value is None:
         return None
     section = _section(value, f"The {name} side", ("entry", "exit"))
@@ -267,6 +287,10 @@ def _side(value: Any, name: str) -> Side | None:
 
 
 def _distance(value: Any, name: str, *, has_option: bool) -> Distance | None:
+    """A stop, target or trailing stop, or None when it is switched off. A share of the premium
+    needs a premium, so that unit is refused on index trades.
+    """
+
     if value is None:
         return None
     section = _section(value, f"The {name}", ("unit", "value"))
@@ -277,6 +301,8 @@ def _distance(value: Any, name: str, *, has_option: bool) -> Distance | None:
 
 
 def _option(value: Any, instrument: str) -> OptionLeg | None:
+    """Which option to trade, or None for the index itself."""
+
     section = _section(value, "The trade", ("kind", "action", "pick", "steps", "premium", "expiry_day"))
     if _choice(section.get("kind"), "The trade", ("index", "option")) == "index":
         return None
@@ -292,6 +318,10 @@ def _option(value: Any, instrument: str) -> OptionLeg | None:
 
 
 def _hours(value: Any) -> Hours:
+    """The trading hours. The two checks at the end refuse hours in which nothing could ever open
+    or stay open.
+    """
+
     section = _section(value, "The trading hours", ("hold", "first_entry", "last_entry", "square_off"))
     hours = Hours(
         hold=_choice(section.get("hold"), "Holding", ("intraday", "overnight")),
@@ -307,6 +337,8 @@ def _hours(value: Any) -> Hours:
 
 
 def _scaling(value: Any) -> Scaling | None:
+    """How lots grow with profit, or None when they stay the same."""
+
     if value is None:
         return None
     section = _section(value, "Lot scaling", ("step", "cut", "max_lots"))
@@ -318,6 +350,8 @@ def _scaling(value: Any) -> Scaling | None:
 
 
 def _choice_flag(value: Any) -> bool:
+    """On or off. Anything else is refused, so that a text like "false" cannot count as on."""
+
     if not isinstance(value, bool):
         raise SpecError("Dropping lots after a loss must be on or off.")
     return value

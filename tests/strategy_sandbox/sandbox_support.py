@@ -39,14 +39,20 @@ def business_days(start: str, count: int) -> list[str]:
 
 
 def ema(period, ago=0):
+    """An EMA as one side of a rule."""
+
     return {"kind": "indicator", "id": "ema", "params": {"period": period}, "line": "ema", "ago": ago}
 
 
 def number(value):
+    """A fixed number as one side of a rule."""
+
     return {"kind": "number", "value": value}
 
 
 def block(*conditions, match="all"):
+    """Several rules, of which all (or any) must hold."""
+
     return {"match": match, "conditions": list(conditions)}
 
 

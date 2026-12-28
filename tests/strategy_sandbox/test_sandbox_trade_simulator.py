@@ -41,15 +41,21 @@ def flat_days(days, price=24_000.0):
 
 
 def run(frame, premiums=None, **changes):
+    """Replay one strategy over ``frame`` and return the simulation."""
+
     return simulate(parse_strategy(cross_strategy(**changes)), IndexCandles(frame), premiums)
 
 
 def at(simulation, index):
+    """A tape position as a readable day and time."""
+
     tape = simulation.candles.tape
     return f"{session_date(tape.session[index])} {tape.minute[index] // 60:02d}:{tape.minute[index] % 60:02d}"
 
 
 def long_only(*entry, exit_=()):
+    """A long side with these entry rules, and no exit rule unless one is given."""
+
     return {"entry": block(*entry), "exit": block(*exit_)}
 
 
@@ -60,6 +66,8 @@ def _random_strategy(random_):
     """Any mix of sides, rules, stops and hours."""
 
     def rule():
+        """One random comparison."""
+
         left = random_.choice([CLOSE, ema(random_.choice([3, 8, 20]))])
         return {
             "left": left,
@@ -68,12 +76,16 @@ def _random_strategy(random_):
         }
 
     def side():
+        """One random side."""
+
         return {
             "entry": block(*[rule() for _ in range(random_.choice([1, 1, 2]))]),
             "exit": block(*[rule() for _ in range(random_.choice([0, 1, 1]))], match="any"),
         }
 
     def distance():
+        """A random stop or target, often none."""
+
         unit = random_.choice([None, None, "points", "percent", "atr"])
         return unit and {
             "unit": unit,
@@ -93,6 +105,10 @@ def _random_strategy(random_):
 
 
 def test_the_fast_replay_makes_exactly_the_trades_of_the_slow_one():
+    """The proof that jumping from signal to signal loses nothing: 150 random strategies, trade for
+    trade.
+    """
+
     frame = minute_frame(business_days("2026-01-05", 8), seed=3)
     # Missing minutes, and a one-hour special session, as in the real files.
     evening = minute_frame(["2026-01-15"], base=24_050).iloc[270:330]
@@ -115,6 +131,8 @@ def test_the_fast_replay_makes_exactly_the_trades_of_the_slow_one():
 # One rule at a time, by hand
 # ---------------------------------------------------------------------------
 def test_an_entry_fills_at_the_next_minutes_open():
+    """The close that gave the signal is already history when the order goes out."""
+
     frame = flat_days(["2026-01-05"])
     frame.loc[14, "close"] = 24_010  # the 09:25 bar closes above 24,005 at 09:30
     frame.loc[15, "open"] = 24_020
@@ -126,6 +144,8 @@ def test_an_entry_fills_at_the_next_minutes_open():
 
 
 def test_a_touched_stop_closes_at_the_following_minute_even_through_a_gap():
+    """The live bot polls prices and sends a market order, so it does not get the stop's own price."""
+
     frame = flat_days(["2026-01-05"])
     frame.loc[30, "low"] = 23_969  # 09:45 touches the 30-point stop
     frame.loc[31, "open"] = 23_900  # and the next minute opens far below it
@@ -136,6 +156,8 @@ def test_a_touched_stop_closes_at_the_following_minute_even_through_a_gap():
 
 
 def test_a_stop_and_target_in_one_minute_count_as_the_stop():
+    """Nobody knows which came first, so the worse one counts."""
+
     frame = flat_days(["2026-01-05"])
     frame.loc[30, ["low", "high"]] = [23_960, 24_060]
     both = {"stop": {"unit": "points", "value": 30}, "target": {"unit": "points", "value": 30}}
@@ -143,6 +165,8 @@ def test_a_stop_and_target_in_one_minute_count_as_the_stop():
 
 
 def test_a_trailing_stop_follows_only_earlier_minutes():
+    """Inside one minute the high may have come after the low."""
+
     high = np.array([105.0, 120.0, 119.0, 112.0])
     low = np.array([99.0, 104.0, 111.0, 109.0])
     # Minute 1 ranges 104-120. Its own high must not be held against its own low.
@@ -153,12 +177,16 @@ def test_a_trailing_stop_follows_only_earlier_minutes():
 
 
 def test_intraday_trades_never_survive_the_day():
+    """Closed at 15:15, as the setting says."""
+
     result = run(minute_frame(business_days("2026-01-05", 4)), timeframe=5, hours=INTRADAY, long=long_only(ALWAYS))
     assert [at(result, trade.exit)[-5:] for trade in result.trades] == ["15:15"] * 4
     assert {trade.reason for trade in result.trades} == {"SQUARE_OFF"}
 
 
 def test_an_overnight_trade_runs_to_the_end_of_the_period():
+    """It is closed there, or its open profit would be missing from the result."""
+
     frame = minute_frame(business_days("2026-01-05", 6))
     result = run(frame, start="2026-01-06", end="2026-01-08", hours=OVERNIGHT, long=long_only(ALWAYS))
     (trade,) = result.trades
@@ -169,6 +197,8 @@ def test_an_overnight_trade_runs_to_the_end_of_the_period():
 
 
 def test_a_signal_on_the_very_last_candle_opens_nothing():
+    """There is no next minute to fill at."""
+
     frame = flat_days(["2026-01-05"])
     frame.loc[374, "close"] = 24_050
     result = run(frame, hours=OVERNIGHT, long=long_only({"left": CLOSE, "op": "above", "right": number(24_005)}))
@@ -176,6 +206,8 @@ def test_a_signal_on_the_very_last_candle_opens_nothing():
 
 
 def test_a_reversal_closes_one_side_and_opens_the_other_at_the_same_price():
+    """One order closes and one opens, both in the same minute."""
+
     cross = {"left": ema(3), "op": "crosses_above", "right": ema(8)}
     under = {"left": ema(3), "op": "crosses_below", "right": ema(8)}
     result = run(
@@ -191,12 +223,16 @@ def test_a_reversal_closes_one_side_and_opens_the_other_at_the_same_price():
 
 
 def test_two_sides_asking_at_once_open_neither():
+    """Choosing one would be a guess. The page says how often it happened."""
+
     result = run(minute_frame(["2026-01-05"]), hours=INTRADAY, long=long_only(ALWAYS), short=long_only(ALWAYS))
     assert result.trades == []
     assert result.notes["both_sides"] > 10
 
 
 def test_nothing_opens_on_a_short_special_session():
+    """It has no 15:15 to close at."""
+
     frame = pd.concat([minute_frame(["2026-01-05"]), minute_frame(["2026-01-06"]).iloc[200:260]], ignore_index=True)
     result = run(frame, timeframe=5, hours=INTRADAY, long=long_only(ALWAYS))
     assert [at(result, trade.entry)[:10] for trade in result.trades] == ["2026-01-05"]
@@ -212,6 +248,8 @@ def test_an_overnight_signal_does_not_open_on_a_short_special_session_either():
 
 
 def test_an_atr_stop_waits_until_the_atr_is_known():
+    """Otherwise the first trades would run without the stop the user asked for."""
+
     result = run(
         minute_frame(["2026-01-05"]),
         timeframe=15,
@@ -223,11 +261,15 @@ def test_an_atr_stop_waits_until_the_atr_is_known():
 
 
 def test_a_period_without_any_candle_gives_no_trades():
+    """And no error."""
+
     result = run(minute_frame(["2026-01-05"]), start="2020-01-01", end="2020-12-31", long=long_only(ALWAYS))
     assert result.trades == []
 
 
 def test_a_run_can_be_cancelled():
+    """By raising `Cancelled`, which the job turns into its own state."""
+
     spec = parse_strategy(cross_strategy(long=long_only(ALWAYS)))
     with pytest.raises(Cancelled):
         simulate(spec, IndexCandles(minute_frame(["2026-01-05"])), should_stop=lambda: True)
@@ -237,6 +279,8 @@ def test_a_run_can_be_cancelled():
 # Money
 # ---------------------------------------------------------------------------
 def test_index_money_takes_off_slippage_and_brokerage():
+    """A trade is two orders, so both are paid twice."""
+
     frame = flat_days(["2026-01-05"])
     frame.loc[300:, ["open", "high", "low", "close"]] = 24_010.0
     result = run(frame, timeframe=5, hours=INTRADAY, long=long_only(ALWAYS))
@@ -246,6 +290,8 @@ def test_index_money_takes_off_slippage_and_brokerage():
 
 
 def test_lots_follow_booked_profit():
+    """With and without giving lots back after a loss."""
+
     cut, keep = Scaling(100_000, True, 0), Scaling(100_000, False, 0)
     assert lots_for(1, None, 9e9, 9e9) == 1
     assert [lots_for(1, cut, booked, 0) for booked in (0, 99_999, 100_000, 350_000, -250_000)] == [1, 1, 2, 4, 1]
@@ -254,6 +300,8 @@ def test_lots_follow_booked_profit():
 
 
 def test_a_growing_account_trades_bigger_after_the_profit_is_booked():
+    """The trade that makes the profit still has the old size."""
+
     frame = flat_days(business_days("2026-01-05", 3))
     for day in range(3):
         frame.loc[day * 375 + 200 : day * 375 + 374, ["open", "high", "low", "close"]] = 24_020.0
@@ -271,6 +319,8 @@ WEEK = ["2026-01-06", "2026-01-07", "2026-01-08", "2026-01-09"]  # Tuesday to Fr
 
 @pytest.fixture(scope="module")
 def option_minutes():
+    """The index on those four days."""
+
     return minute_frame(WEEK, seed=5)
 
 
@@ -285,6 +335,8 @@ def premiums(option_minutes, tmp_path_factory):
 
 
 def option_trade(**changes):
+    """The trade part of a strategy: this week's option at the money, unless ``changes`` say otherwise."""
+
     return {**OPTION, "pick": "strike", "steps": 0, "expiry_day": "same", **changes}
 
 
@@ -313,6 +365,8 @@ def test_the_option_follows_the_view_of_the_market(option_minutes, premiums, sid
 
 @pytest.mark.parametrize("action", ["BUY", "SELL"])
 def test_option_money_is_worked_out_from_the_two_premiums(option_minutes, premiums, action):
+    """Slippage, brokerage and charges, worked out again here."""
+
     result = run(
         option_minutes, premiums, timeframe=5, hours=INTRADAY, long=long_only(ALWAYS), trade=option_trade(action=action)
     )
@@ -327,6 +381,8 @@ def test_option_money_is_worked_out_from_the_two_premiums(option_minutes, premiu
 
 
 def test_an_overnight_option_is_closed_on_its_expiry_day(option_minutes, premiums):
+    """There is nothing left to hold afterwards."""
+
     result = run(option_minutes, premiums, timeframe=5, hours=OVERNIGHT, long=long_only(ALWAYS), trade=option_trade())
     first, second = result.trades[:2]
     assert (at(result, first.exit), first.reason) == ("2026-01-08 15:15", "EXPIRY")
@@ -337,6 +393,8 @@ def test_an_overnight_option_is_closed_on_its_expiry_day(option_minutes, premium
 
 
 def test_next_weeks_contract_is_used_on_expiry_day_when_asked(option_minutes, premiums):
+    """The usual choice, because an expiring option loses value by the minute."""
+
     result = run(
         option_minutes,
         premiums,
@@ -353,6 +411,8 @@ def test_next_weeks_contract_is_used_on_expiry_day_when_asked(option_minutes, pr
 
 
 def test_a_stop_on_the_premium_watches_the_premium(option_minutes, premiums):
+    """Not the index, which can stand still while an option loses."""
+
     result = run(
         option_minutes,
         premiums,
@@ -373,6 +433,8 @@ def test_a_stop_on_the_premium_watches_the_premium(option_minutes, premiums):
 
 
 def test_a_stop_on_the_option_beats_a_target_on_the_index_in_the_same_minute():
+    """The same rule as on the index alone: the worse one counts."""
+
     frame = flat_days(["2026-01-06"])
     frame.loc[30, "high"] = 24_040  # 09:45: the index touches its target ...
     contract, session = Contract("CE", date(2026, 1, 8), 24_000), day_offset(date(2026, 1, 6))
@@ -396,12 +458,16 @@ def test_a_stop_on_the_option_beats_a_target_on_the_index_in_the_same_minute():
 
 
 def test_a_sold_options_stop_is_a_rising_premium():
+    """Selling loses when the price goes up."""
+
     assert first_touch(
         np.array([101.0, 131.0]), np.array([99.0, 100.0]), 100.0, False, stop=30, trail=None, target=None
     ) == (1, "STOP")
 
 
 def test_a_trade_without_an_option_price_keeps_its_points_and_has_no_rupees(option_minutes, tmp_path):
+    """Counting it as zero would make the result look better or worse than it is."""
+
     late = option_minutes[option_minutes["timestamp"] >= "2026-01-07"]
     write_option_folder(tmp_path / "nifty", late[late["timestamp"].dt.minute % 5 == 0])
     store = PremiumStore.open([tmp_path / "nifty"], tmp_path / "cache")
@@ -414,6 +480,8 @@ def test_a_trade_without_an_option_price_keeps_its_points_and_has_no_rupees(opti
 
 @pytest.mark.parametrize(("jump", "expected"), [(900.0, "intrinsic"), (-900.0, "last seen")])
 def test_a_strike_that_left_the_recorded_range_is_estimated_and_marked(jump, expected, tmp_path):
+    """The page then says that this exit is an estimate."""
+
     frame = flat_days(["2026-01-06", "2026-01-07"])
     frame.loc[375:, ["open", "high", "low", "close"]] += jump
     write_option_folder(tmp_path / "nifty", frame[frame["timestamp"].dt.minute % 15 == 0])

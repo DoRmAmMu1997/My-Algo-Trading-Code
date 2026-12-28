@@ -21,6 +21,8 @@ from regime_common import attach_opening_range
 
 @pytest.fixture(scope="module")
 def candles(wandering_minutes):
+    """The shared candles, built once for this file."""
+
     return IndexCandles(wandering_minutes)
 
 
@@ -45,6 +47,8 @@ def test_no_value_ever_changes_when_later_candles_arrive(wandering_minutes, indi
 
 
 def test_the_averages_are_the_ones_the_live_strategies_use(candles):
+    """A sandbox EMA 21 must be the EMA 21 the bot trades on, to the last digit."""
+
     bars = candles.bars(5)
     close = bars.frame["close"]
     np.testing.assert_array_equal(compute(bars, "ema", {"period": 21})["ema"], strategies_own.ema(close, 21))
@@ -54,6 +58,8 @@ def test_the_averages_are_the_ones_the_live_strategies_use(candles):
 
 
 def test_yesterdays_levels_come_from_the_whole_previous_session(candles, wandering_minutes):
+    """Worked out here by hand, on bars that do not fit evenly into the day."""
+
     bars = candles.bars(60)
     days = wandering_minutes.groupby(wandering_minutes["timestamp"].dt.date)
     high, low, close = days["high"].max().iloc[0], days["low"].min().iloc[0], days["close"].last().iloc[0]
@@ -155,6 +161,8 @@ def test_an_indicator_survives_the_cache_being_emptied_by_another_thread(candles
 
 
 def test_the_catalogue_describes_every_indicator_for_the_page():
+    """The page builds its menus from this list, so a gap here is a gap there."""
+
     for indicator in CATALOG.values():
         assert indicator.label and indicator.group and indicator.lines
         for param in indicator.params:

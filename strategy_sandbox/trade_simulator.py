@@ -195,6 +195,10 @@ class _Replay:
     """One run in progress: the prepared signals, and the rules for closing a trade."""
 
     def __init__(self, spec: StrategySpec, candles: IndexCandles, premiums: PremiumStore | None) -> None:
+        """Work out everything that does not depend on an open trade: which bars open a trade, and
+        which close one. The loop in `run` then only has to walk from one to the next.
+        """
+
         self.spec = spec
         self.tape: Tape = candles.tape
         self.bars: Bars = candles.bars(spec.timeframe)
@@ -221,6 +225,8 @@ class _Replay:
         }
 
     def _mask(self, block: Block | None) -> np.ndarray:
+        """Where a block of rules holds, for every bar. A side that is switched off holds nowhere."""
+
         if block is None:
             return np.zeros(len(self.bars.frame), dtype=bool)
         return block_mask(self.bars, block)
@@ -261,6 +267,12 @@ class _Replay:
 
     # -- the loop ----------------------------------------------------------
     def run(self, should_stop: Callable[[], bool]) -> list[Trade]:
+        """Open the first signal, find its exit, and go on with the first signal after that.
+
+        Only one trade is open at a time. ``booked`` is the profit so far and ``best`` its
+        highest value; both decide how many lots the next trade gets.
+        """
+
         fills = self.bars.fill[self.entries]
         trades: list[Trade] = []
         booked = best = 0.0
@@ -347,6 +359,8 @@ class _Replay:
         points = {"points": 1.0, "percent": entry_price / 100, "atr": float(atr)}
 
         def on_index(distance: Distance | None) -> float | None:
+            """A distance as index points, or None when it is off or measured on the premium."""
+
             return distance.value * points[distance.unit] if distance and distance.unit in points else None
 
         window = slice(entry, limit)
@@ -364,6 +378,10 @@ class _Replay:
         if contract and entry_premium and spec.option and self.premiums:
 
             def on_premium(distance: Distance | None) -> float | None:
+                """A distance as rupees of the premium paid, or None when it is off or measured on
+                the index.
+                """
+
                 if distance is None or distance.unit != "premium_percent":
                     return None
                 return distance.value / 100 * entry_premium
@@ -384,6 +402,8 @@ class _Replay:
         return min(touches, key=lambda touch: (touch[0], order[touch[1]])) if touches else None
 
     def _moment(self, at: int) -> tuple[int, int]:
+        """A tape position as (session, minute), the form the option prices are looked up by."""
+
         return int(self.tape.session[at]), int(self.tape.minute[at])
 
     # -- options -----------------------------------------------------------

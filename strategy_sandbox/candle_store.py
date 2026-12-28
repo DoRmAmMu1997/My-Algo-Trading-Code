@@ -165,6 +165,13 @@ class IndexCandles:
         return self._bars[minutes]
 
     def _build(self, minutes: int) -> Bars:
+        """Fold the minutes into bars of one size.
+
+        A bar is found by its slot: minutes 0-14 after the open are slot 0 of a 15-minute chart,
+        15-29 slot 1, and so on. The tape is in time order, so a new bar starts wherever the
+        slot or the day changes.
+        """
+
         tape = self.tape
         slot = (tape.minute - MARKET_OPEN) // minutes
         starts = np.flatnonzero(np.r_[True, np.diff(time_key(tape.session, slot)) != 0])

@@ -16,15 +16,21 @@ CLOSE = {"kind": "price", "field": "close", "ago": 0}
 
 @pytest.fixture(scope="module")
 def bars(wandering_minutes):
+    """A month of wandering prices as 5-minute bars."""
+
     return IndexCandles(wandering_minutes).bars(5)
 
 
 def mask(bars, *conditions, match="all"):
+    """Where these rules hold: one True or False per bar."""
+
     document = cross_strategy(long={"entry": block(*conditions, match=match), "exit": block()})
     return block_mask(bars, parse_strategy(document).long.entry)
 
 
 def test_a_cross_fires_once_on_the_candle_that_makes_it(bars):
+    """Not on every candle afterwards, which is what "is above" does."""
+
     fast, slow = compute(bars, "ema", {"period": 10})["ema"], compute(bars, "ema", {"period": 25})["ema"]
     fired = mask(bars, {"left": ema(10), "op": "crosses_above", "right": ema(25)})
     expected = [i for i in range(1, len(fast)) if fast[i] > slow[i] and fast[i - 1] <= slow[i - 1]]
@@ -36,12 +42,16 @@ def test_a_cross_fires_once_on_the_candle_that_makes_it(bars):
 
 @pytest.mark.parametrize("op", ["above", "below", "crosses_above", "crosses_below", "rising", "falling"])
 def test_an_indicator_that_is_still_warming_up_never_signals(bars, op):
+    """An unknown value is not a small value."""
+
     right = None if op in ("rising", "falling") else number(0 if "above" in op else 1e6)
     fired = mask(bars, {"left": ema(200), "op": op, "right": right})
     assert not fired[:199].any()
 
 
 def test_a_value_from_candles_ago_is_the_older_one(bars):
+    """Counting the wrong way would look into the future."""
+
     spec = parse_strategy(
         cross_strategy(
             long={"entry": block({"left": {**CLOSE, "ago": 3}, "op": "above", "right": number(1)}), "exit": block()}
@@ -53,6 +63,8 @@ def test_a_value_from_candles_ago_is_the_older_one(bars):
 
 
 def test_all_needs_every_rule_and_any_needs_one(bars):
+    """The two ways of joining rules, against each rule on its own."""
+
     high, low = {"left": CLOSE, "op": "above", "right": ema(10)}, {"left": CLOSE, "op": "above", "right": ema(50)}
     both, either = mask(bars, high, low), mask(bars, high, low, match="any")
     np.testing.assert_array_equal(both, mask(bars, high) & mask(bars, low))
@@ -69,6 +81,8 @@ def test_no_rules_never_signal(bars):
 
 
 def test_a_level_can_be_crossed_by_a_price(bars):
+    """A price against a fixed number, such as a round level."""
+
     level = float(np.median(bars.frame["close"]))
     fired = mask(bars, {"left": CLOSE, "op": "crosses_above", "right": number(level)})
     assert fired.any()

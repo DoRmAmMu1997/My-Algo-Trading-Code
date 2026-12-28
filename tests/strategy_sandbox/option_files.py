@@ -12,6 +12,8 @@ BAND = 10
 
 
 def next_thursday(day: date) -> date:
+    """The next Thursday, or the day itself when it is one: the weekly expiry of these made-up files."""
+
     return day + timedelta(days=(3 - day.weekday()) % 7)
 
 

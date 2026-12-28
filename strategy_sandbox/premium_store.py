@@ -63,6 +63,10 @@ class Span:
 
 
 def _option_files(folders: Sequence[Path]) -> list[Path]:
+    """Every option CSV in the folders, or `PremiumsUnavailable` with the command that downloads
+    them.
+    """
+
     files = [path for folder in folders for path in sorted(folder.glob("nifty_1m_WEEK_ATM*_*.csv"))]
     if not files:
         raise PremiumsUnavailable(
@@ -126,6 +130,12 @@ class PremiumStore:
 
     @staticmethod
     def _build(files: Sequence[Path], fingerprint: str, cache_dir: Path, progress: Callable[[int, int], None]) -> dict:
+        """Read every CSV once and write the two number files and their index.
+
+        The index is written last. Until then the old cache stays the valid one, so a build that
+        is cancelled or interrupted leaves nothing half finished behind.
+        """
+
         keys, prices = [], []
         expiries: dict[int, set[int]] = {}
         for done, path in enumerate(files, start=1):

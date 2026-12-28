@@ -65,6 +65,10 @@ def settings_of(document: dict[str, Any]) -> list[Setting]:
     found: dict[str, Setting] = {}
 
     def add(key: str, label: str, value: float, limits: tuple[float, float, float], path: Path) -> None:
+        """Note one number of the document. A number seen before under the same key gets one more
+        place where it has to change.
+        """
+
         known = found.get(key)
         paths = (*known.paths, path) if known else (path,)
         found[key] = Setting(key, label, value, *limits, paths)
@@ -223,6 +227,10 @@ def check(
     progress(len(grid), len(grid))
 
     def nets(half: str | None = None) -> list[float | None]:
+        """Every cell's net profit, for the whole period or for one half. None where a setting was
+        not allowed or nothing had a price.
+        """
+
         return [(cell["net"] if half is None else (cell[half] or {}).get("net")) for cell in cells]
 
     first_nets, second_nets = nets("first"), nets("second")

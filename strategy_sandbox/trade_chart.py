@@ -30,10 +30,18 @@ def _seconds(session: np.ndarray, minute: np.ndarray) -> list[int]:
 
 
 def _values(values: np.ndarray) -> list[float | None]:
+    """One number per candle, with None where the indicator is still warming up. The page leaves a
+    gap there.
+    """
+
     return [round(float(value), 4) if np.isfinite(value) else None for value in values]
 
 
 def _candles(times: list[int], *prices: np.ndarray) -> list[dict[str, float]]:
+    """Candles in the form the chart library takes. ``prices`` are four arrays: open, high, low and
+    close.
+    """
+
     names = ("open", "high", "low", "close")
     return [
         dict(zip(("time", *names), (time, *map(float, row)), strict=True))

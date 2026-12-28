@@ -52,6 +52,8 @@ def operand_text(operand: Operand) -> str:
 
 
 def _condition_text(condition: Condition) -> str:
+    """``EMA(10) crosses above EMA(25)``"""
+
     words = [operand_text(condition.left), _VERBS[condition.op]]
     if condition.right is not None:
         words.append(operand_text(condition.right))
@@ -59,15 +61,25 @@ def _condition_text(condition: Condition) -> str:
 
 
 def _block_text(block: Block) -> str:
+    """All rules of a block joined by "and" or "or"."""
+
     joiner = " and " if block.match == "all" else " or "
     return joiner.join(_condition_text(condition) for condition in block.conditions)
 
 
 def _date_text(value: date) -> str:
+    """``5 Jan 2026``, without the leading zero."""
+
     return f"{value.day} {value:%b %Y}"
 
 
 def _option_text(leg: OptionLeg, direction: str) -> str:
+    """Which contract a trade uses, for example ``buy the weekly CE priced nearest ₹100``.
+
+    A long trade gains when the index rises, which is a bought call or a sold put. A short trade
+    is the reverse.
+    """
+
     bullish = direction == "long"
     right = "CE" if bullish == (leg.action == "BUY") else "PE"
     if leg.pick == "premium":
@@ -81,6 +93,8 @@ def _option_text(leg: OptionLeg, direction: str) -> str:
 
 
 def _distance_text(name: str, distance: Distance) -> str:
+    """``Stop: 50 index points.``"""
+
     value = plain(distance.value)
     return (
         name
@@ -96,10 +110,14 @@ def _distance_text(name: str, distance: Distance) -> str:
 
 
 def _clock(minute: int) -> str:
+    """Minutes after midnight as ``09:20``."""
+
     return f"{minute // 60:02d}:{minute % 60:02d}"
 
 
 def _hours_text(spec: StrategySpec) -> str:
+    """When trades open, and when they have to close at the latest."""
+
     hours = spec.hours
     window = f"Enter from {_clock(hours.first_entry)} to {_clock(hours.last_entry)}"
     if hours.hold == "intraday":
@@ -116,6 +134,8 @@ def _hours_text(spec: StrategySpec) -> str:
 
 
 def _size_text(spec: StrategySpec) -> str:
+    """How many lots, and how the number changes with profit."""
+
     text = f"{spec.lots} lot{'s' if spec.lots > 1 else ''} of {spec.lot_size}."
     if spec.scaling:
         step = rupees(spec.scaling.step)
@@ -127,6 +147,10 @@ def _size_text(spec: StrategySpec) -> str:
 
 
 def _cost_text(spec: StrategySpec) -> str:
+    """What every trade pays. For the index it also says what is left out, because no future is
+    simulated.
+    """
+
     brokerage = f"{rupees(spec.brokerage)} per order"
     if spec.option:
         return f"Costs: {plain(spec.slippage_pct)}% slippage each side, {brokerage}, exchange charges and taxes."

@@ -96,6 +96,10 @@ class Workbench:
         return known[1]
 
     def _load_premiums(self, spec: StrategySpec, job: Job) -> PremiumStore | None:
+        """The option prices, or None for a strategy that trades the index. Opened once per job and
+        kept on it, because the page draws single trades from them later.
+        """
+
         if spec.option is None:
             return None
         if job.premiums is None:
@@ -108,6 +112,8 @@ class Workbench:
         return job.premiums
 
     def _simulate(self, document: Any, job: Job) -> Simulation:
+        """Read one document and replay it. The candles come from memory after the first time."""
+
         spec = parse_strategy(document)
         candles, premiums = self._load_candles(spec.instrument, job), self._load_premiums(spec, job)
         return simulate(spec, candles, premiums, should_stop=job.cancel.is_set)
@@ -119,6 +125,8 @@ class Workbench:
         parse_strategy(document)
 
         def work(job: Job) -> dict[str, Any]:
+            """Replay the strategy, then add it up. The page shows the name of each step."""
+
             job.at("Running the backtest")
             job.simulation = self._simulate(document, job)
             job.at("Adding up the results")
@@ -151,6 +159,8 @@ class Workbench:
             parse_strategy(document)
 
         def work(job: Job) -> dict[str, Any]:
+            """One report after the other, cut down to what the comparison shows."""
+
             reports = []
             for number, document in enumerate(same_dates):
                 job.at(f"Running {document['name']}", number, len(same_dates))
@@ -167,6 +177,10 @@ class Workbench:
 
     # -- the background thread ---------------------------------------------
     def _start(self, work: Callable[[Job], dict[str, Any]]) -> str:
+        """Put ``work`` on a thread of its own and return the job's id. Raises `Busy` while another
+        job runs. Only the newest few jobs are kept: each holds every trade of its run.
+        """
+
         with self._lock:
             if any(job.state == RUNNING for job in self._jobs.values()):
                 raise Busy("Another backtest is still running. Wait for it or cancel it.")
@@ -179,6 +193,8 @@ class Workbench:
 
     @staticmethod
     def _work(job: Job, work: Callable[[Job], dict[str, Any]]) -> None:
+        """Runs on the job's thread: do the work, and record how it ended."""
+
         # `state` is set last in every branch: the page reads it from another thread, and
         # must never see "done" before the result is there.
         try:

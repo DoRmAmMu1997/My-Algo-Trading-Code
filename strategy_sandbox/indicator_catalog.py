@@ -111,14 +111,22 @@ def compute(bars: Bars, indicator_id: str, params: Params) -> dict[str, np.ndarr
 # Small helpers
 # ---------------------------------------------------------------------------
 def _period(default: int, label: str = "Period", name: str = "period", minimum: int = 2) -> Param:
+    """The setting almost every indicator has: how many candles it looks at. 400 is the most, so
+    that a warm-up never eats more than a few days of 5-minute candles.
+    """
+
     return Param(name, label, default, minimum, 400)
 
 
 def _close(bars: Bars) -> pd.Series:
+    """The closing prices, as the shared helpers want them."""
+
     return bars.frame["close"]
 
 
 def _hlc(bars: Bars) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """High, low and close as plain arrays, in the order TA-Lib takes them."""
+
     frame = bars.frame
     return frame["high"].to_numpy(), frame["low"].to_numpy(), frame["close"].to_numpy()
 
@@ -164,6 +172,10 @@ _add(
 
 
 def _macd(bars: Bars, p: Params) -> Lines:
+    """The distance between a fast and a slow EMA, its own average (the signal line), and the gap
+    between those two (the histogram).
+    """
+
     line, signal, histogram = shared.macd(_close(bars), int(p["fast"]), int(p["slow"]), int(p["signal"]))
     return {"macd": line, "signal": signal, "histogram": histogram}
 
@@ -180,6 +192,10 @@ _add(
 
 
 def _adx(bars: Bars, p: Params) -> Lines:
+    """How strong the trend is (ADX), and the pressure upward (+DI) and downward (-DI) it is made
+    from.
+    """
+
     high, low, close = _hlc(bars)
     period = int(p["period"])
     return {
@@ -215,6 +231,8 @@ _add(
 
 
 def _stochastic(bars: Bars, p: Params) -> Lines:
+    """Where the close sits inside the recent high-low range, 0 to 100, and an average of that."""
+
     k, d = shared.stochastic(bars.frame, int(p["period"]), int(p["d"]), int(p["smooth"]))
     return {"k": k, "d": d}
 
@@ -306,6 +324,8 @@ _BANDS = [("upper", "Upper"), ("middle", "Middle"), ("lower", "Lower")]
 
 
 def _bands(values: tuple[pd.Series, pd.Series, pd.Series]) -> Lines:
+    """Name the three lines of a channel. The shared helpers return them as (upper, middle, lower)."""
+
     return dict(zip(("upper", "middle", "lower"), values, strict=True))
 
 
@@ -371,6 +391,10 @@ def _day_range(bars: Bars, _p: Params) -> Lines:
 
 
 def _previous_day(bars: Bars, _p: Params) -> Lines:
+    """Yesterday's high, low and close on every bar of today. The first day has no yesterday, so
+    there they are unknown.
+    """
+
     days = bars.days.assign(**{name: bars.days[name].shift(1) for name in ("high", "low", "close")})
     return _per_day(bars, days, {"high": "high", "low": "low", "close": "close"})
 

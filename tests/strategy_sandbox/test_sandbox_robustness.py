@@ -24,10 +24,14 @@ from tests.strategy_sandbox.sandbox_support import (
 
 @pytest.fixture(scope="module")
 def candles():
+    """A month of candles, enough for a grid of small runs."""
+
     return IndexCandles(minute_frame(business_days("2026-01-05", 20)))
 
 
 def run_on(candles):
+    """The function `check` calls to test one document."""
+
     return lambda document: simulate(parse_strategy(document), candles)
 
 
@@ -45,6 +49,8 @@ def test_the_same_number_is_one_setting_wherever_it_appears():
 
 
 def test_levels_stops_and_the_option_can_be_varied_too():
+    """Not only periods: every number that could have been tuned."""
+
     rsi = {"kind": "indicator", "id": "rsi", "params": {"period": 14}, "line": "rsi", "ago": 0}
     document = cross_strategy(
         long={"entry": block({"left": rsi, "op": "below", "right": number(30)}), "exit": block()},
@@ -66,6 +72,8 @@ def test_levels_stops_and_the_option_can_be_varied_too():
     [(10, [6, 8, 10, 12, 14]), (25, [15, 20, 25, 30, 35]), (3, [2, 3, 4, 5]), (400, [240, 320, 400])],
 )
 def test_neighbours_are_about_a_fifth_apart_and_stay_in_range(value, expected):
+    """Close enough to be the same idea, far enough to be another setting."""
+
     document = cross_strategy(
         long={"entry": block({"left": ema(value), "op": "rising", "right": None}), "exit": block()}
     )
@@ -73,11 +81,15 @@ def test_neighbours_are_about_a_fifth_apart_and_stay_in_range(value, expected):
 
 
 def test_every_starter_strategy_has_something_to_vary():
+    """Otherwise the check would be empty on the first strategy anybody opens."""
+
     for document in load_examples():
         assert settings_of(document)
 
 
 def test_the_grid_runs_every_combination_and_ranks_the_chosen_one(candles):
+    """All 25 runs, the user's own among them, and its rank counted again here."""
+
     document, before, seen = cross_strategy(timeframe=5), None, []
     before = copy.deepcopy(document)
     found = check(document, ["ema.period=10", "ema.period=25"], run_on(candles), lambda *step: seen.append(step))
@@ -103,6 +115,8 @@ def test_the_grid_runs_every_combination_and_ranks_the_chosen_one(candles):
 
 
 def test_the_halves_add_up_and_the_first_halfs_best_is_judged_on_the_second(candles):
+    """The sentence the page ends with, recomputed from the cells."""
+
     # Closed every day, so no trade is open between the halves and nothing is cut in two.
     document = cross_strategy(timeframe=5, hours=INTRADAY)
     found = check(document, ["ema.period=10"], run_on(candles), quiet)
@@ -156,18 +170,24 @@ def test_lots_start_again_in_the_second_half(candles):
 
 
 def test_a_period_that_cannot_be_split_is_refused(candles):
+    """One day has no two halves."""
+
     document = cross_strategy(timeframe=5, start="2026-01-20", end="2026-01-20")
     with pytest.raises(SpecError, match="too short"):
         check(document, ["ema.period=10"], run_on(candles), quiet)
 
 
 def test_a_neighbour_that_is_not_allowed_is_marked_and_skipped(candles):
+    """A stop cannot go below its smallest value, and the rest of the grid still runs."""
+
     document = cross_strategy(stop={"unit": "points", "value": 0.05})
     found = check(document, ["stop"], run_on(candles), quiet)
     assert [cell["values"] for cell in found["cells"]] == [(0.05,), (0.1,), (0.15,)]
 
 
 def test_a_setting_that_does_not_exist_is_refused(candles):
+    """The page and the server could be from different versions."""
+
     for keys in ([], ["nope"], ["ema.period=10", "ema.period=25", "stop"]):
         with pytest.raises(SpecError):
             check(cross_strategy(), keys, run_on(candles), quiet)

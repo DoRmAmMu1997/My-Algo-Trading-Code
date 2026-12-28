@@ -131,6 +131,12 @@ class _SandboxHTTPServer(_LoopbackHTTPServer):
     """The dashboard's loopback-only server, plus what the sandbox's requests need."""
 
     def __init__(self, port: int, workbench: Workbench, store: StrategyStore) -> None:
+        """Open the port and read the page's files into memory.
+
+        With port 0 the system picks a free one, which the tests use. The names this server
+        answers to contain the port, so they can only be written down once it is known.
+        """
+
         self.workbench = workbench
         self.store = store
         super().__init__(
@@ -154,6 +160,10 @@ class SandboxRequestHandler(DashboardRequestHandler):
 
     # -- answering ---------------------------------------------------------
     def _json(self, document: Any, status: HTTPStatus = HTTPStatus.OK) -> None:
+        """Send a document. ``allow_nan=False`` turns a stray NaN into an error here, because
+        browsers cannot read one.
+        """
+
         body = json.dumps(document, allow_nan=False, separators=(",", ":")).encode("utf-8")
         self._send(status, body, _JSON, Cache_Control="no-store")
 
@@ -206,31 +216,45 @@ class SandboxRequestHandler(DashboardRequestHandler):
         )
 
     def _query(self, name: str) -> str:
+        """One value from the address, or an empty text when it is not there."""
+
         return (parse_qs(urlsplit(self.path).query).get(name) or [""])[0]
 
     def _saved_strategy(self) -> dict[str, Any]:
+        """The strategy named by ``?id=``. The id is looked up among the saved ones, never used as
+        a path.
+        """
+
         document = self.server.store.load(self._query("id"))
         if document is None:
             raise _NotFound("There is no saved strategy with that name any more.")
         return document
 
     def _job(self) -> Any:
+        """The job named by ``?id=``, or "not found" once newer jobs have pushed it out."""
+
         job = self.server.workbench.job(self._query("id"))
         if job is None:
             raise _NotFound("That run is no longer available. Run it again.")
         return job
 
     def _job_state(self) -> dict[str, Any]:
+        """How far a job is. Small, because the page asks for it several times a second."""
+
         job = self._job()
         return {"state": job.state, "step": job.step, "done": job.done, "total": job.total, "error": job.error}
 
     def _job_result(self) -> dict[str, Any]:
+        """The finished result of a job. Asked for once, when the job is done."""
+
         result = self._job().result
         if result is None:
             raise _NotFound("That run has no result.")
         return result
 
     def _trade(self) -> dict[str, Any]:
+        """The chart of trade ``?n=``, counted from 1."""
+
         number = self._query("n")
         chart = self.server.workbench.chart(self._query("id"), int(number)) if number.isdecimal() else None
         if chart is None:
@@ -284,6 +308,10 @@ class SandboxRequestHandler(DashboardRequestHandler):
         )
 
     def _compare(self, body: Mapping[str, Any]) -> str:
+        """Load the chosen strategies and start the comparison. A strategy deleted in another tab
+        is reported, not skipped.
+        """
+
         documents = [self.server.store.load(strategy_id) for strategy_id in _texts(body, "ids")]
         if None in documents:
             raise _NotFound("One of those strategies is no longer saved.")
