@@ -29,6 +29,8 @@ export function ChartPane({ doc, onVwapIsProxy }) {
   const changePrefs = (change) => setSaved((current) => ({ ...current, ...change }));
   useEffect(() => savePrefs(saved), [saved]);
 
+  /* Replace the levels of the instrument on screen. The other instrument's stay as they
+   * are. */
   function changeDrawings(list, finished = true) {
     const next = { ...allDrawings, [inst]: list };
     setAllDrawings(next);
@@ -36,11 +38,14 @@ export function ChartPane({ doc, onVwapIsProxy }) {
     if (finished) saveDrawings(next);
   }
 
+  /* Pick up or put down a drawing tool. A zone that was only half placed is forgotten. */
   function changeDrawMode(mode) {
     setDrawMode(mode);
     setZoneStart(null);
   }
 
+  /* The chart was clicked at `price` with a tool in hand. A line needs one click, a zone
+   * two: the first click is remembered in `zoneStart`. */
   function place(price) {
     if (drawMode === "line") {
       changeDrawings(placeLine(drawings, price));

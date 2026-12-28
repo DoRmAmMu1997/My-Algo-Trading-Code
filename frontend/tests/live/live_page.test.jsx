@@ -1,3 +1,5 @@
+/* The Live page as the operator uses it: a pretend runner answers, and the tests read the
+ * screen, click and type. */
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -22,11 +24,14 @@ async function open(doc = stateDoc()) {
   render(<LivePage />);
   await beat(0.1);
 }
+/* The runner publishes a changed document, and the page has time to pick it up. */
 async function publish(changes) {
   runner.doc = stateDoc(changes);
   await beat();
 }
+/* The pane under a heading, to look for things inside it only. */
 const table = (heading) => within(screen.getByRole("heading", { name: heading }).closest("section"));
+/* The table row that holds a text. */
 const rowOf = (scope, text) => within(scope.getByText(text).closest("tr"));
 
 beforeEach(() => {

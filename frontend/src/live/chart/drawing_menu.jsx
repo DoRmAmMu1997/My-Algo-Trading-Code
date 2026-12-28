@@ -1,9 +1,12 @@
+/* The S/R menu: draw support and resistance on the chart, and edit what is there. */
 import { FinishedInput } from "./chart_menu.jsx";
 import { DRAWING_COLORS, MAX_LABEL_LENGTH, editDrawing } from "./drawings.js";
 import { Switch } from "./switch.jsx";
 
 const TOOLS = [{ value: "off", label: "Off" }, { value: "line", label: "Line" }, { value: "zone", label: "Zone" }];
 
+/* What to do next, in one sentence. Placing a zone takes two clicks, and without this the
+ * first one would seem to do nothing. */
 function hint(mode, zoneStart) {
   if (mode === "off") return "Drag a level to move it, or edit its price below. Click × to remove.";
   if (mode === "line") return "Click the chart to place a level.";
@@ -15,6 +18,7 @@ function hint(mode, zoneStart) {
 /* Hand-drawn support and resistance: choose a tool, and edit or remove what is there.
  * `zoneStart` is the first price of a zone that is half placed. */
 export function DrawingMenu({ drawings, onChange, mode, onMode, zoneStart }) {
+  /* Change one level, found by its `uid`, and hand the whole new list to the parent. */
   const edit = (uid, change) => onChange(editDrawing(drawings, uid, change));
   return (
     <>

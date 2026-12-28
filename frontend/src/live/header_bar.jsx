@@ -25,12 +25,15 @@ function usePublishedHeight(ref) {
   }, [ref]);
 }
 
+/* Write the header's height where the stylesheet can use it. A height of zero means the
+ * page is not laid out yet, so it is ignored. */
 function publishHeight(node) {
   const height = `${Math.ceil(node.getBoundingClientRect().height)}px`;
   const { style } = document.documentElement;
   if (height !== "0px" && style.getPropertyValue("--header-h") !== height) style.setProperty("--header-h", height);
 }
 
+/* One figure with its name above it. `big` is for the one that matters most. */
 function Total({ label, big = false, children }) {
   return (
     <div className={big ? "total big" : "total"}>
@@ -39,6 +42,8 @@ function Total({ label, big = false, children }) {
   );
 }
 
+/* `doc` is the runner's newest document, or null before the first answer. `liveness` is
+ * "ok", "stale" or "dead" and colours the dot. */
 export function HeaderBar({ doc, liveness }) {
   const ref = useRef(null);
   usePublishedHeight(ref);

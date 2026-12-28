@@ -8,6 +8,7 @@ import react from "@vitejs/plugin-react";
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
 
+/* A file of this folder as the full path Vite needs, whatever folder the command runs in. */
 const page = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 export default defineConfig({

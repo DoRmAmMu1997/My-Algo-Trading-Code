@@ -1,3 +1,4 @@
+/* Saved chart settings: repaired when they are damaged, never trusted as they are. */
 import { describe, expect, it, vi } from "vitest";
 import { PREFS_KEY, indicatorSpecs, loadPrefs, savePrefs } from "../../../src/live/chart/chart_prefs.js";
 

@@ -1,12 +1,15 @@
+/* The open trades, with their newest prices and running profit. */
 import { Fragment } from "react";
 import { Dash, Money, Price, Text } from "../shared/values.jsx";
 
+/* The colour of a warning: red for "real money" and for "nobody knows what is held". */
 function flagClass(flag) {
   if (flag === "LIVE") return "flag live";
   if (flag === "INDETERMINATE" || flag.startsWith("EXIT FAILED")) return "flag bad";
   return flag === "STALE MARK" ? "flag warn" : "flag";
 }
 
+/* One trade: a row for the trade, and one per leg when it has more than one. */
 function TradeRows({ trade }) {
   const legs = trade.legs || [];
   const main = legs[0] || {};
@@ -43,6 +46,8 @@ function TradeRows({ trade }) {
   );
 }
 
+/* `phase` is the runner's word for the time of day, so that an empty table can say why it
+ * is empty. */
 export function OpenTradesTable({ trades, phase }) {
   return (
     <section className="pane wide">

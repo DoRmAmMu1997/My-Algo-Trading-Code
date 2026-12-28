@@ -1,3 +1,5 @@
+/* Joining stored history to the live candles: no gap, no candle twice, columns still lined
+ * up. */
 import { describe, expect, it } from "vitest";
 import { dailyLiveBars, historyCut, mergeBars, mergeColumn, pointsFrom } from "../../../src/live/chart/bar_merging.js";
 
