@@ -99,7 +99,13 @@ already contains it. Donchian and "today so far" are therefore shifted by one ca
 **An unknown value must never read as a signal.** Comparing with NaN is always false, so rules
 are written as "is above", never as "is not below".
 
-**A cross needs both candles.** Without the previous one, "crosses above" is just "is above".
+**A cross needs both candles.** Without the previous one, "crosses above" is just "is above". So a
+level must be known one candle before it can be broken: the opening range has a value from the
+candle that completes it, not from the next one. Before that, a breakout on the first possible
+candle gave no signal, and on the downloaded data that is 367 of 1,264 days.
+
+**The day's last candle fills on another day.** Overnight, that day can be a short special session,
+on which nothing may open. Both the day of the decision and the day of the fill are checked.
 
 **A range of minutes needs minutes.** The opening range is measured on the 1-minute candles. Taken
 from the strategy's own candles, a 15-minute range on a 60-minute chart was the high of the first

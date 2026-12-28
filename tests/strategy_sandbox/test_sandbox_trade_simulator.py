@@ -202,6 +202,15 @@ def test_nothing_opens_on_a_short_special_session():
     assert [at(result, trade.entry)[:10] for trade in result.trades] == ["2026-01-05"]
 
 
+def test_an_overnight_signal_does_not_open_on_a_short_special_session_either():
+    """The day's last candle fills on the next session, and that one may be the special one."""
+
+    days = [minute_frame(["2026-01-05"]), minute_frame(["2026-01-06"]).iloc[200:260], minute_frame(["2026-01-07"])]
+    last_bar_only = {"hold": "overnight", "first_entry": "15:30", "last_entry": "15:30", "square_off": "15:15"}
+    result = run(pd.concat(days, ignore_index=True), timeframe=5, hours=last_bar_only, long=long_only(ALWAYS))
+    assert result.trades == []
+
+
 def test_an_atr_stop_waits_until_the_atr_is_known():
     result = run(
         minute_frame(["2026-01-05"]),

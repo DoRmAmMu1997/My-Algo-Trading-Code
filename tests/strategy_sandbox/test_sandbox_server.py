@@ -194,6 +194,25 @@ def test_an_unexpected_error_is_logged_and_the_next_run_still_works(client, monk
     assert client.finished(reply["job"])["state"] == "done"
 
 
+def test_a_disk_problem_is_said_instead_of_dropping_the_connection(client, server, monkeypatch, caplog):
+    """Without an answer the page would tell the user that the sandbox is not running."""
+
+    def full(*_args):
+        raise OSError("No space left on device")
+
+    monkeypatch.setattr(server.store, "save", full)
+    with caplog.at_level(logging.ERROR):
+        status, reply = client.post("save", {"strategy": cross_strategy()})
+    assert status == 500
+    assert "details are in the sandbox window" in reply["error"]
+    assert "No space left on device" in caplog.text
+
+
+def test_a_number_too_large_for_the_computer_is_refused(client):
+    body = json.dumps({"strategy": cross_strategy()}).replace('"lots": 1', '"lots": 1' + "0" * 400)
+    assert client.post("describe", body.encode()) == (400, {"error": "Lots must be a number."})
+
+
 def test_only_one_job_runs_and_it_can_be_cancelled(client, monkeypatch):
     started = threading.Event()
 

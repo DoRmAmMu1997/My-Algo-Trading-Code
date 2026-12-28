@@ -172,6 +172,14 @@ class SandboxRequestHandler(DashboardRequestHandler):
             self._json({"error": str(missing)}, HTTPStatus.NOT_FOUND)
         except (SpecError, _BadRequest) as refused:
             self._json({"error": str(refused)}, HTTPStatus.BAD_REQUEST)
+        except Exception:  # noqa: BLE001 - the page must hear about any failure
+            # A full disk, or a file another program holds open. Without an answer the page
+            # could only guess that the sandbox had stopped.
+            logger.exception("A sandbox request failed: %s", address)
+            self._json(
+                {"error": "That did not work. The details are in the sandbox window."},
+                HTTPStatus.INTERNAL_SERVER_ERROR,
+            )
 
     # -- reading -----------------------------------------------------------
     def do_GET(self) -> None:

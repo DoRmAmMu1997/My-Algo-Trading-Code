@@ -229,7 +229,11 @@ class _Replay:
         """Bars on which the clock and the dates allow a new trade."""
 
         bars, hours = self.bars, self.spec.hours
-        allowed = (bars.fill <= self.end) & (bars.session >= first_session) & ~np.isin(bars.session, short_sessions)
+        allowed = (bars.fill <= self.end) & (bars.session >= first_session)
+        # Neither decided on a short session nor filled on one: the day's last candle fills on
+        # the next session. A fill past the last candle is already ruled out by `self.end`.
+        filled_on = self.tape.session[np.minimum(bars.fill, len(self.tape.session) - 1)]
+        allowed &= ~np.isin(bars.session, short_sessions) & ~np.isin(filled_on, short_sessions)
         allowed &= (bars.decision_minute >= hours.first_entry) & (bars.decision_minute <= hours.last_entry)
         distances = (self.spec.stop, self.spec.target, self.spec.trail)
         if any(distance and distance.unit == "atr" for distance in distances):

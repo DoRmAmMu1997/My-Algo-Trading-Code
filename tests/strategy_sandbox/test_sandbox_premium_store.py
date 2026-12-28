@@ -109,6 +109,21 @@ def test_the_cache_is_reused_until_a_file_changes(folders, tmp_path, minutes):
     assert seen
 
 
+@pytest.mark.parametrize("damage", ["missing", "cut short"])
+def test_a_lost_or_damaged_cache_file_is_built_again(folders, tmp_path, minutes, damage):
+    """They are large and look like something to delete. That must not break every later run."""
+
+    open_store = lambda: PremiumStore.open([folders / "nifty"], tmp_path)  # noqa: E731 - used twice below
+    open_store()
+    [prices] = tmp_path.glob("prices_*.npy")
+    if damage == "missing":
+        prices.unlink()
+    else:
+        prices.write_bytes(prices.read_bytes()[:200])
+    _spot, strike = spot_at(minutes, "2026-01-07 10:00")
+    assert open_store().price_at(Contract("CE", THURSDAY, strike), day_offset(date(2026, 1, 7)), 600)
+
+
 def test_missing_files_are_explained(tmp_path):
     with pytest.raises(PremiumsUnavailable, match="fetch-expired-options"):
         PremiumStore.open([tmp_path / "nowhere"], tmp_path / "cache")

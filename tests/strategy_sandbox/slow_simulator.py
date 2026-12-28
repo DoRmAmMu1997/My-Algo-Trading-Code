@@ -64,6 +64,7 @@ def slow_trades(spec, candles):
             open_now = (
                 spec.hours.first_entry <= decision <= spec.hours.last_entry
                 and bars.session[bar] not in short_days
+                and session not in short_days
                 and (np.isfinite(atr[bar]) or not needs_atr)
                 and long_in[bar] != short_in[bar]
             )

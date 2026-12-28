@@ -95,12 +95,16 @@ def compute(bars: Bars, indicator_id: str, params: Params) -> dict[str, np.ndarr
     """Every line of one indicator, one value per bar. Repeated requests are free."""
 
     key = (indicator_id, tuple(sorted(params.items())))
-    if key not in bars.cache:
+    # Read once and kept in `found`: the page draws trades on another thread, which may empty
+    # the cache between two looks.
+    found = bars.cache.get(key)
+    if found is None:
+        lines = CATALOG[indicator_id].compute(bars, params)
+        found = {name: np.asarray(values, dtype=float) for name, values in lines.items()}
         if len(bars.cache) >= _CACHE_SIZE:
             bars.cache.clear()
-        lines = CATALOG[indicator_id].compute(bars, params)
-        bars.cache[key] = {name: np.asarray(values, dtype=float) for name, values in lines.items()}
-    return bars.cache[key]
+        bars.cache[key] = found
+    return found
 
 
 # ---------------------------------------------------------------------------
@@ -351,12 +355,17 @@ _add(
 # Levels
 # ---------------------------------------------------------------------------
 def _day_range(bars: Bars, _p: Params) -> Lines:
-    """The session's high and low before the current candle; unknown on the first one."""
+    """The session's high and low before the current candle.
+
+    Nothing comes before the first candle, so it gets its own high and low. Its close cannot
+    be beyond those, so it can never look like a breakout, and the second candle has something
+    to cross.
+    """
 
     by_day = bars.frame.groupby(bars.session)
     return {
-        "high": by_day["high"].cummax().groupby(bars.session).shift(1),
-        "low": by_day["low"].cummin().groupby(bars.session).shift(1),
+        "high": by_day["high"].cummax().groupby(bars.session).shift(1).fillna(bars.frame["high"]),
+        "low": by_day["low"].cummin().groupby(bars.session).shift(1).fillna(bars.frame["low"]),
         "open": by_day["open"].transform("first"),
     }
 
@@ -396,8 +405,10 @@ def _opening_range(bars: Bars, p: Params) -> Lines:
     by_day = pd.DataFrame({"high": tape.high[opening], "low": tape.low[opening]}).groupby(tape.session[opening])
     # A missing minute may have held the high, so that day has no range.
     ranges = by_day.agg({"high": "max", "low": "min"})[by_day.size() == minutes].reindex(bars.session)
-    # A candle that ends with the range is part of it. The first later one can break it.
-    finished = bars.decision_minute > ends
+    # Known from the candle that completes the range. That one is inside it and cannot break
+    # it, but "crosses above" compares two candles: without a value here, a breakout on the
+    # very next candle was never seen.
+    finished = bars.decision_minute >= ends
     return {name: ranges[name].where(finished) for name in ("high", "low")}
 
 

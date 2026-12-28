@@ -159,7 +159,11 @@ def _section(value: Any, where: str, fields: Sequence[str]) -> Mapping[str, Any]
 
 
 def _number(value: Any, label: str, low: float, high: float, *, whole: bool = False) -> float:
-    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+    try:
+        usable = isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value)
+    except OverflowError:  # a whole number with hundreds of digits
+        usable = False
+    if not usable:
         raise SpecError(f"{label} must be a number.")
     if whole and value != int(value):
         raise SpecError(f"{label} must be a whole number.")
