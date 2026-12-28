@@ -429,8 +429,8 @@ scale built from the UNION of their times, so handing over five years of bands
 while a week of candles is loaded stretches the scale across five years of
 empty chart.
 
-**A whitespace point does NOT break a line series.** Lightweight-charts 5.2.1
-runs `rows.filter(hasValue)` in its data layer, so a `{ time }` with no `value`
+**A whitespace point does NOT break a line series.** Lightweight-charts
+(checked in 5.2.1 and 5.4.0) filters rows without a value in its data layer, so a `{ time }` with no `value`
 never reaches the series: the stroke is one continuous path and the intended
 gap never existed. The CPR levels therefore drew a diagonal from one day's
 price to the next, longest across days the loaded candles cover but the ladder

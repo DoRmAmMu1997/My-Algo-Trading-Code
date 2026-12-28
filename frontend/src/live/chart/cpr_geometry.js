@@ -147,7 +147,7 @@ export function cprRuns(bands, bars, keyOf) {
  * run's last bar so the newest level reaches its end.
  *
  * Every point has a VALUE. A point without one cannot break a line in this library
- * (5.2.1 filters it out first), so the days are separated by drawing the line as steps
+ * (checked in 5.2.1 and 5.4.0), so the days are separated by drawing the line as steps
  * and by giving each run its own series. */
 export function cprLinePoints(run, key, bars) {
   const points = [];
