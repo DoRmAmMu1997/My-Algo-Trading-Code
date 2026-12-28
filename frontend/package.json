@@ -2,7 +2,7 @@
   "name": "algo_dashboard",
   "private": true,
   "version": "1.0.0",
-  "description": "The dashboard pages of My-Algo-Trading-Code, built into dependencies/dashboard_assets/.",
+  "description": "The dashboard pages of My-Algo-Trading-Code, built into dist/.",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

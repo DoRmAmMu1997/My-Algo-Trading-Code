@@ -25,7 +25,7 @@ JavaScript tooling and should not need any.
 
 ### 1. The source is in `frontend/`, and the finished page is committed
 
-Vite builds `frontend/` into `dependencies/dashboard_assets/`: one HTML, one CSS and one
+Vite builds the source in `frontend/` into `frontend/dist/`: one HTML, one CSS and one
 JavaScript file per page, plus the licences of the packages inside. Those files are in git. The runner
 reads them at startup exactly as before, so **running the bot never needs Node.js**.
 
@@ -33,13 +33,19 @@ Each page is a build of its own and shares no file with the other. A change to t
 therefore cannot alter what the live-money runner serves, and a reviewer sees that at once:
 `dashboard.js` is simply not in the change.
 
+The finished pages were first kept in `dependencies/dashboard_assets/`, beside the server that
+hands them out. They moved at the operator's request: `dependencies/` is for the scripts the
+programs import, and everything a browser loads is in `frontend/`. They need a folder of their own
+there, because source and result share the names `index.html` and `sandbox.html`. A test keeps page
+files out of every other folder.
+
 The file names carry no content hash, because `dashboard_server.py` serves a frozen list of
 files.
 
 ### 2. CI proves that the committed page is the one the source builds
 
 The `frontend` job installs the locked packages, audits them, lints, tests, builds, and then
-fails if `dependencies/dashboard_assets/` changed. Without that, a reviewed source change
+fails if `frontend/dist/` changed. Without that, a reviewed source change
 could be merged while the runner kept serving the old page.
 
 ### 3. Nothing about the safety contract changes
@@ -86,7 +92,7 @@ came from this ADR: no font may be downloaded, and the page still sends nothing 
 
 ## Consequences
 
-- **Editing `dependencies/dashboard_assets/` by hand is always wrong.** The next build
+- **Editing `frontend/dist/` by hand is always wrong.** The next build
   overwrites it, and CI refuses it.
 - **`frontend/` has fixed line endings** in `.gitattributes`. They end up in the built page, so a
   Windows checkout would otherwise build a different one than CI.

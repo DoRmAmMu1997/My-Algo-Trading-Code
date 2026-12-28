@@ -287,8 +287,8 @@ trading_runtime/                                   # the runner itself, one modu
 algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / sandbox / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
 frontend/                                          # React source and Vitest tests of the two pages, live
                                                    #   dashboard and sandbox; `npm run build` writes the
-                                                   #   committed pages into dependencies/dashboard_assets/
-                                                   #   (docs/adr/0027)
+                                                   #   finished pages into frontend/dist/, which is
+                                                   #   committed (never edit it; docs/adr/0027)
 strategy_sandbox/                                  # `algo.py sandbox`: backtest engine + local server of the
                                                    #   sandbox page; no broker, no runner (docs/adr/0028)
 tests/                                             # EVERY Python test, mirroring the source tree (docs/adr/0010)
@@ -320,8 +320,7 @@ signal_generators/                                 # strategy signal logic (+ cp
 dependencies/
   env.example                                      # template; copy to dependencies/.env (gitignored)
   dashboard_snapshot.py / dashboard_server.py      # the optional read-only dashboard: pure
-  dashboard_assets/                                #   shaping, transport, and the pages BUILT from
-                                                   #   frontend/ (never edit it here)
+                                                   #   shaping and transport (its page: frontend/)
   dhan_token_setup.py                              # DhanHQ OAuth token setup (tokens last ~24h: run it before each session)
   dhan_access_token.py                             # reads the client code and expiry out of a Dhan token
   hidden_prompt.py                                 # ask_hidden(): how every broker login asks for a secret
@@ -497,7 +496,7 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
 - **Frontend (`frontend/`, docs/adr/0027):** plain JavaScript React, tested with Vitest and React Testing
   Library in `frontend/tests/`, mirroring `frontend/src/` -- the one exception to "every test under `tests/`".
   The runner serves the COMMITTED build, so after any change run `npm run lint`, `npm test` and `npm run build`
-  in `frontend/` and commit `dependencies/dashboard_assets/` with it; CI rebuilds and compares. Node.js is a
+  in `frontend/` and commit `frontend/dist/` with it; CI rebuilds and compares. Node.js is a
   development tool only: `python -m nodeenv --node=lts .node_env` puts it in a git-ignored folder. The chart
   lives outside React in `chart_controller.js`. The live page may send one POST, in `live_toggle_api.js`.
   The two pages are built SEPARATELY (`src/live/`, `src/sandbox/`, common parts in `src/shared/`), so sandbox

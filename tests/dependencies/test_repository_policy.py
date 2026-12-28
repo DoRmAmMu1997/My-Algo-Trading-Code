@@ -879,7 +879,7 @@ def test_ci_tests_the_frontend_and_proves_the_committed_build_is_current():
     commands = "\n".join(step.get("run", "") for step in workflow["jobs"]["frontend"]["steps"])
     for command in ("npm ci", "npm audit", "npm run lint", "npm test", "npm run build"):
         assert command in commands, command
-    assert commands.index("npm run build") < commands.index("git status --porcelain -- dependencies/dashboard_assets")
+    assert commands.index("npm run build") < commands.index("git status --porcelain -- frontend/dist")
 
 
 def test_dependabot_updates_python_npm_and_github_actions_weekly():
@@ -1301,6 +1301,19 @@ _FIXED_NAMES = frozenset({
 _SNAKE_CASE = re.compile(r"\.?[a-z0-9_]+(?:\.[a-z0-9_]+)*")
 
 
+def _tracked_files() -> list[str]:
+    """Every path git tracks, with forward slashes. Skips the test outside a git checkout."""
+    git = shutil.which("git")
+    if git is None or not (ROOT / ".git").exists():
+        pytest.skip("needs a git checkout to list the tracked files")
+    # `-z` separates names with NUL characters, so git never quotes or escapes them.
+    # nosec B603 - a fixed command with no user input, and no shell.
+    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)  # nosec B603
+    tracked = [path for path in listing.stdout.decode("utf-8").split("\0") if path]
+    assert tracked, "git listed no files, so this check would pass without checking anything"
+    return tracked
+
+
 def _names_breaking_the_convention(paths: list[str]) -> list[str]:
     """Return the paths that contain a folder or file name which is not snake_case."""
     return [
@@ -1317,16 +1330,20 @@ def test_every_tracked_folder_and_file_is_snake_case():
     treat ``Dependencies`` and ``dependencies`` as the same folder, whereas the
     Linux machines that run CI do not.
     """
-    git = shutil.which("git")
-    if git is None or not (ROOT / ".git").exists():
-        pytest.skip("needs a git checkout to list the tracked files")
-    # `-z` separates names with NUL characters, so git never quotes or escapes them.
-    # nosec B603 - a fixed command with no user input, and no shell.
-    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)  # nosec B603
-    tracked = [path for path in listing.stdout.decode("utf-8").split("\0") if path]
+    assert _names_breaking_the_convention(_tracked_files()) == []
 
-    assert tracked, "git listed no files, so this check would pass without checking anything"
-    assert _names_breaking_the_convention(tracked) == []
+
+def test_everything_the_browser_loads_lives_in_the_frontend_folder():
+    """One folder for the pages: their source, their tests and the finished build.
+
+    `dependencies/` holds the Python scripts the programs import. The built pages were kept
+    there at first, beside the server that hands them out, and were easy to mistake for code
+    somebody maintains by hand (docs/adr/0027).
+    """
+    page_files = {".html", ".css", ".js", ".jsx"}
+    found = [path for path in _tracked_files() if Path(path).suffix in page_files]
+    assert "frontend/dist/dashboard.js" in found, "the built live page is not committed"
+    assert [path for path in found if not path.startswith("frontend/")] == []
 
 
 def test_the_naming_rule_rejects_the_old_styles():

@@ -31,11 +31,10 @@ dependencies/
 ├── env_file.py              # replaces one KEY=value line of .env (used by the token scripts)
 │
 │   # Optional dashboard (ADR-0016)
-├── dashboard_server.py      # serves the page on 127.0.0.1 only
+├── dashboard_server.py      # serves the page in frontend/dist/ on 127.0.0.1 only
 ├── dashboard_snapshot.py    # shapes the data the page shows
 ├── dashboard_history.py     # years of candles for scrolling back
 ├── dashboard_indicators.py  # CPR, VWAP and stochastic for the chart
-├── dashboard_assets/        # the finished pages, BUILT from frontend/ (ADR-0027); never edit them here
 ├── live_mode_control.py     # the optional LIVE/PAPER button (ADR-0021)
 │
 │   # Optional position-group target monitor (ADR-0022)

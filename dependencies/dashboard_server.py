@@ -74,9 +74,9 @@ CHART_INSTRUMENTS = frozenset({"NIFTY", "BANKNIFTY"})
 #: `/api/chart` answering exactly what it answered before a second index existed.
 DEFAULT_INSTRUMENT = "NIFTY"
 
-#: Where the finished page lives, built from `frontend/`. Read into memory once at
-#: start.
-ASSETS_DIR = Path(__file__).resolve().parent / "dashboard_assets"
+#: Where the finished pages live: `frontend/dist/`, built from the source beside it. Read
+#: into memory once at start.
+ASSETS_DIR = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 #: The complete set of servable URLs. A frozen whitelist rather than a path
 #: join under a root directory: with no path arithmetic anywhere, directory

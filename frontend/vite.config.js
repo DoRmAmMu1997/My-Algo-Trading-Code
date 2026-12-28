@@ -31,8 +31,9 @@ export default defineConfig(({ mode }) => ({
     },
   },
   build: {
-    outDir: page("../dependencies/dashboard_assets"),
-    /* The output folder also holds the chart library's licence, which is not built. */
+    outDir: page("dist"),
+    /* The two pages are built one after the other into the same folder. Emptying it first
+     * would make the second build delete the first page. */
     emptyOutDir: false,
     /* One readable bundle per page. Nothing here is served over a slow network. */
     modulePreload: { polyfill: false },

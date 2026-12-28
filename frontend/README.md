@@ -9,7 +9,7 @@ The React source of both pages:
 
 Why it is built this way is in [ADR-0027](../docs/adr/0027_react_frontend_with_a_committed_build.md).
 
-**You do not need any of this to run the bot or the sandbox.** The finished pages are committed in `dependencies/dashboard_assets/`.
+**You do not need any of this to run the bot or the sandbox.** The finished pages are committed in `dist/`.
 
 ## Setup (once)
 
@@ -32,7 +32,7 @@ npm ci
    npm test
    npm run build
    ```
-3. Commit your change **together with** `dependencies/dashboard_assets/`. CI rebuilds the pages and fails if they differ.
+3. Commit your change **together with** `dist/`. CI rebuilds the pages and fails if they differ.
 4. Restart the runner or the sandbox to see it: each reads its page into memory at startup.
 
 `npm run test:watch` reruns the tests as you type.
@@ -49,6 +49,7 @@ The two pages are built separately, so a change in `src/sandbox/` cannot alter t
 | `src/live/` | The live page: polling, tables, the live/paper toggle |
 | `src/live/chart/` | The chart. `chart_controller.js` drives the chart library; the other `.js` files are plain calculations |
 | `src/sandbox/` | The sandbox page. `builder/` is the left side, `results/` the right side |
+| `dist/` | The finished pages, written by `npm run build`. The runner and the sandbox serve these, so they are committed. Never edit them: the next build overwrites them |
 | `tests/` | One test file per source file or page, in the same folders |
 | `tests/fixtures/` | TA-Lib reference values and real sandbox answers, written by `tests/dependencies/test_dashboard_indicator_fixture.py` and `tests/strategy_sandbox/test_sandbox_page_answers.py` in the repository root |
 

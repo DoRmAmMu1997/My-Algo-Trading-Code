@@ -147,13 +147,13 @@ jobs:
 
       - name: Check that the committed build matches the source
         # The runner serves the COMMITTED files. If this fails, run `npm run build` in
-        # frontend/ and commit dependencies/dashboard_assets/ with your change.
+        # frontend/ and commit frontend/dist/ with your change.
         run: |
-          changes="$(git status --porcelain -- dependencies/dashboard_assets)"
+          changes="$(git status --porcelain -- frontend/dist)"
           if [ -n "$changes" ]; then
             echo "The committed page is not what the source builds:"
             echo "$changes"
-            git diff --stat -- dependencies/dashboard_assets
+            git diff --stat -- frontend/dist
             exit 1
           fi
 

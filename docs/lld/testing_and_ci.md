@@ -161,7 +161,7 @@ catches newer-only syntax). `permissions: contents: read` — the workflow only 
 
 **Job `frontend`:** installs the locked npm packages, audits them, lints, runs the
 Vitest suite and builds the dashboard and sandbox pages. It then fails if
-`dependencies/dashboard_assets/` changed, because the programs serve the committed
+`frontend/dist/` changed, because the programs serve the committed
 build. It is the only job that needs Node.js.
 
 **Job `broker-dependencies`:** installs `requirements_brokers.txt` in its own
