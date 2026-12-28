@@ -4470,7 +4470,8 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     FLAT open leans short for the 09:16-09:22 candles only. Pins the computed block,
     the window and why it closes (the short loses by 09:30), the confirmed-setup
     caveat, that it is a notch and not a trigger, that it replaces the retired v5x,
-    the measurement, the review clause, and its place right after v6l.
+    the measurement, the review clause, and its place right after v6l. Also pins the
+    28 Dec narrowing: off after a break of three or more days, with the reason why.
     """
     prompt = build_system_prompt()
     heading = "AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY"
@@ -4488,6 +4489,11 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     assert "+0.20R (+0.20 / +0.20)" in rule
     assert "about +0.21R across the window" in rule
     assert "By year 2024 was slightly negative." in rule
+    assert "NOT AFTER A BREAK OF THREE OR MORE CALENDAR DAYS (narrowed 28 Dec, operator's call)" in rule
+    assert "the short made +0.13R over the window (42 sessions), no more than any flat open's +0.12R" in rule
+    assert "then LOST -0.35R from 09:23 to 09:29" in rule
+    assert "On an ordinary next day (118 sessions) it made +0.26R (+0.29 / +0.25 by half)" in rule
+    assert "this rule says nothing on such a day" in rule
     assert "Every trade that cites (v6m) is reviewed" in rule
     v6l = prompt.index("\n- AFTER A MORNING LOW THAT RETRACED INTO THE MIDDLE, A SETTLED OPEN LEANS SHORT")
     here = prompt.index("\n- " + heading)

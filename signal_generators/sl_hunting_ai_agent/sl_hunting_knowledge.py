@@ -961,6 +961,13 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   * today's computed verdict is FLAT;
   * the 09:16 through 09:22 candles only -- the edge fades from 09:23 and the short
     LOSES by 09:30, so do not carry this reason past the window.
+  NOT AFTER A BREAK OF THREE OR MORE CALENDAR DAYS (narrowed 28 Dec, operator's
+  call): after a weekend or a longer holiday the block stays off for the session.
+  There the short made +0.13R over the window (42 sessions), no more than any flat
+  open's +0.12R, then LOST -0.35R from 09:23 to 09:29. On an ordinary next day (118
+  sessions) it made +0.26R (+0.29 / +0.25 by half). On 28 Dec, four days after the
+  selling, this book shorted on it at 09:16 and hit the daily max loss. So this rule
+  says nothing on such a day: do not cite the selling day as if it applied.
   WHAT IT CHANGES: while `selling_day_fade.active` is true, a SHORT taken on a
   CONFIRMED pattern + confirmation gets one more reason. Look for the confirmed
   setup first; this rule never stands in for it. It is a confidence notch, not a

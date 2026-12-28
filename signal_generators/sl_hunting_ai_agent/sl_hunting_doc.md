@@ -17366,8 +17366,7 @@ This is the mirror's leg, so it is evidence for judging that leg on its own char
 short is +0.13R over 09:16-09:22, the same as other flat opens (+0.12R), and then -0.35R
 over 09:23-09:29 (-0.70 / -0.08) where other flat opens make +0.15R. On an ordinary next
 day (118) it is +0.26R and +0.22R. The live record is now one win (22 Dec, a next day) and
-one max loss (28 Dec, after four days). Narrowing v6m to ordinary next days is put to the
-operator.
+one max loss (28 Dec, after four days). Narrowed the same evening (below).
 
 **Buying the flat open on an ordinary day after a small rise that recovered** (IH's plan
 without the expiry): 81 sessions, -0.14R over 09:16-09:22 and -0.20R over 09:23-09:29.
@@ -17376,6 +17375,23 @@ without the expiry): 81 sessions, -0.14R over 09:16-09:22 and -0.20R over 09:23-
 
 - **The mirror's leg can be cut alone** when its own chart reverses (the EXIT `exit_leg`
   selector). On 28 Dec the agent held it.
+
+### Narrowed: v6m, off after a break of three or more days
+
+Operator's call, 28 Dec. FLAT opens after v6m's selling day, short in the book's shape:
+
+| Previous session | Sessions | 09:16-09:22 | 2021-23 / 2024-26 | 09:23-09:29 |
+|---|---|---|---|---|
+| 1 or 2 calendar days before (kept) | 118 | +0.26R | +0.29 / +0.25 | +0.22R |
+| 3 or more days before (now off) | 42 | +0.13R | +0.10 / +0.15 | -0.35R |
+| all other flat opens | - | +0.12R | +0.12 / +0.11 | +0.15R |
+
+`levels.selling_day_fade` now counts the calendar days since the previous session, as v6k's
+block does, and stays off for the whole session at three or more, with the count in its
+reason. A single mid-week holiday (two days) still counts as the next day, which is how it
+was measured. Of the 42, 38 are ordinary weekends, so on most Mondays v6m is now silent.
+It removes one reason to short; it does not forbid the short. The pre-open note and v5f's
+general read could still have led to the 28 Dec trade.
 
 ## December 29 pre-open note
 
