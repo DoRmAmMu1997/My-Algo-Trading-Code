@@ -15,7 +15,8 @@ them under Node.js. They skipped wherever Node was missing, which included the o
 own PC.
 
 The operator asked for the page to move to React, with tests written the way React projects
-write them. A second page, the strategy sandbox, is planned on the same foundation.
+write them. A second page, the strategy sandbox ([0028](0028_strategy_sandbox_as_a_separate_program.md)),
+stands on the same foundation.
 
 One fact limits every option: the page is served by the **live-money runner**, which has no
 JavaScript tooling and should not need any.
@@ -25,8 +26,12 @@ JavaScript tooling and should not need any.
 ### 1. The source is in `frontend/`, and the finished page is committed
 
 Vite builds `frontend/` into `dependencies/dashboard_assets/`: one HTML, one CSS and one
-JavaScript file, plus the licences of the packages inside. Those files are in git. The runner
+JavaScript file per page, plus the licences of the packages inside. Those files are in git. The runner
 reads them at startup exactly as before, so **running the bot never needs Node.js**.
+
+Each page is a build of its own and shares no file with the other. A change to the sandbox
+therefore cannot alter what the live-money runner serves, and a reviewer sees that at once:
+`dashboard.js` is simply not in the change.
 
 The file names carry no content hash, because `dashboard_server.py` serves a frozen list of
 files.

@@ -1,9 +1,9 @@
-"""Rules for the React dashboard that must hold whatever its own tests say.
+"""Rules for the React pages that must hold whatever their own tests say.
 
-The page is written in `frontend/` and tested there with Vitest (docs/adr/0027). The
-checks here belong on the Python side because they are about the boundary between the
-page and the live-money runner that serves it: what the page may send, what the runner
-serves, and what the browser will let the page load. They need no Node.js.
+Both pages are written in `frontend/` and tested there with Vitest (docs/adr/0027). The
+checks here belong on the Python side because they are about the boundary between a page
+and the program that serves it, above all the live-money runner: what a page may send, what
+is served, and what the browser will let a page load. They need no Node.js.
 """
 
 from __future__ import annotations
@@ -12,7 +12,10 @@ import json
 import re
 from pathlib import Path
 
+import pytest
 from dashboard_server import ASSET_ROUTES, ASSETS_DIR
+
+from strategy_sandbox.sandbox_server import PAGE_FILES
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
 LIVE_PAGE = FRONTEND / "src" / "live"
@@ -44,28 +47,40 @@ def test_the_live_pages_only_write_is_the_toggle_and_it_lives_in_its_own_file():
     assert {name: verbs for name, verbs in writes.items() if verbs} == {"live_toggle_api.js": ["POST"]}
 
 
+def _addresses(bundle: str) -> set[str]:
+    """Every server address written in one built file."""
+
+    return set(re.findall(r"/api/[\w/-]+", (ASSETS_DIR / bundle).read_text(encoding="utf-8")))
+
+
 def test_the_committed_live_page_talks_only_to_the_runners_own_addresses():
     """Checked on the BUILT file, because that is what the runner hands out."""
 
-    bundle = (ASSETS_DIR / "dashboard.js").read_text(encoding="utf-8")
-    assert set(re.findall(r"/api/[\w/-]+", bundle)) == {
-        "/api/state", "/api/chart", "/api/history", "/api/live-mode",
-    }
+    assert _addresses("dashboard.js") == {"/api/state", "/api/chart", "/api/history", "/api/live-mode"}
+
+
+def test_the_sandbox_page_never_talks_to_the_runner():
+    """It starts backtests and stores strategies. It must hold no address of the live bot."""
+
+    assert _addresses("sandbox.js") == {"/api/sandbox/"}
 
 
 def test_every_built_file_is_served_and_every_served_file_is_built():
     """A build that adds a file nobody serves would load a page that is missing a part."""
 
     built = {path.relative_to(ASSETS_DIR).as_posix() for path in ASSETS_DIR.rglob("*") if path.is_file()}
-    served = {filename for filename, _content_type in ASSET_ROUTES.values()}
+    live = {filename for filename, _content_type in ASSET_ROUTES.values()}
+    sandbox = {filename for filename, _content_type in PAGE_FILES.values()}
+    assert not live & sandbox, "each program serves its own page and nothing of the other's"
     # The licences of the bundled packages travel with them but are not a page.
-    assert built == served | {"third_party_licenses.md"}
+    assert built == live | sandbox | {"third_party_licenses.md"}
 
 
-def test_the_built_page_loads_nothing_the_security_headers_would_block():
+@pytest.mark.parametrize("page", ["index.html", "sandbox.html"])
+def test_the_built_page_loads_nothing_the_security_headers_would_block(page):
     """`script-src 'self'` stops inline scripts and every other website's files."""
 
-    html = (ASSETS_DIR / "index.html").read_text(encoding="utf-8")
+    html = (ASSETS_DIR / page).read_text(encoding="utf-8")
     scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.DOTALL)
     assert scripts, "the built page loads no script"
     for attributes, inline in scripts:
@@ -77,7 +92,7 @@ def test_the_built_page_loads_nothing_the_security_headers_would_block():
 def test_the_chart_librarys_attribution_stays_on():
     """Lightweight Charts is Apache-2.0; its logo and the footer credit are the attribution."""
 
-    assert "attributionLogo: true" in _sources(LIVE_PAGE)["chart/chart_controller.js"]
+    assert "attributionLogo: true" in _sources(FRONTEND / "src" / "shared")["chart_theme.js"]
     assert "Lightweight Charts" in _sources(LIVE_PAGE)["live_page.jsx"]
     assert "## lightweight-charts" in (ASSETS_DIR / "third_party_licenses.md").read_text(encoding="utf-8")
 

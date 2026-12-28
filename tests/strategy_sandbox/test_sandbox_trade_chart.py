@@ -54,12 +54,33 @@ def test_the_chart_shows_the_trade_with_room_around_it(simulation):
 
 def test_the_lines_are_the_values_the_backtest_used(simulation):
     chart = trade_chart(simulation, 3, None)
-    assert [(line["label"], line["own_pane"]) for line in chart["lines"]] == [("EMA(10)", False), ("EMA(25)", False)]
+    assert [(line["label"], line["pane"]) for line in chart["lines"]] == [("EMA(10)", None), ("EMA(25)", None)]
     bars = simulation.candles.bars(5)
     stamps = [int(stamp.timestamp()) for stamp in bars.frame["timestamp"]]
     start = stamps.index(chart["candles"][0]["time"])
     expected = compute(bars, "ema", {"period": 10.0})["ema"][start : start + len(chart["candles"])]
     assert chart["lines"][0]["values"] == pytest.approx(expected.round(4))
+
+
+def test_an_oscillator_gets_one_pane_with_the_levels_the_rules_use():
+    k, d = (
+        {"kind": "indicator", "id": "stochastic", "params": {"period": 14, "smooth": 3, "d": 3}, "line": line, "ago": 0}
+        for line in ("k", "d")
+    )
+    rules = {
+        "entry": block({"left": k, "op": "crosses_above", "right": d}, {"left": k, "op": "below", "right": number(40)}),
+        "exit": block({"left": k, "op": "above", "right": number(80)}),
+    }
+    result = simulate(
+        parse_strategy(cross_strategy(timeframe=5, long=rules)),
+        IndexCandles(minute_frame(business_days("2026-01-05", 5))),
+    )
+    lines = trade_chart(result, 1, None)["lines"]
+    assert [(line["label"], line["levels"]) for line in lines] == [
+        ("Stochastic(14, 3, 3) %K", [40, 80]),
+        ("Stochastic(14, 3, 3) %D", []),
+    ]
+    assert lines[0]["pane"] == lines[1]["pane"] is not None
 
 
 def test_a_trade_that_does_not_exist_has_no_chart(simulation):

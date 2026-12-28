@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from backtest_files.expired_option_book import day_offset
 from dependencies.dashboard_history import HistoryUnavailable
 from strategy_sandbox import robustness
 from strategy_sandbox.candle_store import CANDLE_FILES, IndexCandles
@@ -107,18 +108,32 @@ class Workbench:
             )
         return job.premiums
 
+    def _load(self, spec: StrategySpec, job: Job) -> tuple[IndexCandles, PremiumStore | None]:
+        candles = self._load_candles(spec.instrument, job)
+        # Said here, or the page would show a test without trades and blame the entry rules.
+        tape = candles.tape
+        first = tape.at_or_after(day_offset(spec.start), 0) if spec.start else 0
+        last = tape.last_of_session(day_offset(spec.end)) if spec.end else len(tape.session) - 1
+        if first > last:
+            raise SpecError(
+                f"There are no {spec.instrument} candles between these dates. "
+                f"The download covers {candles.first_day:%d %b %Y} to {candles.last_day:%d %b %Y}."
+            )
+        return candles, self._load_premiums(spec, job)
+
     def _simulate(self, document: Any, job: Job) -> Simulation:
         spec = parse_strategy(document)
-        candles, premiums = self._load_candles(spec.instrument, job), self._load_premiums(spec, job)
+        candles, premiums = self._load(spec, job)
         return simulate(spec, candles, premiums, should_stop=job.cancel.is_set)
 
     # -- the three kinds of work -------------------------------------------
     def start_run(self, document: Any) -> str:
         """Backtest one strategy."""
 
-        parse_strategy(document)
+        spec = parse_strategy(document)
 
         def work(job: Job) -> dict[str, Any]:
+            self._load(spec, job)
             job.at("Running the backtest")
             job.simulation = self._simulate(document, job)
             job.at("Adding up the results")
@@ -129,9 +144,11 @@ class Workbench:
     def start_check(self, document: Any, keys: Sequence[str]) -> str:
         """Run the overfitting check around the named settings."""
 
-        parse_strategy(document)
+        spec = parse_strategy(document)
 
         def work(job: Job) -> dict[str, Any]:
+            # First, so that the progress line below is not replaced by "Opening ...".
+            self._load(spec, job)
             return robustness.check(
                 document,
                 keys,

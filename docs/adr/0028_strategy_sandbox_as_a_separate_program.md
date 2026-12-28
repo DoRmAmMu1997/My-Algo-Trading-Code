@@ -38,7 +38,7 @@ refuses it with one sentence. There is no way to send Python, so the page cannot
 Every indicator is computed one time for the whole history. That is only honest if no value
 can depend on a later candle, so **a test computes every indicator on a cut-off history and
 requires identical values**. The replay then jumps from each entry to its exit. A five-year run
-takes well under a second on index points and about half a second with option prices.
+takes well under a second, with option prices too.
 
 The price of speed is a second replay engine beside `signal_port_backtest_common.py`. A slow,
 obvious simulator in the tests keeps it right: both must produce the same trades for 150

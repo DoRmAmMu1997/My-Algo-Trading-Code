@@ -1,0 +1,177 @@
+/* The Sandbox page. Same colours and tables as the live page (shared/dashboard.css).
+ *
+ * The one thing that is its own is the rule editor: a rule reads as a sentence, and the
+ * words are the controls. They look like text with a dotted line under it until they are
+ * pointed at. */
+
+button, select, input { font: inherit; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.workspace {
+  display: grid;
+  grid-template-columns: minmax(360px, 430px) minmax(0, 1fr);
+  align-items: start;
+}
+.results { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+
+/* ------------------------------------------------------------ plain controls */
+.workspace button, .toolbar button, .toolbar select, .confirm button {
+  padding: 4px 11px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--text);
+  cursor: pointer;
+}
+.workspace button:hover:not(:disabled), .toolbar button:hover:not(:disabled) { border-color: var(--muted); }
+.workspace button:disabled, .toolbar button:disabled { opacity: 0.45; cursor: not-allowed; }
+.workspace button.primary, .confirm button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #0e1116;
+  font-weight: 600;
+}
+.workspace button.drop { padding: 0 6px; border: 0; background: none; color: var(--muted); }
+.workspace button.drop:hover { color: var(--neg); }
+.toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+
+.section { min-width: 0; margin: 12px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); }
+.section legend { padding: 0 8px 0 0; font-weight: 600; }
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 28px;
+}
+.toolbar .field { justify-content: flex-start; gap: 6px; }
+.field input:not([type="checkbox"]), .field select {
+  width: 190px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  background: var(--panel-2);
+  color: var(--text);
+  color-scheme: dark;
+}
+.field .pair { display: flex; gap: 6px; }
+.field .pair input:not([type="checkbox"]) { width: 74px; }
+.field .pair select { width: 110px; }
+.toolbar .field select, .toolbar .field input { width: auto; }
+.workspace input[type="checkbox"] { accent-color: var(--accent); }
+.shortcuts { display: flex; gap: 6px; margin-top: 4px; }
+.shortcuts button { padding: 2px 8px; font-size: 12px; }
+
+/* The button stays in reach while the form is scrolled. */
+.run-bar {
+  position: sticky;
+  bottom: 0;
+  margin: 14px -12px -12px;
+  padding: 10px 12px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.run-bar button { width: 100%; padding: 8px; }
+
+/* ----------------------------------------------------------- rules as sentences */
+.side legend .muted { font-weight: 400; }
+.rules { margin-top: 8px; line-height: 2; }
+.rules + .rules { margin-top: 12px; padding-top: 4px; border-top: 1px dashed var(--line); }
+.rule { display: grid; grid-template-columns: 92px 1fr; }
+.rule .lead { color: var(--muted); }
+.rule .lead .word { color: var(--muted); }
+.operand { white-space: normal; }
+
+.word {
+  field-sizing: content;
+  max-width: 100%;
+  margin: 0 5px 0 0;
+  padding: 0 2px;
+  appearance: none;
+  border: 0;
+  border-bottom: 1px dotted var(--muted);
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+  color-scheme: dark;
+  cursor: pointer;
+}
+.word:hover { border-bottom: 1px solid var(--accent); }
+.word option, .word optgroup { background: var(--panel-2); color: var(--text); }
+input.word { min-width: 2.5ch; color: var(--accent); font-family: var(--mono); appearance: textfield; }
+input.word::-webkit-inner-spin-button { appearance: none; }
+.word.verb { color: var(--warn); }
+/* "now" is what almost every rule says, so it steps back until it says something else. */
+.word.quiet { border-bottom-color: transparent; color: var(--muted); opacity: 0.7; }
+.workspace button.add { padding: 1px 9px; border-style: dashed; background: none; color: var(--muted); font-size: 12px; line-height: 1.6; }
+
+/* -------------------------------------------------------------------- results */
+.rules-in-words, .run-notes { margin: 0; padding-left: 18px; }
+.rules-in-words li { margin-bottom: 2px; }
+.run-notes { margin-bottom: 10px; color: var(--warn); }
+.problem { margin: 6px 0; color: #ff9c9c; }
+.changed { color: var(--warn); }
+.job { display: flex; align-items: center; gap: 10px; margin: 0 0 10px; }
+.job progress { width: 180px; accent-color: var(--accent); }
+/* The last result stays readable while the next one is on its way. */
+.holding { opacity: 0.5; }
+
+.headline { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 12px 0 16px; }
+.headline .total { align-items: flex-start; }
+.headline .value { font-size: 20px; }
+.headline .muted { font-size: 11.5px; }
+
+.tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
+.workspace .tabs button {
+  padding: 6px 12px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+}
+.workspace .tabs button.active { border-bottom-color: var(--accent); color: var(--text); }
+
+.line-chart { margin: 8px 0 14px; }
+.line-chart figcaption, .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 6px; color: var(--muted); }
+.line-chart strong { color: var(--text); font-family: var(--mono); }
+.stroke { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
+
+.figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 28px; margin: 0 0 16px; }
+.figures div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid #232932; }
+.figures dt { color: var(--muted); }
+.figures dd { margin: 0; text-align: right; font-family: var(--mono); }
+.group-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
+
+.months .total-cell, .costs .strong td { font-weight: 600; }
+.trades { max-height: 62vh; }
+.trades tbody tr { cursor: pointer; }
+.trades tr.chosen td { background: var(--panel-2); }
+.workspace .trades button { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-transform: inherit; letter-spacing: inherit; }
+.workspace .trades td button { color: var(--accent); }
+.pager { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
+
+.trade-view { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.trade-view header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin-bottom: 6px; }
+.trade-view h3, .results h3 { margin: 0; font-size: 14px; }
+.trade-view header .drop { margin-left: auto; }
+
+.finding { font-size: 16px; font-weight: 600; }
+.grid { width: auto; margin-bottom: 16px; }
+.grid caption { padding-bottom: 6px; color: var(--muted); text-align: left; }
+.grid td, .grid th { min-width: 74px; }
+/* Plain text on the tint: the sign says which way, and the tint how much. */
+.grid tbody td span { color: var(--text); }
+/* Two pixels of panel between cells, so neighbouring tints do not run together. */
+.grid tbody td { border: 2px solid var(--panel); }
+.grid td.yours { outline: 2px solid var(--text); outline-offset: -3px; }
+.halves { width: auto; min-width: 420px; margin: 6px 0 10px; }
+.picks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; }
+
+.confirm { max-width: 420px; padding: 16px; border: 1px solid var(--muted); border-radius: 6px; background: var(--panel-2); color: inherit; }
+.confirm::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+@media (max-width: 1000px) {
+  .workspace { grid-template-columns: minmax(0, 1fr); }
+  .group-tables { grid-template-columns: minmax(0, 1fr); }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
+import { PageLinks } from "../shared/page_links.jsx";
 import { Money, isMissing } from "../shared/values.jsx";
 
 /* A feed older than this many seconds gets a warning chip. */
@@ -51,6 +52,7 @@ export function HeaderBar({ doc, liveness }) {
       <div className="brand">
         <span className={`dot ${liveness}`} />
         <strong>Algo Runner</strong>
+        <PageLinks current="live" />
         <span className="muted">{session.date || "—"}</span>
         <span className={session.any_live ? "badge live" : "badge"}>{session.any_live ? "LIVE" : "PAPER"}</span>
         <span className="badge subtle">{(session.phase || "—").replace("_", " ")}</span>

@@ -5,6 +5,7 @@ The indicator values are the very numbers the backtest decided on, not a redrawi
 
 from __future__ import annotations
 
+from dataclasses import dataclass, field, replace
 from typing import Any
 
 import numpy as np
@@ -41,17 +42,28 @@ def _candles(times: list[int], *prices: np.ndarray) -> list[dict[str, float]]:
     ]
 
 
-def _lines_used(simulation: Simulation) -> list[Operand]:
+@dataclass
+class _Line:
+    """One indicator line from the rules, and the fixed numbers it is compared with."""
+
+    operand: Operand
+    levels: list[float] = field(default_factory=list)
+
+
+def _lines_used(simulation: Simulation) -> list[_Line]:
     """Each different indicator line in the rules, once."""
 
-    used: dict[tuple, Operand] = {}
+    used: dict[tuple, _Line] = {}
     for side in (simulation.spec.long, simulation.spec.short):
         for block in (side.entry, side.exit) if side else ():
             for condition in block.conditions:
-                for operand in (condition.left, condition.right):
-                    if operand and operand.kind == "indicator":
-                        settings = tuple(sorted((operand.params or {}).items()))
-                        used.setdefault((operand.id, settings, operand.line), operand)
+                for operand, other in ((condition.left, condition.right), (condition.right, condition.left)):
+                    if operand is None or operand.kind != "indicator":
+                        continue
+                    settings = tuple(sorted((operand.params or {}).items()))
+                    line = used.setdefault((operand.id, settings, operand.line), _Line(replace(operand, ago=0)))
+                    if other and other.kind == "number" and other.value not in line.levels:
+                        line.levels.append(other.value)
     return list(used.values())
 
 
@@ -74,10 +86,13 @@ def trade_chart(simulation: Simulation, number: int, premiums: PremiumStore | No
     frame = bars.frame.iloc[window]
 
     lines = []
-    for operand in _lines_used(simulation):
-        now = Operand("indicator", id=operand.id, params=operand.params, line=operand.line)
+    for line in _lines_used(simulation):
+        operand = line.operand
         values = compute(bars, operand.id, operand.params or {})[operand.line][window]
-        lines.append({"label": operand_text(now), "own_pane": CATALOG[operand.id].own_pane, "values": _values(values)})
+        # Lines of one indicator share a pane (%K and %D). None means the candles' own pane.
+        settings = ",".join(map(str, (operand.params or {}).values()))
+        pane = f"{operand.id}({settings})" if CATALOG[operand.id].own_pane else None
+        lines.append({"label": operand_text(operand), "pane": pane, "levels": line.levels, "values": _values(values)})
 
     chart: dict[str, Any] = {
         "number": number,

@@ -48,6 +48,12 @@ body {
 .brand { display: flex; align-items: center; gap: 9px; font-size: 14px; }
 .brand strong { letter-spacing: 0.2px; }
 
+/* The two pages, Live and Sandbox. The current one is plain text. */
+.page-links { display: flex; gap: 10px; font-size: 12px; }
+.page-links a { color: var(--accent); text-decoration: none; }
+.page-links a:hover { text-decoration: underline; }
+.page-links [aria-current] { color: var(--muted); }
+
 /* Pulses on every successful poll, so a frozen page is visible at a glance
  * without reading a timestamp. */
 .dot {

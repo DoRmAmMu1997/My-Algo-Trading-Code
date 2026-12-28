@@ -46,7 +46,7 @@ worker objects         ──attribute reads──────────┤
 | Transport | `dependencies/dashboard_server.py` | Event sink, publisher, builder thread, HTTP server, asset whitelist. Reads **no** configuration of its own. |
 | Collector | `nifty_multi_strategy_master.py` (after `_session_state_snapshots`) | The only code that reaches into live workers and the store. It lives in the master because a `dependencies/` module doing that would have to import the master back. |
 | Page, source | `frontend/` | The React app and its tests. `src/live/` is the page, `src/live/chart/` the chart; see [the page](#the-page). |
-| Page, built | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js` and the bundled packages' licences. Written by `npm run build`, committed, and never edited by hand. |
+| Page, built | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js` and the bundled packages' licences. Written by `npm run build`, committed, and never edited by hand. The `sandbox.*` files beside them belong to [the strategy sandbox](strategy_sandbox.md); the runner does not serve them. The header links to it, and that link is all the two pages share while running. |
 
 A test asserts that neither `dependencies/` module imports `os` or reads an env
 key, using the repo's own AST auditor (`check_env_config.env_keys_read_by`) so

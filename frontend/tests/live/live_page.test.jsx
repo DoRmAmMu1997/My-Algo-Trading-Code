@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { LivePage } from "../../src/live/live_page.jsx";
 import { DRAWINGS_KEY } from "../../src/live/chart/drawings.js";
 import { PREFS_KEY } from "../../src/live/chart/chart_prefs.js";
-import { fakeChartLibrary } from "./chart/fake_chart_library.js";
+import { fakeChartLibrary } from "../shared/fake_chart_library.js";
 import { closedGroup, hedgedTrade, openTrade, pretendRunner, stateDoc, strategyRow } from "./fixtures.js";
 
 const library = vi.hoisted(() => ({ current: null }));

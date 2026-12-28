@@ -7,6 +7,7 @@ import http.client
 import json
 import logging
 import socket
+import subprocess  # nosec B404 - used only to start this repository's own command
 import sys
 import threading
 import time
@@ -106,6 +107,33 @@ def test_the_check_runs_and_reports_its_grid(client):
     _status, reply = client.post("check", {"strategy": cross_strategy(timeframe=5), "settings": ["ema.period=10"]})
     assert client.finished(reply["job"])["state"] == "done"
     assert len(client.get(f"result?id={reply['job']}")[1]["cells"]) == 5
+
+
+@pytest.mark.parametrize(
+    "dates",
+    [
+        {"start": "2030-01-01"},
+        {"end": "2020-01-01"},
+        # A weekend inside the history.
+        {"start": "2026-01-10", "end": "2026-01-11"},
+    ],
+)
+def test_dates_without_candles_are_refused_with_the_dates_that_have_them(client, dates):
+    strategy = cross_strategy(timeframe=5, **dates)
+    for name, body in (("run", {}), ("check", {"settings": ["ema.period=10"]})):
+        _status, reply = client.post(name, {"strategy": strategy, **body})
+        state = client.finished(reply["job"])
+        assert (state["state"], state["error"]) == (
+            "failed",
+            "There are no NIFTY candles between these dates. The download covers 05 Jan 2026 to 20 Jan 2026.",
+        )
+
+
+def test_one_day_is_enough_to_test(client):
+    strategy = cross_strategy(timeframe=5, start="2026-01-20", end="2026-01-20")
+    _status, reply = client.post("run", {"strategy": strategy})
+    assert client.finished(reply["job"])["state"] == "done"
+    assert client.get(f"result?id={reply['job']}")[1]["period"] == {"first": "2026-01-20", "last": "2026-01-20"}
 
 
 def test_saved_strategies_can_be_listed_opened_compared_and_deleted(client):
@@ -279,6 +307,20 @@ def test_a_taken_port_is_explained_instead_of_crashing(caplog):
         with caplog.at_level(logging.ERROR):
             assert sandbox_server.main(["--port", str(holder.getsockname()[1])]) == 1
     assert "may already be running" in caplog.text
+
+
+def test_the_command_starts_the_sandbox_and_passes_the_port_on():
+    """``algo.py sandbox`` for real, in its own process. A taken port makes it end at once."""
+
+    with socket.socket() as holder:
+        holder.bind(("127.0.0.1", 0))
+        holder.listen()
+        port = str(holder.getsockname()[1])
+        command = [sys.executable, "algo.py", "sandbox", "--port", port]
+        # nosec B603 - argv is this repository's own script and a port number; no shell.
+        ended = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=120)  # nosec B603
+    assert ended.returncode == 1
+    assert f"Could not open port {port}" in ended.stderr
 
 
 # ---------------------------------------------------------------------------

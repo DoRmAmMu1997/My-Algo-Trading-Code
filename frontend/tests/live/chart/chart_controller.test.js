@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createChartController } from "../../../src/live/chart/chart_controller.js";
-import { fakeChartLibrary } from "./fake_chart_library.js";
+import { fakeChartLibrary } from "../../shared/fake_chart_library.js";
 
 const DAY = 86_400;
 const OPEN = 9 * 3600 + 15 * 60;

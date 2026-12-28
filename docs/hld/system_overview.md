@@ -41,6 +41,10 @@ to lose track of a position.**
  (data_extractors/)       (backtest_files/)              when explicitly enabled)
 ```
 
+A separate program, [the strategy sandbox](../lld/strategy_sandbox.md), covers the step before
+all this: trying out a rule in the browser, on the same candles, before anybody writes it as a
+strategy.
+
 Only the third phase touches money. The first two exist so that a strategy's
 behaviour is known before it is given capital, and both consume the *same*
 1-minute candles the live runner consumes — which is why the websocket producer

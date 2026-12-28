@@ -8,6 +8,7 @@
  * It answers through callbacks: `onView` (title, caption, VWAP note), `onDrawings` (a
  * level was dragged) and `onPlace` (the chart was clicked with a drawing tool armed). */
 import * as lightweightCharts from "lightweight-charts";
+import { CANDLE_COLORS, chartTheme } from "../../shared/chart_theme.js";
 import { pointsFrom } from "./bar_merging.js";
 import {
   OSCILLATOR_HEIGHT, createCprLayer, createDrawingLayer, createIndicatorLayer, setPaneHeight,
@@ -64,24 +65,8 @@ export function createChartController({
 
   /* ---------------------------------------------------------------- building */
   function buildChart() {
-    chart = library.createChart(container, {
-      layout: {
-        background: { color: "#1b1f26" }, textColor: "#8b94a3",
-        /* Left on deliberately: this is the library's attribution (Apache-2.0). */
-        attributionLogo: true,
-        /* The default separators are light grey and would draw a bright bar here. */
-        panes: { enableResize: true, separatorColor: "#2c333d", separatorHoverColor: "rgba(91, 157, 217, 0.35)" },
-      },
-      grid: { vertLines: { color: "#232932" }, horzLines: { color: "#232932" } },
-      rightPriceScale: { borderColor: "#2c333d" },
-      timeScale: { borderColor: "#2c333d", timeVisible: true, secondsVisible: false },
-      crosshair: { mode: library.CrosshairMode.Normal },
-      autoSize: true,
-    });
-    candles = chart.addSeries(library.CandlestickSeries, {
-      upColor: "#35c46b", downColor: "#ef5f5f", borderUpColor: "#35c46b", borderDownColor: "#ef5f5f",
-      wickUpColor: "#35c46b", wickDownColor: "#ef5f5f",
-    }, 0);
+    chart = library.createChart(container, chartTheme(library));
+    candles = chart.addSeries(library.CandlestickSeries, CANDLE_COLORS, 0);
     vwap = chart.addSeries(library.LineSeries, {
       color: "#e8b13a", lineWidth: 1, priceLineVisible: false, lastValueVisible: false, title: "VWAP*",
     }, 0);

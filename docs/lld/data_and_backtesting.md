@@ -127,6 +127,9 @@ engine candle by candle. Both run against the CSVs from §2:
 python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"
 ```
 
+To try an idea that is not a strategy yet, use [the strategy sandbox](strategy_sandbox.md)
+(`python algo.py sandbox`) instead of writing a script.
+
 Renko has one of each kind, and they answer different questions:
 
 | `--strategy` | Trades | Bricks | Use it for |
