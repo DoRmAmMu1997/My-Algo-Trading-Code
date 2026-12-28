@@ -410,7 +410,15 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # differs from 0.2.199 in its two version strings alone, and the bundled CLI
     # moves 2.1.352 -> 2.1.353 (`--version` run from the win_amd64 wheel's
     # _bundled/claude.exe). Same standing check.
-    assert "claude-agent-sdk==0.2.200" in ai
+    # 0.2.200 -> 0.2.205 (2026-12-28, PR #299). The only code change is how the
+    # `sandbox` option is merged with `settings` (subprocess_cli.py, types.py).
+    # SL Hunting and its coach pass neither, and with SL Hunting's options both
+    # versions build the same CLI command line. The bundled CLI moves 2.1.353 ->
+    # 2.1.358 (`--version` run from the win_amd64 wheel's _bundled/claude.exe).
+    # Signed out, both expose only the MCP tool, report dontAsk, and end the
+    # iterator ~0.6 s after the result with the same ResultError. Not covered: a
+    # signed-in model turn. Same standing check.
+    assert "claude-agent-sdk==0.2.205" in ai
     # 2.13.4 -> 2.13.5 (2026-09-02, PR #151). Patch. Still inside every window
     # that matters: mcp 1.29.1 wants pydantic>=2.11.0,<3.0.0 and openai-codex
     # wants >=2.12, and the strict models both agents rely on are unaffected.
@@ -577,7 +585,15 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # Same isolated introspection, all surfaces identical, the four
     # evidence-gate item types unchanged, and the 0.179.0 CLI lists the same
     # flags build_isolated_thread_config switches off. Standing check unchanged.
-    assert "openai-codex==0.179.0" in ai
+    # 0.179.0 -> 0.180.0 (2026-12-28, PR #299). Only generated/v2_all.py moved;
+    # the surfaces CPR AI uses are identical but for one new optional field on
+    # agentMessage. The CLI lists the same flags build_isolated_thread_config
+    # switches off, but now turns incremental_exec_tools and statsig_gates on by
+    # default. Checked by sending that config to a fake local model server: the
+    # request offers exactly the same tools on both versions, and the shell tool
+    # (exec_command) is absent. Not covered: a signed-in turn, where
+    # statsig_gates may behave differently. Standing check unchanged.
+    assert "openai-codex==0.180.0" in ai
     # 1.29.0 -> 1.29.1 (2026-09-01, PR #144). A patch, and it stays inside the
     # window BOTH agents require — claude-agent-sdk declares mcp>=1.23.0,<3.0.0
     # and openai-codex is satisfied too, so the shared single-version constraint
@@ -625,7 +641,11 @@ def test_optional_dependency_sets_are_exact_and_kotak_uses_official_tag():
     # in-process claude-agent-sdk server answers a tool call on both, and the
     # signed-out CLI lists only that tool under dontAsk, so SL Hunting is
     # unaffected. Not covered: a signed-in model turn on either agent.
-    assert "mcp==2.4.0" in ai
+    # 2.4.0 -> 2.4.1 (2026-12-28, PR #299). Mostly docstrings; the code changes
+    # are in the HTTP transport, elicitation lists and log formatting, none used
+    # by either agent's tools. The real cpr_ai_mcp_server.py over stdio gave
+    # byte-identical tool listings and results on both versions.
+    assert "mcp==2.4.1" in ai
     assert "pyotp==2.9.0" in brokers
     # Kotak v2 (Git tag v2.0.1) -> kotakneoapi 3.0.13 (2026-11-10, PR #240). Forced, not
     # chosen: GitHub disabled Kotak-Neo/Kotak-neo-api-v2 on 2026-11-05, so the tag
