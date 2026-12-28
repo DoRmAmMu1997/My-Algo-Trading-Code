@@ -129,7 +129,8 @@ Every table, the yearly figures, what is still untested and what these numbers l
 ├── data_extractors/                                   # downloaders: 1m index candles + expired options
 ├── backtest_files/                                    # one backtest per strategy, and the results
 ├── signal_generators/                                 # strategy / signal logic modules
-├── tests/                                             # EVERY test, mirroring the tree above
+├── frontend/                                          # the dashboard page: React source and its tests
+├── tests/                                             # EVERY Python test, mirroring the tree above
 ├── docs/                                              # architecture docs: hld/, lld/, adr/
 ├── scripts/                                           # coverage check (CI) + the one-time folder rename helper
 └── dependencies/                                      # shared config + live-execution layer
@@ -144,7 +145,7 @@ Every table, the yearly figures, what is still untested and what these numbers l
 ```
 More detail is in each folder's own README: [`data_extractors`](data_extractors/README.md), [`backtest_files`](backtest_files/README.md), [`signal_generators`](signal_generators/README.md), [`dependencies`](dependencies/README.md) and [`docs`](docs/README.md). The runner itself is described in [`docs/lld/master_runner.md`](docs/lld/master_runner.md). Inside `trading_runtime/`, every module imports standard-library names (`os`, `datetime`, ...) directly; `config.py` shares only settings, helpers and project/third-party names, and a test enforces this.
 
-**Naming.** Every folder and file is `snake_case`: lowercase letters, digits and underscores, with no spaces, capitals or hyphens. The only exceptions are names that a tool or a vendor fixes (`README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.pre-commit-config.yaml`, the vendored `NorenApi.py` and `dependencies/dashboard_assets/vendor/`). A test enforces this; the reasoning is in [`docs/adr/0025_snake_case_for_every_path.md`](docs/adr/0025_snake_case_for_every_path.md).
+**Naming.** Every folder and file is `snake_case`: lowercase letters, digits and underscores, with no spaces, capitals or hyphens. The only exceptions are names that a tool or a vendor fixes (`README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.pre-commit-config.yaml`, `package-lock.json` and the vendored `NorenApi.py`). A test enforces this; the reasoning is in [`docs/adr/0025_snake_case_for_every_path.md`](docs/adr/0025_snake_case_for_every_path.md).
 
 **Updating a checkout from before the rename** (it still has folders such as `Signal Generators/` or `Dependencies/`). Git moves only the files it tracks, so your `.env`, downloaded data, trade journals and saved positions stay behind in the old folders. Stop the runner, pull, then run this once:
 ```
@@ -168,9 +169,9 @@ It moves those files, updates the folder names inside `.env` (keeping a backup n
    pip install "httpx[http2]==0.28.1" structlog==26.1.0 python-decouple==3.8 PyJWT==2.15.1  # what it imports beyond the core set
    ```
    Flattrade uses the core `requests` and `pandas` dependencies. Shoonya's NorenApi
-   client is vendored, as is TradingView's Apache-2.0 `lightweight-charts` build used
-   by the optional dashboard (`dependencies/dashboard_assets/vendor/`, with its licence,
-   an attribution NOTICE and the file's SHA-256). Kotak's official SDK is the PyPI package
+   client is vendored. The optional dashboard's page is committed ready to use, with React
+   and TradingView's Apache-2.0 `lightweight-charts` inside it; their licences are in
+   `dependencies/dashboard_assets/third_party_licenses.md`. Kotak's official SDK is the PyPI package
    `kotakneoapi` (it replaced the v2 GitHub tag, whose repository GitHub disabled on
    2026-11-05). It declares `pandas<3`, so `--no-deps` prevents pip from downgrading the
    audited core runtime, and the line after it installs the four packages the SDK imports
@@ -247,7 +248,7 @@ Run `python algo.py --help`, or `python algo.py <command> --help`, for the detai
 The `backtest_outputs/` folder is `.gitignore`-d, so generated CSVs/logs stay local.
 
 # Tests
-**Every test in this repository lives under `tests/`, mirroring the source tree** — the tests for `signal_generators/sl_hunting_ai_agent/` are at `tests/signal_generators/sl_hunting_ai_agent/`, and so on. Runtime folders contain only runtime code.
+**Every Python test in this repository lives under `tests/`, mirroring the source tree** — the tests for `signal_generators/sl_hunting_ai_agent/` are at `tests/signal_generators/sl_hunting_ai_agent/`, and so on. Runtime folders contain only runtime code.
 
 The front-test runner's suites cover env toggles, broker paper/live routing and the fail-closed `LIVE_BROKER` switch, order fill-confirmation, symbol resolution and every strategy worker. They mirror the `trading_runtime/` package — the tests for `trading_runtime/workers/btst.py` are in `tests/trading_runtime/workers/test_runtime_worker_btst.py` — and the façade's own tests stay in `tests/test_nifty_multi_strategy_master.py`. All of them share one copy of the runner, loaded once by `tests/trading_runtime/runtime_test_support.py` with the DhanHQ SDK mocked and `dependencies/.env` kept out. Run them from the repo root, in a process of their own:
 ```
@@ -255,6 +256,8 @@ python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime
 ```
 A single file also runs on its own, e.g. `python -m unittest tests.trading_runtime.workers.test_runtime_worker_btst`.
 Broker/SDK-specific cases skip automatically when optional dependencies are absent, and all broker HTTP/browser/order behaviour is mocked. Signal generators, execution/reconciliation primitives, data extractors, and repository-policy checks have focused suites at their mirrored paths. CI runs the whole quality gate on every push/PR — see "Quality gates & CI" below.
+
+The dashboard page is a React app with its own tests in `frontend/tests/`; see the [frontend README](frontend/README.md).
 
 Adding a test? Put it at the mirrored path, and give it a filename that is unique across the repository — pytest keys modules by basename (there are no `__init__.py` files). Where the source modules import each other by bare name, their `tests/` folder carries a `conftest.py` that puts the **source** folder on `sys.path`, so tests resolve imports exactly the way the runner does. The reasoning is in [`docs/adr/0010_tests_in_a_mirrored_tests_tree.md`](docs/adr/0010_tests_in_a_mirrored_tests_tree.md).
 
@@ -280,6 +283,16 @@ python -m mypy
 python -m mypy nifty_multi_strategy_master.py
 python -m bandit -r . -q -x "./backtest_outputs,./backtest_files,./dependencies/shoonya_api/NorenApi.py" --skip B101,B105,B110
 ```
+A change to the dashboard page has its own gate, run in `frontend/` (setup is in the [frontend README](frontend/README.md)):
+```
+npm ci
+npm audit
+npm run lint
+npm test
+npm run build
+```
+Commit the rebuilt `dependencies/dashboard_assets/` with the change: the runner serves those files, and CI fails if they are not what the source builds.
+
 Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. The CI audit and the first local one temporarily skip a single advisory, CVE-2026-137940 in Pillow (pulled in by `backtesting`), because no fixed version is released yet. Remove `--ignore-vuln` from both once Pillow 13.1.0 is out. `pyproject.toml` holds the coverage, Ruff, and mypy config (the plain `mypy` run covers the modules listed in `[tool.mypy] files`; the runner gets its own `mypy nifty_multi_strategy_master.py` run, which follows the façade's imports into `trading_runtime/`). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
 
 # License

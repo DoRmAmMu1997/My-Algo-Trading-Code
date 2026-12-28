@@ -169,10 +169,11 @@ One process, cooperating threads:
   scroll-back. The chart also carries an **indicator menu** (EMA/SMA/Bollinger/
   Supertrend as overlays, RSI/MACD/ATR/ADX in their own panes, with editable
   periods, several instances allowed, persisted in `localStorage`). Those are
-  computed in the BROWSER from `dashboard_assets/dashboard_indicators.js`,
+  computed in the BROWSER by `frontend/src/live/chart/chart_indicators.js`,
   because the history pages are immutable bytes rendered once at startup -- so a
   server-side indicator could not survive a scroll-back. They are CHART-ONLY and
-  no strategy reads them; a node-backed drift test pins every one of them against
+  no strategy reads them; a two-part drift test (a Python-checked TA-Lib reference
+  file, compared in Vitest) pins every one of them against
   `misc_strategy_common`'s TA-Lib helpers. The operator can also DRAW support
   and resistance on it -- horizontal lines and shaded zones, click to place,
   drag to move, editable to an exact price -- kept in `localStorage` under their
@@ -269,7 +270,10 @@ trading_runtime/                                   # the runner itself, one modu
   runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
   runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
 algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
-tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
+frontend/                                          # the dashboard page's React source and its Vitest
+                                                   #   tests; `npm run build` writes the committed page
+                                                   #   into dependencies/dashboard_assets/ (docs/adr/0027)
+tests/                                             # EVERY Python test, mirroring the source tree (docs/adr/0010)
   test_nifty_multi_strategy_master.py              #   the façade's own tests + the shared loader's .env guards
   trading_runtime/                                 #   mirrors trading_runtime/: test_runtime_<module>.py per module
     runtime_test_support.py                        #   loads the runner ONCE (importlib + dhanhq mock + .env isolation)
@@ -298,8 +302,8 @@ signal_generators/                                 # strategy signal logic (+ cp
 dependencies/
   env.example                                      # template; copy to dependencies/.env (gitignored)
   dashboard_snapshot.py / dashboard_server.py      # the optional read-only dashboard: pure
-  dashboard_assets/                                #   shaping, transport, and the page (+ the
-                                                   #   vendored Apache-2.0 lightweight-charts)
+  dashboard_assets/                                #   shaping, transport, and the page BUILT from
+                                                   #   frontend/ (never edit it here)
   dhan_token_setup.py                              # DhanHQ OAuth token setup (tokens last ~24h: run it before each session)
   dhan_access_token.py                             # reads the client code and expiry out of a Dhan token
   hidden_prompt.py                                 # ask_hidden(): how every broker login asks for a secret
@@ -433,7 +437,8 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
 - **Naming:** every folder and file is `snake_case` -- lowercase letters, digits and underscores, no spaces,
   capitals or hyphens (`signal_generators/cpr_strategy/`, `docs/lld/market_data.md`, `requirements_ai.txt`).
   The only exceptions are names fixed by a tool or a vendor: `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`,
-  `.pre-commit-config.yaml`, the vendored `NorenApi.py` and `dependencies/dashboard_assets/vendor/`.
+  `.pre-commit-config.yaml`, `package-lock.json` and the vendored `NorenApi.py`. React files follow the rule
+  too (`open_trades_table.jsx`); the component inside is still `OpenTradesTable`.
   `tests/dependencies/test_repository_policy.py` enforces it. Display labels are NOT paths: the Google Sheet
   rows (`CPR Strategy`, `CPR AI Agent Strategy`, ...) keep their spaces because they must match the operator's
   Sheet, so never rename those with a find-and-replace. A checkout from before the rename needs
@@ -453,7 +458,7 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   stale keys, and knobs missing from the template. Read-only, and it prints key NAMES only — never a
   value out of `.env` — so its output is safe to share. `tests/dependencies/test_repository_policy.py` imports the same
   helpers so CI fails when a new `_env_*` key lands without an `env.example` entry.
-- **Tests:** EVERY suite lives under `tests/`, mirroring the source tree — the test for
+- **Tests:** EVERY Python suite lives under `tests/`, mirroring the source tree — the test for
   `signal_generators/<X>` sits at `tests/signal_generators/<X>`, and the test for
   `trading_runtime/<module>.py` at `tests/trading_runtime/test_runtime_<module>.py` (big modules
   have more than one, e.g. `workers/test_runtime_worker_atm_cpr.py`). Run the runner's suites with
@@ -471,6 +476,12 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   modules by basename — there are no `__init__.py` files). A `tests/` folder whose
   source modules import each other by bare name carries a `conftest.py` that puts the SOURCE folder on `sys.path`,
   never the test folder, so tests exercise the same import resolution production uses.
+- **Frontend (`frontend/`, docs/adr/0027):** plain JavaScript React, tested with Vitest and React Testing
+  Library in `frontend/tests/`, mirroring `frontend/src/` -- the one exception to "every test under `tests/`".
+  The runner serves the COMMITTED build, so after any change run `npm run lint`, `npm test` and `npm run build`
+  in `frontend/` and commit `dependencies/dashboard_assets/` with it; CI rebuilds and compares. Node.js is a
+  development tool only: `python -m nodeenv --node=lts .node_env` puts it in a git-ignored folder. The chart
+  lives outside React in `chart_controller.js`. The live page may send one POST, in `live_toggle_api.js`.
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
   `python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q`,
   `python -m unittest tests.test_market_data_health`,
@@ -480,7 +491,7 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
   Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
   the façade's imports into `trading_runtime/`), compileall,
-  Bandit, and pre-commit. Coverage floors are 77% overall, 90% for new
+  Bandit, pre-commit, and the frontend's audit, lint, tests and build. Coverage floors are 77% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the
   optional extras CI does not install (the broker SDKs, scikit-learn) runs 9

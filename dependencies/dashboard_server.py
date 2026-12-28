@@ -96,7 +96,7 @@ SECURITY_HEADERS: Mapping[str, str] = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
-    # `style-src` allows inline styles because the vendored charting library
+    # `style-src` allows inline styles because the bundled charting library
     # injects its own <style> element for canvas layout; a hash would have to
     # be re-derived on every library upgrade. Everything that matters stays
     # strict -- `script-src 'self'` means no remote or inline JavaScript can

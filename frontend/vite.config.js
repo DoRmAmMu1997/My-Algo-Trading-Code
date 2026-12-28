@@ -12,6 +12,8 @@ const page = (name) => fileURLToPath(new URL(name, import.meta.url));
 
 export default defineConfig({
   plugins: [react()],
+  /* `npm run dev` shows changes at once and takes its data from a running runner. */
+  server: { proxy: { "/api": { target: "http://127.0.0.1:8787", changeOrigin: true } } },
   build: {
     outDir: page("../dependencies/dashboard_assets"),
     /* The output folder also holds the chart library's licence, which is not built. */

@@ -35,7 +35,8 @@ Every folder and file is `snake_case`: lowercase letters, digits and underscores
 
 **Exceptions** are names we do not choose: `README.md`, `CLAUDE.md`, `AGENTS.md`,
 `LICENSE`, `.pre-commit-config.yaml`, the vendored `NorenApi.py`, and everything in
-`dependencies/dashboard_assets/vendor/`.
+`dependencies/dashboard_assets/vendor/` (since replaced by `package-lock.json`, see
+[ADR-0027](0027_react_frontend_with_a_committed_build.md)).
 `tests/dependencies/test_repository_policy.py` holds that list and fails on any other
 name.
 

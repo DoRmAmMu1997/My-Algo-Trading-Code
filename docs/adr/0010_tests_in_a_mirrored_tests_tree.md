@@ -1,6 +1,7 @@
 # ADR-0010: Consolidate tests into a mirrored top-level `tests/` tree
 
-**Status:** Accepted
+**Status:** Accepted; the React dashboard's own tests live in `frontend/tests/`
+([ADR-0027](0027_react_frontend_with_a_committed_build.md))
 **Date:** 2026-08-10
 **Deciders:** repository owner
 

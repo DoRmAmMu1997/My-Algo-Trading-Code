@@ -74,6 +74,7 @@ component folder's own `README.md`.
 | [0024](adr/0024_btst_overnight_book_and_audit_excusal.md) | BTST is the one worker that holds positions overnight, so it keeps its own crash-durable overnight book; the account audit excuses its LIVE legs only on an exact symbol/NRML/quantity match and only while BTST is armed live; BTST carries (not flattens) on square-off, Ctrl+C, crash and feed loss; live only on Kotak/Zerodha/mStock |
 | [0025](adr/0025_snake_case_for_every_path.md) | Every folder and file is `snake_case` (supersedes 0014 on folder names), enforced by a test, with a one-time script for the files git does not track |
 | [0026](adr/0026_unhedged_short_straddle.md) | The Short Straddle sells the ATM CE and PE with no hedge: both legs or neither, a daily loss limit as the only brake, and no exception to the entry freeze |
+| [0027](adr/0027_react_frontend_with_a_committed_build.md) | The dashboard page is a React app in `frontend/`, built into the folder the runner serves and committed, so running the bot never needs Node |
 
 ## Keeping these documents honest
 

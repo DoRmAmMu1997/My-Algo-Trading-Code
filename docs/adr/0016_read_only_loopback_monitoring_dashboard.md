@@ -99,6 +99,10 @@ TradingView's Apache-2.0 standalone build is committed under
 pinned version and the file's SHA-256, and a `.gitattributes`
 `linguist-vendored` marker.
 
+> **Amended 2026-12-28** ([`ADR-0027`](0027_react_frontend_with_a_committed_build.md)):
+> the library now comes from npm at the same pinned version and is built into the page's
+> one script. Still no CDN, and nothing is loaded from the internet.
+
 ### 7. Honesty over completeness
 
 Any number that cannot be derived truthfully renders as an em dash, never a

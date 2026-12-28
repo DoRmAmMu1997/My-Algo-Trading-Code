@@ -1,0 +1,92 @@
+"""Rules for the React dashboard that must hold whatever its own tests say.
+
+The page is written in `frontend/` and tested there with Vitest (docs/adr/0027). The
+checks here belong on the Python side because they are about the boundary between the
+page and the live-money runner that serves it: what the page may send, what the runner
+serves, and what the browser will let the page load. They need no Node.js.
+"""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+
+from dashboard_server import ASSET_ROUTES, ASSETS_DIR
+
+FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
+LIVE_PAGE = FRONTEND / "src" / "live"
+
+
+def _sources(folder: Path) -> dict[str, str]:
+    """Every JavaScript file under ``folder``, by its path inside it."""
+
+    files = {
+        path.relative_to(folder).as_posix(): path.read_text(encoding="utf-8")
+        for path in sorted(folder.rglob("*"))
+        if path.suffix in {".js", ".jsx"}
+    }
+    assert files, f"no page source found in {folder}; this check would be checking nothing"
+    return files
+
+
+def test_the_live_pages_only_write_is_the_toggle_and_it_lives_in_its_own_file():
+    """The page may ask for one thing: a strategy's LIVE/PAPER switch (ADR-0021).
+
+    Everything else on it is read-only, drawings included. A second write would have to
+    be added in plain sight, here and in `live_toggle_api.js`.
+    """
+
+    writes = {
+        name: re.findall(r"""method:\s*["'`](\w+)["'`]""", source)
+        for name, source in _sources(LIVE_PAGE).items()
+    }
+    assert {name: verbs for name, verbs in writes.items() if verbs} == {"live_toggle_api.js": ["POST"]}
+
+
+def test_the_committed_live_page_talks_only_to_the_runners_own_addresses():
+    """Checked on the BUILT file, because that is what the runner hands out."""
+
+    bundle = (ASSETS_DIR / "dashboard.js").read_text(encoding="utf-8")
+    assert set(re.findall(r"/api/[\w/-]+", bundle)) == {
+        "/api/state", "/api/chart", "/api/history", "/api/live-mode",
+    }
+
+
+def test_every_built_file_is_served_and_every_served_file_is_built():
+    """A build that adds a file nobody serves would load a page that is missing a part."""
+
+    built = {path.relative_to(ASSETS_DIR).as_posix() for path in ASSETS_DIR.rglob("*") if path.is_file()}
+    served = {filename for filename, _content_type in ASSET_ROUTES.values()}
+    # The licences of the bundled packages travel with them but are not a page.
+    assert built == served | {"third_party_licenses.md"}
+
+
+def test_the_built_page_loads_nothing_the_security_headers_would_block():
+    """`script-src 'self'` stops inline scripts and every other website's files."""
+
+    html = (ASSETS_DIR / "index.html").read_text(encoding="utf-8")
+    scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", html, re.DOTALL)
+    assert scripts, "the built page loads no script"
+    for attributes, inline in scripts:
+        assert inline.strip() == "", "an inline script would be blocked"
+        assert re.search(r'src="(/[^"/][^"]*)"', attributes), attributes
+    assert "http" not in html
+
+
+def test_the_chart_librarys_attribution_stays_on():
+    """Lightweight Charts is Apache-2.0; its logo and the footer credit are the attribution."""
+
+    assert "attributionLogo: true" in _sources(LIVE_PAGE)["chart/chart_controller.js"]
+    assert "Lightweight Charts" in _sources(LIVE_PAGE)["live_page.jsx"]
+    assert "## lightweight-charts" in (ASSETS_DIR / "third_party_licenses.md").read_text(encoding="utf-8")
+
+
+def test_frontend_packages_are_pinned_to_exact_versions():
+    """A version range would let a later install build a different page (DEPS-001)."""
+
+    package = json.loads((FRONTEND / "package.json").read_text(encoding="utf-8"))
+    pins = {**package["dependencies"], **package["devDependencies"]}
+    assert {name: pin for name, pin in pins.items() if not re.fullmatch(r"\d+\.\d+\.\d+", pin)} == {}
+    locked = json.loads((FRONTEND / "package-lock.json").read_text(encoding="utf-8"))["packages"]
+    assert {name: locked[f"node_modules/{name}"]["version"] for name in pins} == pins

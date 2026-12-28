@@ -9,8 +9,10 @@
 
 ## 1. Layout
 
-**Every test lives under `tests/`, mirroring the source tree.** Runtime folders
-contain only runtime code.
+**Every Python test lives under `tests/`, mirroring the source tree.** Runtime folders
+contain only runtime code. The React dashboard is the one exception: its tests are in
+`frontend/tests/`, mirroring `frontend/src/`
+([ADR-0027](../adr/0027_react_frontend_with_a_committed_build.md)).
 
 ```
 tests/
@@ -84,7 +86,11 @@ python -m unittest tests.test_market_data_health
 python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
 ```
 
-The three commands are independent and can run side by side. Keep the first in a process of its
+```bash
+cd frontend && npm test
+```
+
+The commands are independent and can run side by side. Keep the first in a process of its
 own: its files share one loaded copy of the runner, with `dhanhq` mocked and `dependencies/.env` kept out.
 A single file also runs alone, for example
 `python -m pytest tests/trading_runtime/workers/test_runtime_worker_atm.py -q`.
@@ -151,6 +157,11 @@ catches newer-only syntax). `permissions: contents: read` — the workflow only 
 | `mypy` | scoped in `pyproject.toml` to identifier-named modules |
 | `bandit -r .` | security; B101/B105/B110 skipped, vendored + reference code excluded |
 
+**Job `frontend`:** installs the locked npm packages, audits them, lints, runs the
+Vitest suite and builds the dashboard page. It then fails if
+`dependencies/dashboard_assets/` changed, because the runner serves the committed
+build. It is the only job that needs Node.js.
+
 **Job `broker-dependencies`:** installs `requirements_brokers.txt` in its own
 clean environment and re-runs the broker contract and Flattrade adapter suites.
 It is separate because Kotak's official SDK (`kotakneoapi`) declares `pandas<3`,
@@ -174,7 +185,8 @@ runtime. It asserts, without contacting any network:
 
 - dependency sets are exact (`==` pins) and Kotak uses its official Git tag;
 - CI runs the audit, branch coverage, and every dependency set;
-- Dependabot updates pip and GitHub Actions weekly;
+- Dependabot updates pip, npm and GitHub Actions weekly;
+- CI tests the frontend and compares the committed page with a fresh build;
 - coverage config stays branch-enabled at the 77% floor;
 - every `cpr_ai_*.py` module is inside mypy's scope;
 - `env.example` documents every `_env_*` key the code reads (>300 found, as a

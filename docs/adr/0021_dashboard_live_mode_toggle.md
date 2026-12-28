@@ -106,6 +106,10 @@ The page's only write lives in its own file, `dashboard_live_toggle.js`.
 `dashboard.js` stays free of any write, and the existing test that pins that is
 unchanged.
 
+> **Amended 2026-12-28** ([`ADR-0027`](0027_react_frontend_with_a_committed_build.md)):
+> in the React page that file is `frontend/src/live/live_toggle_api.js`, and
+> `tests/dependencies/test_frontend_policy.py` holds the rule.
+
 ### 4. Session-only, never written back
 
 A toggle lasts until the process exits. `.env` stays the single source of truth

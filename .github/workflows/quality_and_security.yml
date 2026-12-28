@@ -110,6 +110,50 @@ jobs:
           -x "./backtest_outputs,./backtest_files,./dependencies/shoonya_api/NorenApi.py"
           --skip B101,B105,B110
 
+  frontend:
+    # The React dashboard (docs/adr/0027). Needs no Python, and no other job needs Node.
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the exact locked packages
+        working-directory: frontend
+        run: npm ci
+
+      - name: Audit the packages for known vulnerabilities
+        working-directory: frontend
+        run: npm audit
+
+      - name: Lint, test and build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Check that the committed build matches the source
+        # The runner serves the COMMITTED files. If this fails, run `npm run build` in
+        # frontend/ and commit dependencies/dashboard_assets/ with your change.
+        run: |
+          changes="$(git status --porcelain -- dependencies/dashboard_assets)"
+          if [ -n "$changes" ]; then
+            echo "The committed page is not what the source builds:"
+            echo "$changes"
+            git diff --stat -- dependencies/dashboard_assets
+            exit 1
+          fi
+
   broker-dependencies:
     name: Python ${{ matrix.python-version }} broker dependency validation
     runs-on: ubuntu-latest

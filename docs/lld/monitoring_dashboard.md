@@ -1,7 +1,8 @@
 # Low-level design: the read-only monitoring dashboard
 
 **Status:** implemented, opt-in, off by default (`DASHBOARD_ENABLED=false`).
-**Decision record:** [`ADR-0016`](../adr/0016_read_only_loopback_monitoring_dashboard.md).
+**Decision records:** [`ADR-0016`](../adr/0016_read_only_loopback_monitoring_dashboard.md),
+and [`ADR-0027`](../adr/0027_react_frontend_with_a_committed_build.md) for the page itself.
 
 A browser page the runner serves itself, answering the one question the log
 file, Telegram and the end-of-day Google Sheet do not: **where do I stand right
@@ -44,7 +45,8 @@ worker objects         ──attribute reads──────────┤
 | Pure shaping | `dependencies/dashboard_snapshot.py` | Pairs the event stream into closed trades and open-entry times; rolls up per-strategy and session totals; renders the document. No threads, no I/O, no clock, no `.env`. |
 | Transport | `dependencies/dashboard_server.py` | Event sink, publisher, builder thread, HTTP server, asset whitelist. Reads **no** configuration of its own. |
 | Collector | `nifty_multi_strategy_master.py` (after `_session_state_snapshots`) | The only code that reaches into live workers and the store. It lives in the master because a `dependencies/` module doing that would have to import the master back. |
-| Page | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js`, and the vendored chart library under `vendor/`. |
+| Page, source | `frontend/` | The React app and its tests. `src/live/` is the page, `src/live/chart/` the chart; see [the page](#the-page). |
+| Page, built | `dependencies/dashboard_assets/` | `index.html`, `dashboard.css`, `dashboard.js` and the bundled packages' licences. Written by `npm run build`, committed, and never edited by hand. |
 
 A test asserts that neither `dependencies/` module imports `os` or reads an env
 key, using the repo's own AST auditor (`check_env_config.env_keys_read_by`) so
@@ -128,12 +130,12 @@ ATR and ADX each in a pane of their own -- added from a menu with their own
 parameters, several instances of one allowed, persisted per browser in
 `prefs.indicators`.
 
-They are computed in the BROWSER, in `dashboard_assets/dashboard_indicators.js`,
+They are computed in the BROWSER, in `frontend/src/live/chart/chart_indicators.js`,
 because the history pages are rendered once at startup into immutable bytes: a
 server-side indicator could only cover the live window and would vanish on
 scroll-back. They are **chart-only**, like CPR, and no strategy reads them. The
-second implementation is bounded by a node-backed drift test that compares every
-`compute` with the strategies' own TA-Lib helpers element by element, warm-up
+second implementation is bounded by a drift test that compares every `compute`
+with values from the strategies' own TA-Lib helpers, element by element, warm-up
 included. See [`ADR-0020`](../adr/0020_a_second_index_on_the_monitoring_chart.md).
 
 ### Hand-drawn support and resistance
@@ -249,7 +251,7 @@ no volume column and synthesising one would be a fabrication.
 
 | Route | Notes |
 |---|---|
-| `GET /` `/dashboard.css` `/dashboard.js` `/vendor/…js` | Frozen whitelist, loaded into memory once at start |
+| `GET /` `/dashboard.css` `/dashboard.js` | Frozen whitelist, loaded into memory once at start |
 | `GET /api/state` | The whole document; `ETag` + `If-None-Match` → `304`; `Cache-Control: no-store` |
 | `GET /api/chart?inst=<NIFTY\|BANKNIFTY>` | One instrument's full candle array; fetched only when its `series_version` moves. One of **two** endpoints that read the request, so it validates rather than infers: `inst` from a frozen set, case-sensitive because the store's keys are the names as written; absent means the default instrument, so the bare URL still works; blank is refused |
 | `GET /api/history?inst=<i>&tf=<1\|5\|D\|cpr>&page=<n>` | One page of back-history, or the CPR ladders. Validates rather than infers: `inst` and `tf` each from a frozen set, `page` a plain non-negative integer, blanks included (`keep_blank_values`, so `?page=` is refused rather than read as absent). Page keys are `"<instrument>:<tf>:<page>"`, so every instrument's pages share one dict without colliding. Past the start of history → `404`, which is how the browser learns to stop asking. No `ETag`: every response here is `no-store`, so a `304` would leave the browser with no body to draw |
@@ -259,7 +261,7 @@ no volume column and synthesising one would be a fabrication.
 Every response carries `nosniff`, `Referrer-Policy: no-referrer`,
 `X-Frame-Options: DENY` and a CSP of `default-src 'none'; script-src 'self';
 style-src 'self' 'unsafe-inline'; connect-src 'self'`. There is never a CORS
-header. Inline **styles** are allowed only because the vendored chart library
+header. Inline **styles** are allowed only because the bundled chart library
 injects its own `<style>` element and a hash would have to be re-derived on
 every upgrade; scripts and connections stay strict, which is where the risk is.
 
@@ -311,11 +313,29 @@ so the chart absorbs whatever the head and the provenance caption leave -- the
 head wraps freely at narrow widths and nothing needs recalculating.
 
 The one number CSS cannot know is the header's height, because `#header` wraps
-(62px open, 94px on a narrow window). `dashboard.js` measures it and publishes
-`--header-h`. It is re-measured **from the poll loop**, not left to a
+(62px open, 94px on a narrow window). `header_bar.jsx` measures it and publishes
+`--header-h`. It is re-measured **after every poll**, not left to a
 `ResizeObserver` alone -- see the traps below.
 
+## The page
+
+A React app (`frontend/`). React draws everything except the chart, from the one document
+`/api/state` returns.
+
+| File in `frontend/src/live/` | What it does |
+|---|---|
+| `runner_poll.js` | The one polling loop: ETag, staleness, retry, hidden tab |
+| `live_page.jsx` and the table files beside it | The header, tables and notices |
+| `live_toggle_api.js`, `live_toggle_dialog.jsx` | The opt-in toggle. The first file holds the page's only POST |
+| `chart/chart_pane.jsx`, `chart_controls.jsx`, the menus | The controls, and the saved view and levels |
+| `chart/chart_controller.js` | Owns the chart library: decides what to fetch and redraw |
+| `chart/instrument_data.js` | What is loaded for ONE instrument; makes its own requests |
+| `chart/chart_layers.js` | CPR levels, menu indicators and drawings over the candles |
+| `chart/cpr_geometry.js`, `bar_merging.js`, `drawings.js`, `chart_indicators.js` | Plain calculations, with no page and no chart in them |
+
 ## Traps worth remembering
+
+Each of these has a test in `frontend/tests/` unless it is about Python.
 
 **A `ResizeObserver` that never fires leaves no trace.** In at least one
 embedded browser the observer does not run at all -- not even the initial
@@ -324,18 +344,10 @@ off one needs a second, unconditional path: the chart's range fit and the
 header-height measurement both retry from the once-a-second poll, which costs a
 `getBoundingClientRect` and writes only on a change.
 
-**A new CPR group must be added to the `cprSignature` memo array** in
-`renderCprLines`. That memo skips the redraw when its signature is unchanged,
+**A new CPR group must be added to the signature in `createCprLayer`**
+(`chart_layers.js`). That memo skips the redraw when its signature is unchanged,
 so a group left out of it sets its preference and then draws nothing -- the
 checkbox appears to do nothing at all.
-
-**A wired element id missing from `index.html` blanks the page.** The control
-loop does `const box = el(id)` with no null guard, so one absent id throws
-inside the IIFE and nothing renders.
-`test_every_element_the_page_script_looks_up_exists_in_the_markup` covers both
-lookup shapes, including the `["element-id", "prefKey"]` pairs where the id
-never appears beside `el(`.
-
 
 **`fitContent()` against a zero-width container silently does nothing** and
 leaves a nonsense bar spacing behind, drawing every candle squeezed into a few
@@ -365,7 +377,7 @@ interpreter that is not failing.
 
 **A scroll-back trigger that depends on a fit.** Loading the first history
 page from a visible-range event looks natural and silently never fires: the
-event only arrives once a FIT has landed, and `applyPendingFit` refuses a
+event only arrives once a FIT has landed, and `fitIfPending` refuses a
 zero-width container -- a state the chart can sit in indefinitely, because the
 `ResizeObserver` meant to catch the layout has been measured NOT firing in some
 panes. The first page is fetched outright instead.
@@ -394,8 +406,6 @@ price to the next, longest across days the loaded candles cover but the ladder
 has no band for. `LineType.WithSteps` is the mechanism that separates the days;
 bands with no loaded candle are skipped, and every point sits on a real bar
 time so the levels add no columns to the shared scale.
-`test_the_cpr_levels_are_drawn_as_steps_and_never_rely_on_whitespace` fails if
-either property is edited away.
 
 **The ladder is as fresh as the CSV; the candles are as fresh as the STORE.**
 They are not the same thing, and the gap between them widens every day the
@@ -423,12 +433,6 @@ draws two axis views per series and gates the second on
 that test. An older run with its `title` kept still printed "R1 (chart)" on the
 axis with no number beside it. Clear BOTH.
 
-`test_a_cpr_level_never_runs_across_a_day_that_has_no_band` lifts
-`firstBarAtOrAfter`, `dayKey` and `cprRuns` out of the asset and runs them under
-node. It is the first test in this repository that EXECUTES the page's logic
-rather than reading it, and it exists because source assertions let two
-rendering bugs through in a row. It skips where node is absent.
-
 **Verify a level by its SLOPE, not by column height.** The first check written
 for the per-day bands sampled each CPR colour and asserted no column was more
 than a pixel tall, to rule out a vertical connector. A shallow diagonal
@@ -444,7 +448,7 @@ and `#35c46b` are R1/R2 and S1/S2 *and* the down and up candles.
 the set's extent and its newest pivot, or a new session, a newly loaded page
 and a timeframe switch all look identical to it.
 
-**The instrument belongs in `cprSignature` too.** Two indices' ladders can
+**The instrument belongs in that signature too.** Two indices' ladders can
 agree on band count, extent and even a pivot while describing completely
 different prices. The memo skips the redraw on an unchanged signature, so
 without it one index's levels stay drawn over the other's candles -- the same
@@ -456,9 +460,9 @@ primary's, so a shared flag would let the primary reaching the start of its
 history switch off the secondary's scroll-back before it had served one page.
 The 404-has-two-meanings trap, one level up.
 
-**A reply must be filed under the instrument that was REQUESTED.** Every fetch
-captures `prefs.inst` before its `await` and writes through that captured view,
-never `view()`. The operator can switch instrument while a request is in the air,
+**A reply must be filed under the instrument that was REQUESTED.** Each
+instrument has its own `instrument_data.js` object that makes its own requests,
+so there is nothing to mix up. The operator can switch instrument while a request is in the air,
 and a reply filed under whichever instrument happens to be on screen when it
 lands draws one index's data on the other's chart.
 
@@ -487,13 +491,22 @@ bar, and an ADX gap of `sum/period²` that never decays. The drift test is what
 found them, and when it fails the fix is to match TA-Lib, never to loosen the
 tolerance.
 
-**Indicator series are built from the DRAW path, not from boot.** `ensureChart`
-runs inside the first draw, so at startup there is no chart to hang a series
-on: building there alone left a page reloaded with four saved indicators
-drawing only the two overlays, with the menu's count badge cheerfully reading
-4. `syncIndicatorSeries` keys on a signature of the active set and is called
-from `applyTimeframe`, so boot, an add, a removal and an instrument switch all
-converge on one path.
+**Indicator series are built from the DRAW path, not from boot.** The chart is
+made on the first draw, so at startup there is nothing to hang a series on:
+building there alone left a page reloaded with four saved indicators drawing
+only the two overlays, with the menu's count badge cheerfully reading 4. The
+indicator layer's `draw` compares a signature of the active set, so boot, an add,
+a removal and an instrument switch all converge on one path.
+
+**Pane heights belong to the operator after the first draw.** Setting the
+stochastic pane's height on every redraw would snap a pane the operator had
+dragged back to its default once a minute. It is set when the pane is made and
+when its checkbox changes, and never otherwise.
+
+**The forming candle must not be older than the last one drawn.** The library
+throws, and it happens whenever the candles were fetched a moment after the
+state document was built. On the Daily chart the forming minute is folded into
+today's candle; handing it over as it is adds a stray candle beside it.
 
 **Panes are rebuilt, not patched.** The library re-indexes panes when one is
 removed, so removing an indicator from the middle of the stack rebuilds the
@@ -513,22 +526,25 @@ the chart; `mousemove` and `mouseup` bind to the WINDOW, so a pointer that
 leaves the chart mid-drag still finishes the drag rather than leaving the level
 glued to the cursor.
 
-**`text()` is not an attribute escaper.** It returns the em-dash markup for an
-empty value -- right in a table cell, and wrong inside `value=""`, where it
-wrote a literal `<span class="dash">` into the label field. `attr()` escapes
-without substituting, and escapes quotes, which `text()` has no reason to.
+**React's `onChange` fires on every keystroke.** The "2" on the way to "22600"
+would move a level to 2 and rescale the pane, so the drawing list uses the
+browser's own `change` event (`FinishedInput`).
 
-**Assets are read into memory at startup.** Editing `dashboard.js` on disk does
-nothing to a running server; restart it, or spend a while debugging code that
-is not the code being served.
+**A click that removes a row must still count as inside the menu.** The row is
+gone by the time a listener on the page looks at it, so the click-away listener
+runs in the capture phase, before the row's own handler.
 
-## Vendored code
+**Assets are read into memory at startup.** Rebuilding the page does nothing to
+a running server; restart it, or spend a while debugging code that is not the
+code being served.
 
-`dependencies/dashboard_assets/vendor/lightweight-charts.standalone.production.js`
-(TradingView, Apache-2.0), pinned and recorded with its SHA-256 in
-`NOTICE-lightweight-charts.md` beside the licence text. `.gitattributes` marks
-the folder `linguist-vendored`. The library's attribution logo is left enabled
-and the page carries a footer credit.
+## Third-party code
+
+React, React DOM and TradingView's Lightweight Charts (Apache-2.0) are inside
+`dashboard.js`, at the exact versions `frontend/package-lock.json` records. Their
+licences are in `third_party_licenses.md` beside it. The chart library's
+attribution logo is left enabled and the page carries a footer credit; a test
+checks both.
 
 ## Configuration
 
@@ -542,8 +558,11 @@ deliberately no host key.
 | Suite | Covers |
 |---|---|
 | `tests/dependencies/test_dashboard_snapshot.py` | Every pairing confidence, the Delta-0.2 / SL-Hunting-mirror / re-entry shapes, `EXIT_FAILED` not closing, malformed events, the honesty rules, NaN rejection |
-| `tests/dependencies/test_dashboard_server.py` | Real loopback socket: 200/304/403/404/405, security headers, no CORS, empty stderr, root logger untouched, bind-in-use, no config read; plus the page guards -- every wired element id exists, the CPR levels step rather than lean on whitespace, and `cprRuns` executed under node so no level runs across a day with no band; plus the `inst` parameter on both endpoints, the per-instrument chart ETag, and one instrument running out of history not exhausting the other |
-| `tests/dependencies/test_dashboard_chart_indicators_js.py` | The drift guard: every menu indicator run under node and compared with `misc_strategy_common`'s TA-Lib helpers element by element at several periods, plus parameter clamping and an all-null series shorter than its warm-up. Skips where node is absent |
+| `tests/dependencies/test_dashboard_server.py` | Real loopback socket: 200/304/403/404/405, security headers, no CORS, empty stderr, root logger untouched, bind-in-use, no config read; plus the `inst` parameter on both endpoints, the per-instrument chart ETag, and one instrument running out of history not exhausting the other |
+| `tests/dependencies/test_frontend_policy.py` | The boundary between page and runner: one POST in one file, no address but the runner's own, every built file served, nothing the security headers would block, exact package pins |
+| `frontend/tests/live/` | The page itself, with Vitest and React Testing Library: polling, tables, the honesty rules, menus, drawings, the toggle dialog |
+| `frontend/tests/live/chart/` | The chart: which series are drawn and when, scroll-back, two instruments, dragging, and every calculation module |
+| `tests/dependencies/test_dashboard_indicator_fixture.py` | Half of the indicator drift guard: the committed TA-Lib reference values are what the strategies' helpers compute today. The other half, `chart_indicators.test.js`, compares the page's indicators with them |
 | `tests/dependencies/test_dashboard_indicators.py` | CPR truncation and every degenerate session shape; **the equality test that pins the CPR algebra against `_add_daily_cpr`**; VWAP and stochastic equality with the strategies' helpers; the forming bucket; and every fixture rendered through `render_document_bytes` |
 | `tests/test_nifty_multi_strategy_master.py` | The collector, the chart cache, the sink wiring in `publish_trade_event`, the "never reaches the broker or a mutating gate" assertion, the recompute-cadence guards, and fail-soft when an indicator raises. `TestSecondaryInstrumentFeed` covers the instrument dimension: the two frames not overwriting each other, a worker still getting NIFTY without asking, **the health gate reading the primary alone**, the publisher's cadence and fail-soft, `validate_ohlc_frame` not relaxed, and the secondary being absent until its knob is on |
 
