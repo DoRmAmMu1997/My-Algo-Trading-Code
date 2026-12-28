@@ -1,0 +1,95 @@
+"""Tests for the chart of a single trade."""
+
+from __future__ import annotations
+
+import pandas as pd
+import pytest
+
+from strategy_sandbox.candle_store import IndexCandles
+from strategy_sandbox.indicator_catalog import compute
+from strategy_sandbox.premium_store import PremiumStore
+from strategy_sandbox.strategy_spec import parse_strategy
+from strategy_sandbox.trade_chart import MAX_BARS, trade_chart
+from strategy_sandbox.trade_simulator import simulate
+from tests.strategy_sandbox.option_files import write_option_folder
+from tests.strategy_sandbox.sandbox_support import (
+    INTRADAY,
+    OPTION,
+    OVERNIGHT,
+    block,
+    business_days,
+    cross_strategy,
+    ema,
+    minute_frame,
+    number,
+)
+
+
+def clock(seconds):
+    return str(pd.Timestamp(seconds, unit="s"))
+
+
+@pytest.fixture(scope="module")
+def simulation():
+    return simulate(
+        parse_strategy(cross_strategy(timeframe=5)), IndexCandles(minute_frame(business_days("2026-01-05", 12)))
+    )
+
+
+def test_the_chart_shows_the_trade_with_room_around_it(simulation):
+    tape = simulation.candles.tape
+    chart = trade_chart(simulation, 3, None)
+    trade = simulation.trades[2]
+    times = [candle["time"] for candle in chart["candles"]]
+    assert times == sorted(set(times))
+    assert times.index(chart["entry"]["time"]) == 60
+    # The marked candle is the one that contains the minute of the fill.
+    entry_minute = tape.minute[trade.entry]
+    assert clock(chart["entry"]["time"])[11:16] == f"{entry_minute // 60:02d}:{entry_minute % 60 // 5 * 5:02d}"
+    assert (chart["entry"]["price"], chart["exit"]["price"]) == (
+        round(trade.entry_price, 2),
+        round(trade.exit_price, 2),
+    )
+
+
+def test_the_lines_are_the_values_the_backtest_used(simulation):
+    chart = trade_chart(simulation, 3, None)
+    assert [(line["label"], line["own_pane"]) for line in chart["lines"]] == [("EMA(10)", False), ("EMA(25)", False)]
+    bars = simulation.candles.bars(5)
+    stamps = [int(stamp.timestamp()) for stamp in bars.frame["timestamp"]]
+    start = stamps.index(chart["candles"][0]["time"])
+    expected = compute(bars, "ema", {"period": 10.0})["ema"][start : start + len(chart["candles"])]
+    assert chart["lines"][0]["values"] == pytest.approx(expected.round(4))
+
+
+def test_a_trade_that_does_not_exist_has_no_chart(simulation):
+    assert trade_chart(simulation, 0, None) is None
+    assert trade_chart(simulation, len(simulation.trades) + 1, None) is None
+
+
+def test_a_very_long_trade_is_cut_and_says_so():
+    always = {"entry": block({"left": ema(2), "op": "above", "right": number(1)}), "exit": block()}
+    result = simulate(
+        parse_strategy(cross_strategy(timeframe=1, long=always, hours=OVERNIGHT)),
+        IndexCandles(minute_frame(business_days("2026-01-05", 6))),
+    )
+    chart = trade_chart(result, 1, None)
+    assert len(chart["candles"]) == MAX_BARS
+    assert chart["exit"] is None, "its exit is beyond the last candle sent"
+
+
+def test_an_option_trade_brings_the_options_own_candles(tmp_path):
+    frame = minute_frame(["2026-01-06", "2026-01-07"])
+    write_option_folder(tmp_path / "nifty", frame[frame["timestamp"].dt.minute % 5 == 0])
+    store = PremiumStore.open([tmp_path / "nifty"], tmp_path / "cache")
+    always = {"entry": block({"left": ema(2), "op": "above", "right": number(1)}), "exit": block()}
+    result = simulate(
+        parse_strategy(cross_strategy(timeframe=15, long=always, hours=INTRADAY, trade={**OPTION, "pick": "strike"})),
+        IndexCandles(frame),
+        store,
+    )
+    option = trade_chart(result, 1, store)["option"]
+    assert clock(option["candles"][0]["time"]) == "2026-01-06 09:15:00"
+    assert clock(option["candles"][-1]["time"]) == "2026-01-06 15:15:00"
+    assert option["entry"]["price"] == result.trades[0].entry_premium
+    assert (option["exit"], option["action"]) == ({"price": result.trades[0].exit_premium, "estimated": False}, "BUY")

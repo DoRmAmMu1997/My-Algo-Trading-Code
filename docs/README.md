@@ -42,6 +42,7 @@ component folder's own `README.md`.
 | Telegram alerts, EOD P&L sheet, logging | [`lld/reporting_and_observability.md`](lld/reporting_and_observability.md) |
 | Read-only loopback monitoring dashboard (optional) | [`lld/monitoring_dashboard.md`](lld/monitoring_dashboard.md) |
 | Data extraction and backtesting | [`lld/data_and_backtesting.md`](lld/data_and_backtesting.md) |
+| Strategy sandbox: build and backtest strategies in the browser | [`lld/strategy_sandbox.md`](lld/strategy_sandbox.md) |
 | Test architecture, coverage budgets, CI | [`lld/testing_and_ci.md`](lld/testing_and_ci.md) |
 
 ## Decision records
@@ -75,6 +76,7 @@ component folder's own `README.md`.
 | [0025](adr/0025_snake_case_for_every_path.md) | Every folder and file is `snake_case` (supersedes 0014 on folder names), enforced by a test, with a one-time script for the files git does not track |
 | [0026](adr/0026_unhedged_short_straddle.md) | The Short Straddle sells the ATM CE and PE with no hedge: both legs or neither, a daily loss limit as the only brake, and no exception to the entry freeze |
 | [0027](adr/0027_react_frontend_with_a_committed_build.md) | The dashboard page is a React app in `frontend/`, built into the folder the runner serves and committed, so running the bot never needs Node |
+| [0028](adr/0028_strategy_sandbox_as_a_separate_program.md) | The strategy sandbox runs as its own program with no path to a broker; a strategy is checked data, never code; indicators are computed once and proven not to look ahead |
 
 ## Keeping these documents honest
 

@@ -485,12 +485,12 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
   `python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q`,
   `python -m unittest tests.test_market_data_health`,
-  `python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q`,
+  `python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment (both temporarily
   skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
   Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
-  the façade's imports into `trading_runtime/`), compileall,
+  the façade's imports into `trading_runtime/`, plus `python -m mypy strategy_sandbox`), compileall,
   Bandit, pre-commit, and the frontend's audit, lint, tests and build. Coverage floors are 77% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the

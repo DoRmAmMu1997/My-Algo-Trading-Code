@@ -72,7 +72,7 @@ jobs:
           python -m coverage erase
           python -m coverage run -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
           python -m coverage run --append -m unittest tests.test_market_data_health
-          python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+          python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
           python -m coverage json -o coverage.json
           python -m coverage report
           python scripts/check_coverage_thresholds.py coverage.json
@@ -100,6 +100,9 @@ jobs:
           # on the live-order path, which ADR-0014 declines. A separate run
           # gates the file just as strictly.
           python -m mypy nifty_multi_strategy_master.py
+          # The strategy sandbox, for the same reason: it reaches the strategies' helpers
+          # both as a package and by bare name.
+          python -m mypy strategy_sandbox
 
       - name: Run Bandit security checks
         # B101 (asserts), B105 (false positives on token-URL/dict-key strings)

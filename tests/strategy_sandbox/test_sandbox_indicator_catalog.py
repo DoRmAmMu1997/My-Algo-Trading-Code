@@ -1,0 +1,89 @@
+"""Tests for the indicators a sandbox strategy can use."""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+
+import strategy_sandbox  # noqa: F401 - puts the strategies' own helpers on the import path
+from strategy_sandbox.candle_store import IndexCandles
+from strategy_sandbox.indicator_catalog import CATALOG, compute, defaults
+
+# isort: split
+import misc_strategy_common as strategies_own
+
+
+@pytest.fixture(scope="module")
+def candles(wandering_minutes):
+    return IndexCandles(wandering_minutes)
+
+
+@pytest.mark.parametrize("indicator", sorted(CATALOG))
+def test_no_value_ever_changes_when_later_candles_arrive(wandering_minutes, indicator):
+    """The rule that makes a backtest honest: nothing may see the future.
+
+    Each indicator is computed on the full history and again on a history cut in the
+    middle of a session. Every value they share must be identical.
+    """
+
+    cut = 375 * 21 + 140  # 21 whole sessions plus part of the next
+    whole = IndexCandles(wandering_minutes).bars(5)
+    partial = IndexCandles(wandering_minutes.iloc[:cut].reset_index(drop=True)).bars(5)
+    known = len(partial.frame)
+    for name, values in compute(partial, indicator, defaults(indicator)).items():
+        full = compute(whole, indicator, defaults(indicator))[name]
+        assert len(full) == len(whole.frame)
+        np.testing.assert_allclose(values, full[:known], rtol=0, atol=1e-9, err_msg=f"{indicator}.{name}")
+        assert np.isfinite(values).any(), f"{indicator}.{name} never has a value; this checks nothing"
+
+
+def test_the_averages_are_the_ones_the_live_strategies_use(candles):
+    bars = candles.bars(5)
+    close = bars.frame["close"]
+    np.testing.assert_array_equal(compute(bars, "ema", {"period": 21})["ema"], strategies_own.ema(close, 21))
+    np.testing.assert_array_equal(compute(bars, "rsi", {"period": 14})["rsi"], strategies_own.rsi(close, 14))
+    line, _direction = strategies_own.supertrend(bars.frame, 10, 3.0)
+    np.testing.assert_array_equal(compute(bars, "supertrend", {"period": 10, "multiplier": 3})["supertrend"], line)
+
+
+def test_yesterdays_levels_come_from_the_whole_previous_session(candles, wandering_minutes):
+    bars = candles.bars(60)
+    days = wandering_minutes.groupby(wandering_minutes["timestamp"].dt.date)
+    high, low, close = days["high"].max().iloc[0], days["low"].min().iloc[0], days["close"].last().iloc[0]
+    second_day = np.flatnonzero(bars.session == np.unique(bars.session)[1])
+    previous = compute(bars, "previous_day", {})
+    assert set(previous["high"][second_day]) == {high}
+    assert set(previous["close"][second_day]) == {close}
+    pivot = (high + low + close) / 3
+    cpr = compute(bars, "cpr", {})
+    np.testing.assert_allclose(cpr["pivot"][second_day], pivot)
+    np.testing.assert_allclose(cpr["r1"][second_day], 2 * pivot - low)
+    assert np.isnan(cpr["pivot"][: second_day[0]]).all(), "the first day has no yesterday"
+
+
+def test_the_opening_range_is_unknown_until_it_is_finished(candles):
+    bars = candles.bars(5)
+    day = np.flatnonzero(bars.session == bars.session[-1])
+    high = compute(bars, "opening_range", {"minutes": 15})["high"][day]
+    assert np.isnan(high[:3]).all()
+    assert (high[3:] == bars.frame["high"].to_numpy()[day[:3]].max()).all()
+
+
+def test_breakout_levels_leave_out_the_current_candle(candles):
+    """A close can never cross above a high that already contains it."""
+
+    bars = candles.bars(5)
+    high = bars.frame["high"].to_numpy()
+    upper = compute(bars, "donchian", {"period": 20})["upper"]
+    assert upper[20] == high[:20].max()
+    day = np.flatnonzero(bars.session == bars.session[-1])
+    so_far = compute(bars, "day_range", {})["high"][day]
+    assert np.isnan(so_far[0])
+    assert so_far[4] == high[day[:4]].max()
+
+
+def test_the_catalogue_describes_every_indicator_for_the_page():
+    for indicator in CATALOG.values():
+        assert indicator.label and indicator.group and indicator.lines
+        for param in indicator.params:
+            assert param.minimum <= param.default <= param.maximum

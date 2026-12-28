@@ -1,0 +1,122 @@
+{
+  "version": 1,
+  "name": "RSI reversal",
+  "instrument": "NIFTY",
+  "timeframe": 5,
+  "start": "",
+  "end": "",
+  "trade": {
+    "kind": "index"
+  },
+  "long": {
+    "entry": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "rsi",
+            "params": {
+              "period": 14
+            },
+            "line": "rsi",
+            "ago": 0
+          },
+          "op": "crosses_above",
+          "right": {
+            "kind": "number",
+            "value": 30
+          }
+        }
+      ]
+    },
+    "exit": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "rsi",
+            "params": {
+              "period": 14
+            },
+            "line": "rsi",
+            "ago": 0
+          },
+          "op": "above",
+          "right": {
+            "kind": "number",
+            "value": 60
+          }
+        }
+      ]
+    }
+  },
+  "short": {
+    "entry": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "rsi",
+            "params": {
+              "period": 14
+            },
+            "line": "rsi",
+            "ago": 0
+          },
+          "op": "crosses_below",
+          "right": {
+            "kind": "number",
+            "value": 70
+          }
+        }
+      ]
+    },
+    "exit": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "rsi",
+            "params": {
+              "period": 14
+            },
+            "line": "rsi",
+            "ago": 0
+          },
+          "op": "below",
+          "right": {
+            "kind": "number",
+            "value": 40
+          }
+        }
+      ]
+    }
+  },
+  "stop": {
+    "unit": "atr",
+    "value": 2
+  },
+  "target": null,
+  "trail": null,
+  "hours": {
+    "hold": "intraday",
+    "first_entry": "09:20",
+    "last_entry": "15:00",
+    "square_off": "15:15"
+  },
+  "size": {
+    "lot_size": 65,
+    "lots": 1,
+    "capital": 100000,
+    "scaling": null
+  },
+  "costs": {
+    "slippage_pct": 0.5,
+    "slippage_points": 1,
+    "brokerage": 20
+  }
+}

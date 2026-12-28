@@ -268,11 +268,11 @@ pip install -r requirements.txt
 pip install -r requirements_ai.txt
 python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
 python -m unittest tests.test_market_data_health
-python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 python -m coverage erase
 python -m coverage run -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
 python -m coverage run --append -m unittest tests.test_market_data_health
-python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 python -m coverage json -o coverage.json
 python scripts/check_coverage_thresholds.py coverage.json
 python -m pip_audit -r requirements.txt --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940
@@ -281,6 +281,7 @@ python -m compileall -q .
 python -m ruff check .
 python -m mypy
 python -m mypy nifty_multi_strategy_master.py
+python -m mypy strategy_sandbox
 python -m bandit -r . -q -x "./backtest_outputs,./backtest_files,./dependencies/shoonya_api/NorenApi.py" --skip B101,B105,B110
 ```
 A change to the dashboard page has its own gate, run in `frontend/` (setup is in the [frontend README](frontend/README.md)):

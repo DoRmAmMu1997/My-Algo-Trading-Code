@@ -29,6 +29,7 @@ tests/
 │   └── dhan_api/ · flattrade_api/ · zerodha_api/ · mstock_api/     one adapter suite each
 ├── signal_generators/                         one folder or file per strategy family
 ├── backtest_files/                            conftest.py; the shared replay harnesses and option pricing
+├── strategy_sandbox/                          the sandbox engine and server; sandbox_support.py holds the shared candles
 └── data_extractors/                           candle and option downloads, resume, expiry calendar
 ```
 
@@ -83,7 +84,7 @@ python -m unittest tests.test_market_data_health
 ```
 
 ```bash
-python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 ```
 
 ```bash
@@ -101,7 +102,8 @@ A single file also runs alone, for example
 
 The runner is type-checked in a mypy call of its own (`python -m mypy
 nifty_multi_strategy_master.py`), which follows the façade's imports into
-`trading_runtime/`. Type checking says nothing about trading behaviour, so the
+`trading_runtime/`. The strategy sandbox has its own call too
+(`python -m mypy strategy_sandbox`). Type checking says nothing about trading behaviour, so the
 runner is also covered by:
 
 - `compileall` — syntax and consistency,
