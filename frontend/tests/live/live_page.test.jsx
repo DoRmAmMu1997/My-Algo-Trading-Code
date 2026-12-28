@@ -40,12 +40,42 @@ describe("the header", () => {
   it("shows the session, the feed and the totals", async () => {
     await open();
     const header = within(screen.getByRole("banner"));
-    for (const text of ["2026-12-28", "PAPER", "OPEN", "WEBSOCKET", "NIFTY 25012.4", "bar 10:04", "10:05:00"]) {
+    for (const text of ["2026-12-28", "PAPER", "Market open", "WEBSOCKET", "NIFTY 25012.4", "bar 10:04", "10:05:00"]) {
       expect(header.getByText(text)).toBeInTheDocument();
     }
     /* Indian digit grouping, with a plus sign on a gain. */
     expect(header.getByText("+12,34,567.50")).toHaveClass("pos");
     expect(header.queryByText(/OLD/)).toBeNull();
+    expect(screen.getByRole("banner")).not.toHaveClass("real-money");
+  });
+
+  it("says how many of the strategies trade real money", async () => {
+    await open(stateDoc({
+      session: { any_live: true }, strategies: [strategyRow(), strategyRow({ strategy: "CPR Strategy", live_trading: true, mode: "LIVE" })],
+    }));
+    const badge = within(screen.getByRole("banner")).getByText("LIVE: 1 of 2 strategies");
+    expect(badge).toHaveAttribute("title", "CPR Strategy");
+    expect(screen.getByRole("banner")).toHaveClass("real-money");
+  });
+
+  it("lists every open trade, so none is hidden below the chart", async () => {
+    await open(stateDoc({ open_positions: [openTrade(), hedgedTrade()] }));
+    const strip = within(screen.getByRole("navigation", { name: "Open trades" }));
+    const [renko, hedged] = strip.getAllByRole("link");
+    expect(renko).toHaveTextContent("RenkoNIFTY 25000 CE+633.75");
+    expect(renko).toHaveAttribute("href", "#open-trades");
+    /* An unknown profit is a dash here too, with the reason beside it. */
+    expect(hedged).toHaveTextContent("Supertrend Bullish2 legs—LIVESTALE MARK");
+    await publish({ open_positions: [] });
+    expect(strip.getByText("Nothing is open.")).toBeInTheDocument();
+  });
+
+  it("puts the total into the browser tab, and says there when the numbers are frozen", async () => {
+    await open();
+    expect(document.title).toBe("+12,35,201.25 | Algo Runner");
+    runner.fetch.mockRejectedValue(new TypeError("refused"));
+    await beat();
+    expect(document.title).toBe("Not updating | Algo Runner");
   });
 
   it("marks live trading, an old feed and a total that leaves something out", async () => {
@@ -55,7 +85,7 @@ describe("the header", () => {
     }));
     const header = within(screen.getByRole("banner"));
     expect(header.getByText("LIVE")).toHaveClass("live");
-    expect(header.getByText("PRE OPEN")).toBeInTheDocument();
+    expect(header.getByText("Before the open")).toBeInTheDocument();
     expect(header.getByText("NIFTY —")).toBeInTheDocument();
     expect(header.getByText("FEED 45s OLD")).toBeInTheDocument();
     expect(header.getByText("(2 unpriced)")).toBeInTheDocument();
@@ -90,7 +120,13 @@ describe("open trades", () => {
     expect(trades.getByText("PE hedge").closest("tr")).toHaveClass("leg-row");
     expect(trades.getByText("LIVE")).toHaveClass("flag", "live");
     expect(trades.getByText("STALE MARK")).toHaveClass("warn");
-    expect(rowOf(trades, "Supertrend Bullish Strategy").getAllByText("—")).toHaveLength(2);
+    /* The first row stands for the whole trade. A leg's price up there would read like the
+       trade's own, so the prices are only in the rows of the legs. */
+    const whole = rowOf(trades, "Supertrend Bullish Strategy");
+    expect(whole.getByText("2 legs")).toBeInTheDocument();
+    expect(whole.getAllByText("—")).toHaveLength(1);
+    expect(whole.queryByText("100.50")).toBeNull();
+    expect(rowOf(trades, "NIFTY 25000 PE").getByText("—")).toBeInTheDocument();
   });
 
   it("says why the table is empty", async () => {
@@ -120,18 +156,18 @@ describe("closed trades", () => {
 
   it("leaves a group the operator opened open while new trades arrive", async () => {
     await open();
-    const group = screen.getByText("1 trade(s)").closest("details");
+    const group = screen.getByText("1 trade").closest("details");
     group.open = true;
     const more = closedGroup();
     await publish({ closed_trades: [{ ...more, trades: 2, rows: [more.rows[0], more.rows[0]] }] });
-    expect(screen.getByText("2 trade(s)").closest("details")).toBe(group);
+    expect(screen.getByText("2 trades").closest("details")).toBe(group);
     expect(group.open).toBe(true);
   });
 
   it("says when the list will not survive a restart", async () => {
     await open(stateDoc({ closed_trades: [], session: { session_state_enabled: false } }));
     expect(screen.getByText("No trades closed yet today.")).toBeInTheDocument();
-    expect(screen.getByText(/lost on restart/)).toBeInTheDocument();
+    expect(screen.getByText(/starts empty after a restart/)).toBeInTheDocument();
   });
 });
 
@@ -142,7 +178,9 @@ it("shows notices newest first, only when there are any", async () => {
     { time: "10:00", strategy: "A", action: "EXIT_FAILED", detail: "no reply", urgent: true }, { time: "10:01", strategy: "B", action: "NOTE" },
   ] });
   const items = table("Notices").getAllByRole("listitem");
-  expect(items[0]).toHaveTextContent("10:01 B — NOTE");
+  expect(items[0]).toHaveTextContent("10:01NoteB");
+  /* The runner's code, written for a person. */
+  expect(items[1]).toHaveTextContent("10:00Exit failedA: no reply");
   expect(items[1]).toHaveClass("urgent");
 });
 
@@ -167,7 +205,7 @@ describe("the chart controls", () => {
     await open();
     runner.fetch.mockClear();
     await press("5m");
-    expect(screen.getByRole("heading", { name: /NIFTY · 5 minutes/ })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: /NIFTY, 5 minutes/ })).toBeInTheDocument();
     expect(runner.fetch.mock.calls.filter(([url]) => url.includes("/api/chart"))).toHaveLength(0);
     expect(screen.getByRole("button", { name: "5m" })).toHaveAttribute("aria-pressed", "true");
     expect(JSON.parse(localStorage.getItem(PREFS_KEY)).tf).toBe("5");
@@ -306,20 +344,20 @@ describe("the live / paper toggle", () => {
 
   it("offers no button unless the runner switched it on", async () => {
     await open();
-    expect(screen.queryByRole("button", { name: /→/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Go / })).toBeNull();
   });
 
   it("sends one request, only after the strategy's name is typed exactly", async () => {
     await openWithToggle();
-    await press("→ LIVE");
+    await press("Go live");
     expect(dialog()).toHaveTextContent("LIVE places REAL broker orders with real money.");
     await user.type(screen.getByRole("textbox", { name: /strategy name/ }), "renko strategy");
-    await press("Confirm");
+    await user.click(within(dialog()).getByRole("button", { name: "Go live" }));
     expect(dialog()).toHaveTextContent("The name did not match. Nothing was changed.");
     expect(runner.posts).toEqual([]);
     await press("OK");
     expect(dialog()).toBeNull();
-    await press("→ LIVE");
+    await press("Go live");
     await user.type(screen.getByRole("textbox", { name: /strategy name/ }), "Renko Strategy{Enter}");
     await beat(0.1);
     expect(runner.posts).toHaveLength(1);
@@ -333,12 +371,12 @@ describe("the live / paper toggle", () => {
   it("shows the runner's own reason for a refusal, and an unreachable runner", async () => {
     await openWithToggle();
     runner.toggleReply = { status: 503, body: "The toggle is busy; try again.\n" };
-    await press("→ LIVE");
+    await press("Go live");
     await user.type(screen.getByRole("textbox", { name: /strategy name/ }), "Renko Strategy{Enter}");
     await beat(0.1);
     expect(dialog()).toHaveTextContent("Not accepted (503): The toggle is busy; try again.");
     await press("OK");
-    await press("→ LIVE");
+    await press("Go live");
     runner.fetch.mockRejectedValue(new TypeError("refused"));
     await user.type(screen.getByRole("textbox", { name: /strategy name/ }), "Renko Strategy{Enter}");
     await beat(0.1);
@@ -347,7 +385,7 @@ describe("the live / paper toggle", () => {
 
   it("keeps the dialog and what was typed while the table refreshes behind it", async () => {
     await openWithToggle();
-    await press("→ LIVE");
+    await press("Go live");
     await user.type(screen.getByRole("textbox", { name: /strategy name/ }), "Renko");
     await publish({ strategies: [strategyRow({ trades: 3 })] });
     expect(screen.getByRole("textbox", { name: /strategy name/ })).toHaveValue("Renko");
@@ -355,17 +393,19 @@ describe("the live / paper toggle", () => {
 
   it("withdraws a pending switch by asking for the current mode", async () => {
     await openWithToggle({ toggle_status: "PENDING", requested_mode: "LIVE" });
-    expect(screen.getByText("→ LIVE pending")).toBeInTheDocument();
-    await press("Cancel");
+    expect(screen.getByText("Live once flat")).toBeInTheDocument();
+    await press("Withdraw");
     expect(dialog()).toHaveTextContent("It stays PAPER.");
+    await user.click(within(dialog()).getByRole("button", { name: "Change nothing" }));
+    expect(runner.posts).toEqual([]);
   });
 
   it("shows a refusal for ten minutes, with its reason, then lets it go", async () => {
     const refused = { toggle_status: "REFUSED", requested_mode: "LIVE", toggle_reason: 'account is "not" flat', toggle_at: "10:00:00" };
     await openWithToggle(refused);
-    expect(screen.getByText("LIVE refused")).toHaveAttribute("title", 'account is "not" flat');
+    expect(screen.getByText("Live refused")).toHaveAttribute("title", 'account is "not" flat');
     await publish({ generated_at: "10:10:00", strategies: [strategyRow(refused)] });
-    expect(screen.queryByText("LIVE refused")).toBeNull();
+    expect(screen.queryByText("Live refused")).toBeNull();
   });
 });
 
@@ -374,6 +414,24 @@ it("flags a strategy whose numbers could not be read", async () => {
   const row = rowOf(table("Per strategy"), "READ FAILED");
   expect(row.getAllByText("—")).toHaveLength(2);
   expect(row.getByText("+12,34,567.50")).toBeInTheDocument();
+});
+
+it("draws each strategy's share of the day, and lets idle ones step back", async () => {
+  await open(stateDoc({ strategies: [
+    strategyRow({ total: 2000 }), strategyRow({ strategy: "Loser", total: -500 }),
+    strategyRow({ strategy: "Idle", trades: 0, open_positions: 0, realized: 0, open: 0, total: 0 }),
+    /* Unread is not idle: its zeroes may be wrong. */
+    strategyRow({ strategy: "Unread", trades: 0, open_positions: 0, total: null, snapshot_valid: false }),
+  ] }));
+  const rows = table("Per strategy");
+  const line = (name) => rows.getByText(name).closest("tr");
+  expect(line("Renko Strategy").querySelector(".share i")).toHaveClass("gain");
+  expect(line("Renko Strategy").querySelector(".share i").style.width).toBe("100%");
+  expect(line("Loser").querySelector(".share i")).toHaveClass("loss");
+  expect(line("Loser").querySelector(".share i").style.width).toBe("25%");
+  expect(line("Idle").querySelector(".share i")).toBeNull();
+  expect(line("Idle")).toHaveClass("idle");
+  expect(line("Unread")).not.toHaveClass("idle");
 });
 
 it("still works when the browser blocks storage", async () => {

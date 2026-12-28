@@ -1,6 +1,6 @@
 import { FinishedInput } from "./chart_menu.jsx";
 import { DRAWING_COLORS, MAX_LABEL_LENGTH, editDrawing } from "./drawings.js";
-import { Switch } from "./switch.jsx";
+import { Switch } from "../../shared/switch.jsx";
 
 const TOOLS = [{ value: "off", label: "Off" }, { value: "line", label: "Line" }, { value: "zone", label: "Zone" }];
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { Text } from "../../shared/values.jsx";
-import { Figure, Rupees, plural } from "./figures.jsx";
+import { Text, plural } from "../../shared/values.jsx";
+import { Figure, Rupees } from "./figures.jsx";
 import { TradeView } from "./trade_view.jsx";
 
 const PAGE = 100;

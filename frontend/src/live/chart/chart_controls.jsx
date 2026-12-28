@@ -3,11 +3,11 @@ import { ChartMenu, useMenuDismissal } from "./chart_menu.jsx";
 import { INSTRUMENTS, indicatorSpecs } from "./chart_prefs.js";
 import { DrawingMenu } from "./drawing_menu.jsx";
 import { IndicatorMenu } from "./indicator_menu.jsx";
-import { Switch } from "./switch.jsx";
+import { Switch } from "../../shared/switch.jsx";
 
 const TIMEFRAME_OPTIONS = [
   { value: "1", label: "1m" }, { value: "5", label: "5m" },
-  { value: "D", label: "D", title: "Daily bars, with a MONTHLY CPR" },
+  { value: "D", label: "D", title: "Daily candles, with a monthly CPR" },
 ];
 
 /* An instrument the runner is not publishing is dimmed rather than hidden, and says
@@ -20,7 +20,7 @@ function instrumentOption(name, offered) {
     };
   }
   const title = name === "BANKNIFTY"
-    ? "Chart only. Published for the chart on its own cadence; no strategy trades off it" : undefined;
+    ? "For the chart only: no strategy trades on it" : undefined;
   return { value: name, label: name, title };
 }
 
@@ -59,11 +59,11 @@ export function ChartControls({ prefs, onPrefs, offered, vwapNote, drawings, onD
         options={INSTRUMENTS.map((name) => instrumentOption(name, offered))} />
       <Switch label="Chart timeframe" value={prefs.tf} onChange={(tf) => onPrefs({ tf })} options={TIMEFRAME_OPTIONS} />
       <label title="Pivot, BC and TC from the prior session 09:15-15:15">
-        {box("cpr")} CPR <span className="flag warn">CHART-ONLY</span>
+        {box("cpr")} CPR <span className="flag">CHART-ONLY</span>
       </label>
       <label title="Prior session high and low, the traded extremes">{box("cprPD")} PDH/PDL</label>
-      <label>{box("cprRS1")} R1/R2 · S1/S2</label>
-      <label>{box("cprRS3")} R3/R4 · S3/S4</label>
+      <label>{box("cprRS1")} R1/R2, S1/S2</label>
+      <label>{box("cprRS3")} R3/R4, S3/S4</label>
       <label className={prefs.tf === "D" ? "disabled" : ""} title={vwapNote}>{box("vwap")} VWAP*</label>
       <label>{box("stoch")} Stochastic</label>
 

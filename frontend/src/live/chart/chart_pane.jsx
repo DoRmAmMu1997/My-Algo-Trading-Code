@@ -4,7 +4,7 @@ import { ChartControls } from "./chart_controls.jsx";
 import { loadPrefs, savePrefs } from "./chart_prefs.js";
 import { loadDrawings, placeLine, placeZone, saveDrawings, validDrawings } from "./drawings.js";
 
-const NOTHING_DRAWN = { title: "NIFTY · 1 minute", provenance: "", vwapNote: "", vwapIsProxy: true };
+const NOTHING_DRAWN = { title: "NIFTY, 1 minute", provenance: "", vwapNote: "", vwapIsProxy: true };
 
 /* The chart, its controls and its caption. `onVwapIsProxy` tells the page whether the
  * footnote about VWAP applies. */
@@ -82,7 +82,7 @@ export function ChartPane({ doc, onVwapIsProxy }) {
       <div id="chart" ref={container} className={drawMode === "off" ? "" : "arming"} />
       {/* Gone BEFORE the chart is made, so the chart measures its final height. */}
       {!hasCandles(doc?.chart?.[inst]) && <p className="empty">Waiting for the first candle…</p>}
-      {view.provenance && <p className="provenance mono">{view.provenance}</p>}
+      {view.provenance && <p className="provenance digits">{view.provenance}</p>}
     </section>
   );
 }

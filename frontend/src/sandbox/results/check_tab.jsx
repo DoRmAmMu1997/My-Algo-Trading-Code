@@ -2,18 +2,10 @@
 import { useState } from "react";
 import { Choice, Field } from "../fields.jsx";
 import { sameStrategy } from "../strategy_document.js";
-import { Figure, Rupees, Thousands, dayText } from "./figures.jsx";
+import { Figure, Rupees, Thousands, dayText, tint } from "./figures.jsx";
 import { JobStatus } from "./job_status.jsx";
 
 const listed = (values) => values.map((value) => value.toLocaleString("en-IN")).join(" / ");
-
-/* The tint grows with the size of the result. The number is always written out too, so
- * the colour is never the only way to read a cell. */
-function tint(net, largest) {
-  if (net === null || !largest) return undefined;
-  const strength = Math.round(12 + 43 * (Math.abs(net) / largest));
-  return { background: `color-mix(in srgb, var(--${net >= 0 ? "pos" : "neg"}) ${strength}%, transparent)` };
-}
 
 function Grid({ result }) {
   const [rows, columns] = result.settings.length === 2
@@ -21,7 +13,7 @@ function Grid({ result }) {
   const largest = Math.max(...result.cells.map((cell) => Math.abs(cell.net ?? 0)));
   return (
     <div className="scroll">
-      <table className="grid">
+      <table className="grid tinted">
         <caption>Net profit in thousands of rupees. Your setting is outlined.</caption>
         <thead>
           <tr><td /><th colSpan={columns.values.length} scope="colgroup">{columns.label}</th></tr>

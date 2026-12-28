@@ -16,6 +16,9 @@ function question({ strategy, target, cancel }) {
   return [...lines, "", "Type the strategy name exactly to confirm:"].join("\n");
 }
 
+/* The button repeats the action, so nobody presses "Confirm" on a question half read. */
+const actionName = ({ target, cancel }) => (cancel ? "Withdraw" : target === "LIVE" ? "Go live" : "Go paper");
+
 export function LiveToggleDialog({ request, token, onClose }) {
   const dialog = useRef(null);
   const [typed, setTyped] = useState("");
@@ -51,8 +54,9 @@ export function LiveToggleDialog({ request, token, onClose }) {
             onChange={(event) => setTyped(event.target.value)}
             onKeyDown={(event) => { if (event.key === "Enter") confirm(); }} />
           <div className="dialog-buttons">
-            <button type="button" disabled={sending} onClick={onClose}>Cancel</button>
-            <button type="button" disabled={sending} onClick={confirm}>Confirm</button>
+            <button type="button" disabled={sending} onClick={onClose}>Change nothing</button>
+            <button type="button" disabled={sending} onClick={confirm}
+              className={request.target === "LIVE" && !request.cancel ? "to-live" : ""}>{actionName(request)}</button>
           </div>
         </>
       )}

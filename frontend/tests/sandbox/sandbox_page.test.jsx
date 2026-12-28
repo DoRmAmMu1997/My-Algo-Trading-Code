@@ -80,16 +80,49 @@ describe("running it", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("No option prices were found.");
   });
 
-  it("leads with profit, drawdown and what weakens the result", async () => {
+  it("leads with what is left after costs, drawdown and what weakens the result", async () => {
     server.results.run = { ...copy(report), notes: ["Only 9 trades. That is too few to judge a strategy by."] };
-    server.results.run.headline = { ...report.headline, net: -52082.4, max_drawdown: 166741.2, profit_factor: null };
+    server.results.run.headline = { ...report.headline, max_drawdown: 166741.2, profit_factor: null };
+    server.results.run.charges = { gross: 11482, slippage: 33430, brokerage: 20280, taxes: 9854.4, net: -52082.4 };
     await open();
     await run();
     const figure = (name) => screen.getByText(name, { selector: ".label" }).nextSibling;
+    expect(figure("Before costs")).toHaveTextContent("+₹11,482");
+    expect(figure("Slippage")).toHaveTextContent("−₹33,430");
     expect(figure("Net profit")).toHaveTextContent("−₹52,082");
     expect(figure("Max drawdown")).toHaveTextContent("₹1,66,741");
     expect(figure("Profit factor")).toHaveTextContent("—");
     expect(screen.getByText(/too few to judge/)).toBeInTheDocument();
+  });
+
+  it("shows index points and no sum in rupees when no trade had an option price", async () => {
+    server.results.run = { ...copy(report), headline: { ...report.headline, priced: 0, net: null } };
+    await open();
+    await press("Run backtest");
+    await screen.findByText("Index points", { selector: ".label" });
+    expect(screen.queryByText("Net profit", { selector: ".label" })).toBeNull();
+  });
+
+  it("runs on Ctrl+Enter from any field, but not while something is wrong", async () => {
+    await open();
+    await user.type(screen.getByRole("spinbutton", { name: "Lots" }), "{Control>}{Enter}{/Control}");
+    await screen.findByText("Net profit", { selector: ".label" });
+    server.refuse.describe = "Lots must be a number.";
+    await user.clear(screen.getByRole("spinbutton", { name: "Lots" }));
+    await screen.findByRole("alert");
+    const before = server.sent.filter((item) => item.name === "run").length;
+    await user.keyboard("{Control>}{Enter}{/Control}");
+    expect(server.sent.filter((item) => item.name === "run")).toHaveLength(before);
+  });
+
+  it("folds the strategy's description away once there is a result, and opens it on a click", async () => {
+    await open();
+    const words = screen.getByRole("heading", { name: "What is being tested" }).closest("details");
+    expect(words.open).toBe(true);
+    await run();
+    expect(words.open).toBe(false);
+    await user.click(screen.getByRole("heading", { name: "What is being tested" }));
+    expect(words.open).toBe(true);
   });
 
   it("says when the figures no longer belong to the strategy on screen", async () => {
@@ -98,6 +131,29 @@ describe("running it", () => {
     expect(screen.queryByText(/You have changed the strategy/)).toBeNull();
     await fill(screen.getByRole("spinbutton", { name: "Lots" }), "2");
     expect(screen.getByText(/You have changed the strategy since/)).toBeInTheDocument();
+  });
+});
+
+describe("before the first run", () => {
+  it("offers the starters, and asks before one replaces unsaved work", async () => {
+    await open();
+    await press("RSI reversal");
+    await waitFor(() => expect(screen.getByRole("textbox", { name: "Name" })).toHaveValue("RSI reversal"));
+    await fill(screen.getByRole("textbox", { name: "Name" }), "Mine");
+    await press("Supertrend flip");
+    expect(screen.getByRole("dialog", { name: /Changes to “Mine”/ })).toBeInTheDocument();
+  });
+
+  it("moves between the tabs with the arrow keys", async () => {
+    await open();
+    await user.click(screen.getByRole("tab", { name: "Overview" }));
+    await user.keyboard("{ArrowLeft}");
+    expect(screen.getByRole("tab", { name: "Compare" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Compare" })).toHaveAttribute("aria-selected", "true");
+    await user.keyboard("{ArrowRight}{ArrowRight}");
+    expect(screen.getByRole("tab", { name: "Monthly" })).toHaveFocus();
+    /* One stop for the Tab key: only the chosen tab can be reached with it. */
+    expect(screen.getAllByRole("tab").filter((tab) => tab.tabIndex === 0)).toHaveLength(1);
   });
 });
 

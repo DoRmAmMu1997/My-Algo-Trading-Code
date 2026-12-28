@@ -34,4 +34,11 @@ export function dayText(day) {
   return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 }
 
-export const plural = (count, one, many = `${one}s`) => `${count.toLocaleString("en-IN")} ${count === 1 ? one : many}`;
+/* The background of a cell in a table of results: green or red, stronger for a larger
+ * amount. The number is always written out too, so the colour is never the only way to
+ * read a cell. `largest` is the largest amount in the table. */
+export function tint(value, largest) {
+  if (isMissing(value) || !largest) return undefined;
+  const strength = Math.round(12 + 43 * (Math.abs(value) / largest));
+  return { background: `color-mix(in srgb, var(--${value >= 0 ? "pos" : "neg"}) ${strength}%, transparent)` };
+}

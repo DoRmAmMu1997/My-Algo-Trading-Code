@@ -129,12 +129,12 @@ describe("the caption and title", () => {
     controller.setDocument({ chart: state("NIFTY", 1, today) });
     await settle();
     expect(onView.mock.lastCall[0]).toMatchObject({
-      title: "NIFTY · 1 minute · CPR from prior session 09:15-15:15 (chart only)", vwapNote: "equal weight", vwapIsProxy: true,
+      title: "NIFTY, 1 minute. CPR from the prior session 09:15-15:15 (chart only)", vwapNote: "equal weight", vwapIsProxy: true,
     });
     update({ tf: "5" });
-    expect(onView.mock.lastCall[0].title).toContain("NIFTY · 5 minutes ·");
+    expect(onView.mock.lastCall[0].title).toContain("NIFTY, 5 minutes.");
     update({ tf: "D" });
-    expect(onView.mock.lastCall[0].title).toBe("NIFTY · daily · CPR from the prior MONTH (chart only)");
+    expect(onView.mock.lastCall[0].title).toBe("NIFTY, daily. CPR from the prior MONTH (chart only)");
   });
 });
 

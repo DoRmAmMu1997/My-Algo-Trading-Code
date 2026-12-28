@@ -21,16 +21,17 @@ function refusalIsRecent(refusedAt, now) {
 function ToggleCell({ row, now, onAsk }) {
   const current = row.live_trading ? "LIVE" : "PAPER";
   const other = row.live_trading ? "PAPER" : "LIVE";
+  const inWords = row.requested_mode === "LIVE" ? "Live" : "Paper";
   if (row.toggle_status === "PENDING") {
     return (
       <>
-        {" "}<span className="flag warn" title="Applies once the strategy is flat">→ {row.requested_mode} pending</span>
+        {" "}<span className="flag warn" title="A switch waits until the strategy holds nothing">{inWords} once flat</span>
         {/* Withdraws the switch by asking for the mode the strategy is already in, which
             the runner settles without changing anything. */}
         {onAsk && " "}
         {onAsk && (
           <button type="button" className="live-toggle" title={`Withdraw the pending switch; stay ${current}`}
-            onClick={() => onAsk({ strategy: row.strategy, target: current, cancel: true })}>Cancel</button>
+            onClick={() => onAsk({ strategy: row.strategy, target: current, cancel: true })}>Withdraw</button>
         )}
       </>
     );
@@ -38,19 +39,32 @@ function ToggleCell({ row, now, onAsk }) {
   return (
     <>
       {row.toggle_status === "REFUSED" && refusalIsRecent(row.toggle_at, now) && (
-        <>{" "}<span className="flag bad" title={row.toggle_reason}>{row.requested_mode} refused</span></>
+        <>{" "}<span className="flag bad" title={row.toggle_reason}>{inWords} refused</span></>
       )}
       {onAsk && " "}
       {onAsk && (
         <button type="button" className={other === "LIVE" ? "live-toggle to-live" : "live-toggle"}
           title={`Switch to ${other} from the next entry`}
-          onClick={() => onAsk({ strategy: row.strategy, target: other, cancel: false })}>→ {other}</button>
+          onClick={() => onAsk({ strategy: row.strategy, target: other, cancel: false })}>{other === "LIVE" ? "Go live" : "Go paper"}</button>
       )}
     </>
   );
 }
 
+/* One strategy's result as a bar from the middle, against the largest result of the day.
+ * Decoration for the eye: the figure beside it says the same to a screen reader. */
+function ShareBar({ total, largest }) {
+  return (
+    <td className="share" aria-hidden="true">
+      <span>{total ? <i className={total > 0 ? "gain" : "loss"} style={{ width: `${100 * Math.abs(total) / largest}%` }} /> : null}</span>
+    </td>
+  );
+}
+
+const isIdle = (row) => !row.trades && !row.open_positions && !row.live_trading && row.snapshot_valid !== false;
+
 export function StrategyTable({ rows, now, onAsk }) {
+  const largest = Math.max(...rows.map((row) => Math.abs(row.total || 0)), 1);
   return (
     <section className="pane narrow">
       <h2>Per strategy</h2>
@@ -60,11 +74,12 @@ export function StrategyTable({ rows, now, onAsk }) {
             <tr>
               <th>Strategy</th><th>Mode</th><th className="num">Trades</th>
               <th className="num">Realized</th><th className="num">Open</th><th className="num">Total</th>
+              <th aria-hidden="true" />
             </tr>
           </thead>
           <tbody>
             {rows.map((row) => (
-              <tr key={row.strategy}>
+              <tr key={row.strategy} className={isIdle(row) ? "idle" : ""}>
                 <td>
                   <Text value={row.strategy} />
                   {row.snapshot_valid === false && <>{" "}<span className="flag bad">READ FAILED</span></>}
@@ -77,6 +92,7 @@ export function StrategyTable({ rows, now, onAsk }) {
                 <td className="num"><Money value={row.realized} /></td>
                 <td className="num"><Money value={row.open} /></td>
                 <td className="num"><Money value={row.total} /></td>
+                <ShareBar total={row.total} largest={largest} />
               </tr>
             ))}
           </tbody>

@@ -1,8 +1,8 @@
 import { useMemo, useState } from "react";
-import { Switch } from "../../live/chart/switch.jsx";
+import { Switch } from "../../shared/switch.jsx";
 import { LINE_COLORS } from "../../shared/chart_theme.js";
-import { Dash } from "../../shared/values.jsx";
-import { Figure, Rupees, dayText, plural } from "./figures.jsx";
+import { Dash, plural } from "../../shared/values.jsx";
+import { Figure, Rupees, dayText } from "./figures.jsx";
 import { LineChart } from "./line_chart.jsx";
 
 const rupeeText = (value) => `${value < 0 ? "−" : ""}₹${Math.abs(Math.round(value)).toLocaleString("en-IN")}`;

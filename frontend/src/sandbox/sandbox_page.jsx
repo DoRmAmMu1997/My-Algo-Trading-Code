@@ -2,7 +2,7 @@
  *
  * The strategy lives here as one plain document. The builder changes it, and the server
  * reads it back in words, tests it, and stores it. */
-import { useEffect, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { readStoredJson, writeStoredJson } from "../shared/browser_storage.js";
 import { PageLinks } from "../shared/page_links.jsx";
 import { StrategyBuilder } from "./builder/strategy_builder.jsx";
@@ -69,6 +69,20 @@ function Workspace({ catalogue, firstSaved, firstDocument, firstOrigin }) {
 
   const report = (promise) => promise.catch((error) => setMessage({ text: error.message, bad: true }));
   const isStarter = catalogue.examples.some((example) => sameStrategy(example, document));
+  const canRun = !run.running && !description.error;
+  const start = () => run.start("run", { strategy: document });
+  /* Ctrl+Enter from anywhere, so trying one number after another needs no mouse. */
+  const onKey = useEffectEvent((event) => {
+    if (event.key === "Enter" && (event.ctrlKey || event.metaKey) && canRun && !question) {
+      event.preventDefault();
+      start();
+    }
+  });
+  useEffect(() => {
+    const listen = (event) => onKey(event);
+    window.addEventListener("keydown", listen);
+    return () => window.removeEventListener("keydown", listen);
+  }, []);
   const changed = !isStarter && !(origin.document && sameStrategy(origin.document, document));
 
   function change(next) {
@@ -143,11 +157,13 @@ function Workspace({ catalogue, firstSaved, firstDocument, firstOrigin }) {
         <section className="pane builder" aria-label="Strategy">
           <StrategyBuilder key={opened} document={document} onDocument={change} catalogue={catalogue} />
           <div className="run-bar">
-            <button type="button" className="primary" disabled={run.running || Boolean(description.error)}
-              onClick={() => run.start("run", { strategy: document })}>Run backtest</button>
+            <button type="button" className="primary" disabled={!canRun} aria-keyshortcuts="Control+Enter" onClick={start}>
+              Run backtest<kbd aria-hidden="true">Ctrl Enter</kbd>
+            </button>
           </div>
         </section>
-        <ResultsPanel document={document} description={description} run={run} saved={saved} catalogue={catalogue} />
+        <ResultsPanel document={document} description={description} run={run} saved={saved} catalogue={catalogue}
+          onStarter={(index) => open(`e:${index}`)} />
       </main>
       {question && (
         <ConfirmDialog question={question.text} action={question.action} onConfirm={question.go} onClose={() => setQuestion(null)} />

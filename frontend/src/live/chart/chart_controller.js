@@ -165,8 +165,8 @@ export function createChartController({
     const vwapInfo = (payload.indicators || {}).vwap || {};
     onView({
       title: daily
-        ? `${name} · daily · CPR from the prior MONTH (chart only)`
-        : `${name} · ${minutes} minute${minutes === 1 ? "" : "s"} · CPR from prior session `
+        ? `${name}, daily. CPR from the prior MONTH (chart only)`
+        : `${name}, ${minutes} minute${minutes === 1 ? "" : "s"}. CPR from the prior session `
           + `${(payload.cpr && payload.cpr.window) || "09:15-15:15"} (chart only)`,
       provenance: provenanceText(payload.cpr, daily ? newestMonthBand(ladders) : null),
       vwapNote: vwapInfo.note || "",

@@ -5,7 +5,6 @@
  * pointed at. */
 
 button, select, input { font: inherit; }
-:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .workspace {
   display: grid;
@@ -36,7 +35,7 @@ button, select, input { font: inherit; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 
 .section { min-width: 0; margin: 12px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--line); }
-.section legend { padding: 0 8px 0 0; font-weight: 600; }
+.section legend { padding: 0 8px 0 0; font: 600 14px/1.3 var(--figures); }
 .field {
   display: flex;
   align-items: center;
@@ -72,9 +71,10 @@ button, select, input { font: inherit; }
   background: var(--panel);
 }
 .run-bar button { width: 100%; padding: 8px; }
+.run-bar kbd { margin-left: 10px; font: 12px var(--figures); opacity: 0.75; }
 
 /* ----------------------------------------------------------- rules as sentences */
-.side legend .muted { font-weight: 400; }
+.side legend .muted { font: 400 13px "Segoe UI", system-ui, sans-serif; }
 .rules { margin-top: 8px; line-height: 2; }
 .rules + .rules { margin-top: 12px; padding-top: 4px; border-top: 1px dashed var(--line); }
 .rule { display: grid; grid-template-columns: 92px 1fr; }
@@ -98,14 +98,24 @@ button, select, input { font: inherit; }
 }
 .word:hover { border-bottom: 1px solid var(--accent); }
 .word option, .word optgroup { background: var(--panel-2); color: var(--text); }
-input.word { min-width: 2.5ch; color: var(--accent); font-family: var(--mono); appearance: textfield; }
+input.word { min-width: 2.5ch; color: var(--accent); font-family: var(--figures); appearance: textfield; }
 input.word::-webkit-inner-spin-button { appearance: none; }
-.word.verb { color: var(--warn); }
+.word.verb { font-weight: 600; }
 /* "now" is what almost every rule says, so it steps back until it says something else. */
-.word.quiet { border-bottom-color: transparent; color: var(--muted); opacity: 0.7; }
+.word.quiet { border-bottom-color: transparent; color: var(--muted); }
 .workspace button.add { padding: 1px 9px; border-style: dashed; background: none; color: var(--muted); font-size: 12px; line-height: 1.6; }
 
 /* -------------------------------------------------------------------- results */
+.in-words { margin: 0; border: 0; background: none; }
+.in-words summary { padding: 0; }
+.in-words summary h2 { flex: none; margin: 0; }
+/* Folded, it shows as much of the strategy as fits on the line. */
+.in-words summary .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.in-words ul { margin-top: 8px; }
+.nothing-yet { padding: 14px 0 6px; }
+.nothing-yet p { margin: 0 0 8px; }
+.nothing-yet .shortcuts { flex-wrap: wrap; }
+.nothing-yet .shortcuts button { padding: 5px 12px; font-size: 13px; }
 .rules-in-words, .run-notes { margin: 0; padding-left: 18px; }
 .rules-in-words li { margin-bottom: 2px; }
 .run-notes { margin-bottom: 10px; color: var(--warn); }
@@ -116,10 +126,27 @@ input.word::-webkit-inner-spin-button { appearance: none; }
 /* The last result stays readable while the next one is on its way. */
 .holding { opacity: 0.5; }
 
-.headline { display: flex; flex-wrap: wrap; gap: 14px 34px; margin: 12px 0 16px; }
-.headline .total { align-items: flex-start; }
-.headline .value { font-size: 20px; }
-.headline .muted { font-size: 11.5px; }
+/* The contract note: a sum read from left to right, with each step drawn underneath. The
+ * columns touch, so the line of zero runs through the whole drawing. */
+.contract-note { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.35fr); margin: 14px 0 18px; }
+.step { display: grid; grid-template-rows: auto 42px 64px; }
+.step .label { color: var(--muted); }
+.step .value { align-self: end; padding-bottom: 6px; font: 17px/1 var(--figures); }
+.step.kept .label { color: var(--text); }
+.step.kept .value { font-size: 30px; font-weight: 600; }
+.drawing { position: relative; }
+.drawing i { position: absolute; left: 0; }
+.drawing .zero { right: 0; border-top: 1px solid var(--line); }
+.drawing .bar { right: 26px; min-height: 2px; border-radius: 1px; }
+.drawing .gain { background: var(--pos); }
+.drawing .loss { background: var(--neg); }
+.drawing .cost { background: #6d7684; }
+.drawing .link { left: auto; right: 0; width: 26px; border-top: 1px dotted var(--muted); }
+
+.vitals { display: flex; flex-wrap: wrap; gap: 12px 34px; margin: 0 0 16px; }
+.vitals .total { align-items: flex-start; }
+.vitals .value { font-size: 18px; }
+.vitals .muted { font-size: 12px; }
 
 .tabs { display: flex; flex-wrap: wrap; gap: 2px; margin-bottom: 12px; border-bottom: 1px solid var(--line); }
 .workspace .tabs button {
@@ -134,13 +161,13 @@ input.word::-webkit-inner-spin-button { appearance: none; }
 
 .line-chart { margin: 8px 0 14px; }
 .line-chart figcaption, .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; margin: 0 0 6px; color: var(--muted); }
-.line-chart strong { color: var(--text); font-family: var(--mono); }
+.line-chart strong { color: var(--text); font-family: var(--figures); }
 .stroke { display: inline-block; width: 14px; height: 2px; margin-right: 6px; vertical-align: middle; }
 
 .figures { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 0 28px; margin: 0 0 16px; }
 .figures div { display: flex; justify-content: space-between; gap: 12px; padding: 4px 0; border-bottom: 1px solid #232932; }
 .figures dt { color: var(--muted); }
-.figures dd { margin: 0; text-align: right; font-family: var(--mono); }
+.figures dd { margin: 0; text-align: right; font-family: var(--figures); }
 .group-tables { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; }
 
 .months .total-cell, .costs .strong td { font-weight: 600; }
@@ -160,16 +187,25 @@ input.word::-webkit-inner-spin-button { appearance: none; }
 .grid { width: auto; margin-bottom: 16px; }
 .grid caption { padding-bottom: 6px; color: var(--muted); text-align: left; }
 .grid td, .grid th { min-width: 74px; }
-/* Plain text on the tint: the sign says which way, and the tint how much. */
-.grid tbody td span { color: var(--text); }
+/* Plain text on a tint: the sign says which way, and the tint how much. */
+.tinted tbody td[style] span { color: var(--text); }
 /* Two pixels of panel between cells, so neighbouring tints do not run together. */
-.grid tbody td { border: 2px solid var(--panel); }
+.tinted tbody td { border: 2px solid var(--panel); }
 .grid td.yours { outline: 2px solid var(--text); outline-offset: -3px; }
 .halves { width: auto; min-width: 420px; margin: 6px 0 10px; }
 .picks { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-bottom: 10px; }
 
 .confirm { max-width: 420px; padding: 16px; border: 1px solid var(--muted); border-radius: 6px; background: var(--panel-2); color: inherit; }
 .confirm::backdrop { background: rgba(0, 0, 0, 0.6); }
+
+/* Too narrow for five columns: the same sum from top to bottom, without the drawing. */
+@media (max-width: 640px) {
+  .contract-note { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .step { display: flex; justify-content: space-between; align-items: baseline; }
+  .step .value { padding: 0; }
+  .step.kept { padding-top: 6px; border-top: 1px solid var(--line); }
+  .drawing { display: none; }
+}
 
 @media (max-width: 1000px) {
   .workspace { grid-template-columns: minmax(0, 1fr); }

@@ -2,7 +2,7 @@
 export function chartTheme(library) {
   return {
     layout: {
-      background: { color: "#1b1f26" }, textColor: "#8b94a3",
+      background: { color: "#1b1f26" }, textColor: "#98a2b1", fontFamily: 'Bahnschrift, "DIN Alternate", "Segoe UI", sans-serif',
       /* Left on deliberately: this is the library's attribution (Apache-2.0). */
       attributionLogo: true,
       /* The default separators are light grey and would draw a bright bar here. */
