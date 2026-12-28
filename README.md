@@ -14,6 +14,7 @@ Most retail algo-trading code is a single strategy in a single script. Running *
 - **Paper by default.** A strategy trades real money only when the global `LIVE_TRADING_ENABLED` **and** its own `<PREFIX>_LIVE_TRADING` are both true.
 - **Six brokers behind one interface:** Kotak Neo, Shoonya, Flattrade, Dhan, Zerodha and mStock. An unknown broker name fails closed to paper.
 - **Safety plumbing:** fill confirmation (an order ID is never treated as a fill), daily max-loss kill-switches, feed-health gates, crash-durable session state, and a config-drift audit (`algo.py check-env`).
+- **Strategy sandbox:** build your own strategy from 23 indicators in the browser and backtest five years of it in seconds, on index points or real weekly option prices (`python algo.py sandbox`).
 - **Visibility:** Telegram alerts on every entry and exit, an optional read-only browser dashboard, and end-of-day P&L written to Google Sheets.
 - **Tested:** unittest/pytest suites, branch-coverage floors, Ruff, mypy and Bandit in CI on Python 3.12-3.14.
 
@@ -129,7 +130,10 @@ Every table, the yearly figures, what is still untested and what these numbers l
 ├── data_extractors/                                   # downloaders: 1m index candles + expired options
 ├── backtest_files/                                    # one backtest per strategy, and the results
 ├── signal_generators/                                 # strategy / signal logic modules
-├── tests/                                             # EVERY test, mirroring the tree above
+├── strategy_sandbox/                                  # backtest engine and local server of the sandbox page
+├── frontend/                                          # the dashboard and sandbox pages: source, tests, and
+│                                                      #   the finished pages in dist/
+├── tests/                                             # EVERY Python test, mirroring the tree above
 ├── docs/                                              # architecture docs: hld/, lld/, adr/
 ├── scripts/                                           # coverage check (CI) + the one-time folder rename helper
 └── dependencies/                                      # shared config + live-execution layer
@@ -144,7 +148,7 @@ Every table, the yearly figures, what is still untested and what these numbers l
 ```
 More detail is in each folder's own README: [`data_extractors`](data_extractors/README.md), [`backtest_files`](backtest_files/README.md), [`signal_generators`](signal_generators/README.md), [`dependencies`](dependencies/README.md) and [`docs`](docs/README.md). The runner itself is described in [`docs/lld/master_runner.md`](docs/lld/master_runner.md). Inside `trading_runtime/`, every module imports standard-library names (`os`, `datetime`, ...) directly; `config.py` shares only settings, helpers and project/third-party names, and a test enforces this.
 
-**Naming.** Every folder and file is `snake_case`: lowercase letters, digits and underscores, with no spaces, capitals or hyphens. The only exceptions are names that a tool or a vendor fixes (`README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.pre-commit-config.yaml`, the vendored `NorenApi.py` and `dependencies/dashboard_assets/vendor/`). A test enforces this; the reasoning is in [`docs/adr/0025_snake_case_for_every_path.md`](docs/adr/0025_snake_case_for_every_path.md).
+**Naming.** Every folder and file is `snake_case`: lowercase letters, digits and underscores, with no spaces, capitals or hyphens. The only exceptions are names that a tool or a vendor fixes (`README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`, `.pre-commit-config.yaml`, `package-lock.json` and the vendored `NorenApi.py`). A test enforces this; the reasoning is in [`docs/adr/0025_snake_case_for_every_path.md`](docs/adr/0025_snake_case_for_every_path.md).
 
 **Updating a checkout from before the rename** (it still has folders such as `Signal Generators/` or `Dependencies/`). Git moves only the files it tracks, so your `.env`, downloaded data, trade journals and saved positions stay behind in the old folders. Stop the runner, pull, then run this once:
 ```
@@ -168,9 +172,9 @@ It moves those files, updates the folder names inside `.env` (keeping a backup n
    pip install "httpx[http2]==0.28.1" structlog==26.1.0 python-decouple==3.8 PyJWT==2.15.1  # what it imports beyond the core set
    ```
    Flattrade uses the core `requests` and `pandas` dependencies. Shoonya's NorenApi
-   client is vendored, as is TradingView's Apache-2.0 `lightweight-charts` build used
-   by the optional dashboard (`dependencies/dashboard_assets/vendor/`, with its licence,
-   an attribution NOTICE and the file's SHA-256). Kotak's official SDK is the PyPI package
+   client is vendored. The optional dashboard's page is committed ready to use, with React
+   and TradingView's Apache-2.0 `lightweight-charts` inside it; their licences are in
+   `frontend/dist/third_party_licenses.md`. Kotak's official SDK is the PyPI package
    `kotakneoapi` (it replaced the v2 GitHub tag, whose repository GitHub disabled on
    2026-11-05). It declares `pandas<3`, so `--no-deps` prevents pip from downgrading the
    audited core runtime, and the line after it installs the four packages the SDK imports
@@ -228,6 +232,7 @@ It moves those files, updates the folder names inside `.env` (keeping a backup n
 | `fetch-data --index {nifty,banknifty,finnifty}` | Download 1-min OHLC for an index | `python algo.py fetch-data --index nifty --interval 5 --lookback 5y` |
 | `fetch-expired-options --index nifty` | Download expired option history (premium, OI, IV) — add `--dry-run` to see the call plan first | `python algo.py fetch-expired-options --index nifty --lookback 5y --verify-expiries` |
 | `backtest --strategy <name>` (`python algo.py backtest --help` lists the names) | Backtest one strategy against a CSV | `python algo.py backtest --strategy renko --data "backtest_outputs/nifty_renko_futures_5y_1min_data.csv"` |
+| `sandbox` | Build strategies from indicators and backtest them in the browser | `python algo.py sandbox` |
 | `run` | Start the front-test master (paper by default; live per `.env`) | `python algo.py run` |
 | `setup-token` | One-time DhanHQ token setup (writes `.env`) | `python algo.py setup-token` |
 | `setup-broker-token --broker {zerodha,mstock}` | Daily login for the position-group monitor's broker (writes its token into `.env`) | `python algo.py setup-broker-token --broker zerodha` |
@@ -246,8 +251,23 @@ Run `python algo.py --help`, or `python algo.py <command> --help`, for the detai
 
 The `backtest_outputs/` folder is `.gitignore`-d, so generated CSVs/logs stay local.
 
+# Strategy sandbox
+A page for trying out ideas. It needs the NIFTY candles from `fetch-data`, and for option results the prices from `fetch-expired-options` (the [backtest README](backtest_files/README.md#data-you-need-first) lists both commands).
+```
+python algo.py sandbox
+```
+Open `http://127.0.0.1:8788/`, change a starter strategy or build one from nothing, and press **Run backtest**.
+
+- **Rules:** entries and exits for each side from 23 indicators, prices and plain numbers, plus stops, targets, trailing stops, trading hours, overnight holding and lots that grow with profit.
+- **Results:** what the idea earned, what each cost took and what is left, then drawdown, a monthly table, every trade on its chart, and saved strategies side by side.
+- **Overfitting check:** reruns your strategy with nearby settings and on each half of the period. A strategy that works at only one exact setting has probably just matched the past.
+- **Keyboard:** Ctrl+Enter runs the backtest from any field.
+- **Limits:** options are NIFTY weekly contracts only, and BankNIFTY is tested on index points. The first option run takes about a minute while it prepares the prices.
+
+It is a separate program with no connection to a broker, so it can run at any time, also beside the bot. Nothing you build there is traded. Design: [`docs/lld/strategy_sandbox.md`](docs/lld/strategy_sandbox.md).
+
 # Tests
-**Every test in this repository lives under `tests/`, mirroring the source tree** — the tests for `signal_generators/sl_hunting_ai_agent/` are at `tests/signal_generators/sl_hunting_ai_agent/`, and so on. Runtime folders contain only runtime code.
+**Every Python test in this repository lives under `tests/`, mirroring the source tree** — the tests for `signal_generators/sl_hunting_ai_agent/` are at `tests/signal_generators/sl_hunting_ai_agent/`, and so on. Runtime folders contain only runtime code.
 
 The front-test runner's suites cover env toggles, broker paper/live routing and the fail-closed `LIVE_BROKER` switch, order fill-confirmation, symbol resolution and every strategy worker. They mirror the `trading_runtime/` package — the tests for `trading_runtime/workers/btst.py` are in `tests/trading_runtime/workers/test_runtime_worker_btst.py` — and the façade's own tests stay in `tests/test_nifty_multi_strategy_master.py`. All of them share one copy of the runner, loaded once by `tests/trading_runtime/runtime_test_support.py` with the DhanHQ SDK mocked and `dependencies/.env` kept out. Run them from the repo root, in a process of their own:
 ```
@@ -255,6 +275,8 @@ python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime
 ```
 A single file also runs on its own, e.g. `python -m unittest tests.trading_runtime.workers.test_runtime_worker_btst`.
 Broker/SDK-specific cases skip automatically when optional dependencies are absent, and all broker HTTP/browser/order behaviour is mocked. Signal generators, execution/reconciliation primitives, data extractors, and repository-policy checks have focused suites at their mirrored paths. CI runs the whole quality gate on every push/PR — see "Quality gates & CI" below.
+
+The dashboard and sandbox pages are one React app with its own tests in `frontend/tests/`; see the [frontend README](frontend/README.md).
 
 Adding a test? Put it at the mirrored path, and give it a filename that is unique across the repository — pytest keys modules by basename (there are no `__init__.py` files). Where the source modules import each other by bare name, their `tests/` folder carries a `conftest.py` that puts the **source** folder on `sys.path`, so tests resolve imports exactly the way the runner does. The reasoning is in [`docs/adr/0010_tests_in_a_mirrored_tests_tree.md`](docs/adr/0010_tests_in_a_mirrored_tests_tree.md).
 
@@ -265,11 +287,11 @@ pip install -r requirements.txt
 pip install -r requirements_ai.txt
 python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
 python -m unittest tests.test_market_data_health
-python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 python -m coverage erase
 python -m coverage run -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
 python -m coverage run --append -m unittest tests.test_market_data_health
-python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 python -m coverage json -o coverage.json
 python scripts/check_coverage_thresholds.py coverage.json
 python -m pip_audit -r requirements.txt --no-deps --progress-spinner off --ignore-vuln CVE-2026-137940
@@ -278,14 +300,26 @@ python -m compileall -q .
 python -m ruff check .
 python -m mypy
 python -m mypy nifty_multi_strategy_master.py
+python -m mypy strategy_sandbox
 python -m bandit -r . -q -x "./backtest_outputs,./backtest_files,./dependencies/shoonya_api/NorenApi.py" --skip B101,B105,B110
 ```
+A change to the dashboard or sandbox page has its own gate, run in `frontend/` (setup is in the [frontend README](frontend/README.md)):
+```
+npm ci
+npm audit
+npm run lint
+npm test
+npm run build
+```
+Commit the rebuilt `frontend/dist/` with the change: the runner and the sandbox serve those files, and CI fails if they are not what the source builds.
+
 Coverage is branch-enabled: overall runtime coverage may not fall below 77% (CI measures 77.4%; a local run with the optional extras CI does not install — the broker SDKs, scikit-learn — runs 9 tests CI skips and reads ~0.5 points higher — trust the CI number), new execution/reconciliation/data-safety modules require 90%, and every broker adapter requires 80%. The two local audit commands check committed direct pins; CI additionally audits the complete resolved dependency tree in a clean hosted environment. The CI audit and the first local one temporarily skip a single advisory, CVE-2026-137940 in Pillow (pulled in by `backtesting`), because no fixed version is released yet. Remove `--ignore-vuln` from both once Pillow 13.1.0 is out. `pyproject.toml` holds the coverage, Ruff, and mypy config (the plain `mypy` run covers the modules listed in `[tool.mypy] files`; the runner gets its own `mypy nifty_multi_strategy_master.py` run, which follows the façade's imports into `trading_runtime/`). `.pre-commit-config.yaml` wires the check-only hooks; install them once with `pre-commit install`.
 
 # License
 Released under the MIT License — see [LICENSE](LICENSE).
 
 # Recent additions
+- **Strategy sandbox, and the dashboard in React.** `python algo.py sandbox` opens a page where you build a strategy from indicators and backtest it with one click; see [Strategy sandbox](#strategy-sandbox). The live dashboard moved to the same React app, with its address and safety limits unchanged. Its header now lists every open trade with its P&L and says how many strategies trade real money, and the browser tab shows the day's total ([ADR-0027](docs/adr/0027_react_frontend_with_a_committed_build.md), [ADR-0028](docs/adr/0028_strategy_sandbox_as_a_separate_program.md)).
 - **Short Straddle VWAP: a new option seller, on paper.** After each 5-minute candle it compares the ATM call plus put price with that pair's own volume-weighted average: below it, it sells both; above it, it buys both back. Both legs are unhedged, so a daily loss limit (₹5,000 per lot) is the only brake, and a live entry is both legs or neither ([ADR-0026](docs/adr/0026_unhedged_short_straddle.md)). **In a five-year backtest it lost ₹6,96,843 per lot after costs**, although it made money before them; see the [results](backtest_files/README.md#short-straddle-vwap). Its P&L needs a `Short Straddle VWAP Strategy` row in the Google Sheet.
 - **Renko trades wider bricks.** A brick is now 30 points instead of 12.5, pullback re-entries are off, and an optional opening-range filter can be switched on with `RENKO_USE_ORB_FILTER` ([#295](https://github.com/DoRmAmMu1997/My-Algo-Trading-Code/pull/295)). The worker loads its own 40 days of candles, because the shared 7 days hold too few of these bricks, and it decides only on finished minutes with an official price. Before, bricks that appeared and vanished within a minute made it buy and sell the same signal repeatedly. `python algo.py backtest --strategy renko-live` replays it: far better than the old rules, but still a small loss after costs, so it stays on paper. Details: [brick-size study](docs/renko_box_size_study_2026_12_23.md).
 - **Backtests for almost every strategy, with published results.** Nineteen strategies gained a backtest in December 2026. The new ones replay the live rules candle by candle and price each trade with real expired-option history, costs included. Long Strangle, Delta-0.2 and the SL Hunting agent still have none. Results: [backtest README](backtest_files/README.md#results).

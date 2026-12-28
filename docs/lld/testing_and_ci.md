@@ -9,8 +9,10 @@
 
 ## 1. Layout
 
-**Every test lives under `tests/`, mirroring the source tree.** Runtime folders
-contain only runtime code.
+**Every Python test lives under `tests/`, mirroring the source tree.** Runtime folders
+contain only runtime code. The React pages are the one exception: their tests are in
+`frontend/tests/`, mirroring `frontend/src/`
+([ADR-0027](../adr/0027_react_frontend_with_a_committed_build.md)).
 
 ```
 tests/
@@ -27,6 +29,7 @@ tests/
 │   └── dhan_api/ · flattrade_api/ · zerodha_api/ · mstock_api/     one adapter suite each
 ├── signal_generators/                         one folder or file per strategy family
 ├── backtest_files/                            conftest.py; the shared replay harnesses and option pricing
+├── strategy_sandbox/                          the sandbox engine and server; sandbox_support.py holds the shared candles
 └── data_extractors/                           candle and option downloads, resume, expiry calendar
 ```
 
@@ -81,10 +84,14 @@ python -m unittest tests.test_market_data_health
 ```
 
 ```bash
-python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
 ```
 
-The three commands are independent and can run side by side. Keep the first in a process of its
+```bash
+cd frontend && npm test
+```
+
+The commands are independent and can run side by side. Keep the first in a process of its
 own: its files share one loaded copy of the runner, with `dhanhq` mocked and `dependencies/.env` kept out.
 A single file also runs alone, for example
 `python -m pytest tests/trading_runtime/workers/test_runtime_worker_atm.py -q`.
@@ -95,7 +102,8 @@ A single file also runs alone, for example
 
 The runner is type-checked in a mypy call of its own (`python -m mypy
 nifty_multi_strategy_master.py`), which follows the façade's imports into
-`trading_runtime/`. Type checking says nothing about trading behaviour, so the
+`trading_runtime/`. The strategy sandbox has its own call too
+(`python -m mypy strategy_sandbox`). Type checking says nothing about trading behaviour, so the
 runner is also covered by:
 
 - `compileall` — syntax and consistency,
@@ -151,6 +159,11 @@ catches newer-only syntax). `permissions: contents: read` — the workflow only 
 | `mypy` | scoped in `pyproject.toml` to identifier-named modules |
 | `bandit -r .` | security; B101/B105/B110 skipped, vendored + reference code excluded |
 
+**Job `frontend`:** installs the locked npm packages, audits them, lints, runs the
+Vitest suite and builds the dashboard and sandbox pages. It then fails if
+`frontend/dist/` changed, because the programs serve the committed
+build. It is the only job that needs Node.js.
+
 **Job `broker-dependencies`:** installs `requirements_brokers.txt` in its own
 clean environment and re-runs the broker contract and Flattrade adapter suites.
 It is separate because Kotak's official SDK (`kotakneoapi`) declares `pandas<3`,
@@ -174,7 +187,8 @@ runtime. It asserts, without contacting any network:
 
 - dependency sets are exact (`==` pins) and Kotak uses its official Git tag;
 - CI runs the audit, branch coverage, and every dependency set;
-- Dependabot updates pip and GitHub Actions weekly;
+- Dependabot updates pip, npm and GitHub Actions weekly;
+- CI tests the frontend and compares the committed pages with a fresh build;
 - coverage config stays branch-enabled at the 77% floor;
 - every `cpr_ai_*.py` module is inside mypy's scope;
 - `env.example` documents every `_env_*` key the code reads (>300 found, as a

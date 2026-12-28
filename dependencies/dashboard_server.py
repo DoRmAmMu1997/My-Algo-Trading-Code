@@ -74,8 +74,9 @@ CHART_INSTRUMENTS = frozenset({"NIFTY", "BANKNIFTY"})
 #: `/api/chart` answering exactly what it answered before a second index existed.
 DEFAULT_INSTRUMENT = "NIFTY"
 
-#: Where the page's own files live. Read into memory once at start.
-ASSETS_DIR = Path(__file__).resolve().parent / "dashboard_assets"
+#: Where the finished pages live: `frontend/dist/`, built from the source beside it. Read
+#: into memory once at start.
+ASSETS_DIR = Path(__file__).resolve().parents[1] / "frontend" / "dist"
 
 #: The complete set of servable URLs. A frozen whitelist rather than a path
 #: join under a root directory: with no path arithmetic anywhere, directory
@@ -83,31 +84,19 @@ ASSETS_DIR = Path(__file__).resolve().parent / "dashboard_assets"
 ASSET_ROUTES: Mapping[str, tuple[str, str]] = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/dashboard.css": ("dashboard.css", "text/css; charset=utf-8"),
+    # React, the chart library and the page itself, in one file. All three are
+    # BUILT from `frontend/` (ADR-0027); change the source there, never here.
     "/dashboard.js": ("dashboard.js", "text/javascript; charset=utf-8"),
-    "/dashboard_indicators.js": (
-        "dashboard_indicators.js",
-        "text/javascript; charset=utf-8",
-    ),
-    # The live/paper toggle's click handler (ADR-0021). Always served; it draws
-    # nothing unless GET /api/live-mode says the runner switched the toggle on.
-    "/dashboard_live_toggle.js": (
-        "dashboard_live_toggle.js",
-        "text/javascript; charset=utf-8",
-    ),
-    "/vendor/lightweight-charts.standalone.production.js": (
-        "vendor/lightweight-charts.standalone.production.js",
-        "text/javascript; charset=utf-8",
-    ),
 }
 
 #: Sent on every response. `default-src 'none'` plus `script-src 'self'` means
 #: the page cannot pull anything from the internet even if a future edit tries
-#: to, which is the property that makes vendoring the chart library worthwhile.
+#: to, which is the property that makes bundling every library worthwhile.
 SECURITY_HEADERS: Mapping[str, str] = {
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "no-referrer",
     "X-Frame-Options": "DENY",
-    # `style-src` allows inline styles because the vendored charting library
+    # `style-src` allows inline styles because the bundled charting library
     # injects its own <style> element for canvas layout; a hash would have to
     # be re-derived on every library upgrade. Everything that matters stays
     # strict -- `script-src 'self'` means no remote or inline JavaScript can

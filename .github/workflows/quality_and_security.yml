@@ -72,7 +72,7 @@ jobs:
           python -m coverage erase
           python -m coverage run -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q
           python -m coverage run --append -m unittest tests.test_market_data_health
-          python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q
+          python -m coverage run --append -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q
           python -m coverage json -o coverage.json
           python -m coverage report
           python scripts/check_coverage_thresholds.py coverage.json
@@ -100,6 +100,9 @@ jobs:
           # on the live-order path, which ADR-0014 declines. A separate run
           # gates the file just as strictly.
           python -m mypy nifty_multi_strategy_master.py
+          # The strategy sandbox, for the same reason: it reaches the strategies' helpers
+          # both as a package and by bare name.
+          python -m mypy strategy_sandbox
 
       - name: Run Bandit security checks
         # B101 (asserts), B105 (false positives on token-URL/dict-key strings)
@@ -109,6 +112,50 @@ jobs:
           python -m bandit -r . -q
           -x "./backtest_outputs,./backtest_files,./dependencies/shoonya_api/NorenApi.py"
           --skip B101,B105,B110
+
+  frontend:
+    # The React dashboard (docs/adr/0027). Needs no Python, and no other job needs Node.
+    name: Frontend tests and build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install the exact locked packages
+        working-directory: frontend
+        run: npm ci
+
+      - name: Audit the packages for known vulnerabilities
+        working-directory: frontend
+        run: npm audit
+
+      - name: Lint, test and build
+        working-directory: frontend
+        run: |
+          npm run lint
+          npm test
+          npm run build
+
+      - name: Check that the committed build matches the source
+        # The runner serves the COMMITTED files. If this fails, run `npm run build` in
+        # frontend/ and commit frontend/dist/ with your change.
+        run: |
+          changes="$(git status --porcelain -- frontend/dist)"
+          if [ -n "$changes" ]; then
+            echo "The committed page is not what the source builds:"
+            echo "$changes"
+            git diff --stat -- frontend/dist
+            exit 1
+          fi
 
   broker-dependencies:
     name: Python ${{ matrix.python-version }} broker dependency validation

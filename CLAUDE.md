@@ -169,10 +169,11 @@ One process, cooperating threads:
   scroll-back. The chart also carries an **indicator menu** (EMA/SMA/Bollinger/
   Supertrend as overlays, RSI/MACD/ATR/ADX in their own panes, with editable
   periods, several instances allowed, persisted in `localStorage`). Those are
-  computed in the BROWSER from `dashboard_assets/dashboard_indicators.js`,
+  computed in the BROWSER by `frontend/src/live/chart/chart_indicators.js`,
   because the history pages are immutable bytes rendered once at startup -- so a
   server-side indicator could not survive a scroll-back. They are CHART-ONLY and
-  no strategy reads them; a node-backed drift test pins every one of them against
+  no strategy reads them; a two-part drift test (a Python-checked TA-Lib reference
+  file, compared in Vitest) pins every one of them against
   `misc_strategy_common`'s TA-Lib helpers. The operator can also DRAW support
   and resistance on it -- horizontal lines and shaded zones, click to place,
   drag to move, editable to an exact price -- kept in `localStorage` under their
@@ -193,6 +194,9 @@ One process, cooperating threads:
   intraday close -- those strategies are untouched, only the input WINDOW differs, and
   a test feeds an untruncated session through both to prove the algebra has not forked.
   See `docs/adr/0017`.
+  The chart fills the window, so the header carries what must not need a scroll: the totals, how many
+  strategies are live (red edge while any is) and a strip with every open trade (`open_strip.jsx`). The browser
+  tab shows the day's total (`tab_title.js`), marked when trades are unpriced and "Not updating" when frozen.
 - An **optional, opt-in position-group target monitor** (`GROUP_MONITOR_ENABLED`, default
   false; `docs/adr/0022`) watches the operator's CARRIED, hand-placed option-selling
   positions in a Zerodha/mStock account and **squares off a whole group with real
@@ -220,6 +224,18 @@ One process, cooperating threads:
   ownership is per owner so a contract shared with a trading worker stays gated. It is
   waited for (until 15:30) only after the unchanged end-of-day sequence, and before the
   dashboard stops.
+- The **strategy sandbox** (`python algo.py sandbox`, `strategy_sandbox/`, `docs/adr/0028`) is NOT part of the
+  runner: a separate process on `127.0.0.1:8788` where the operator builds strategies from indicators and
+  backtests them. It imports no broker, worker, `trading_runtime` module or `.env` setting, and a test pins the
+  exact import list. A strategy is checked JSON, never code (`strategy_spec.py`). Speed comes from computing every
+  indicator ONCE over the whole history, which is honest only because a test proves that no value changes when
+  later candles are removed: a new indicator goes in `indicator_catalog.py` and must pass it. The fast
+  replay (`trade_simulator.py`) must match the slow twin in `tests/strategy_sandbox/slow_simulator.py` trade for
+  trade, so change both together. Its indicators and option costs are the repository's own helpers. Results differ
+  slightly from the replay backtests (full history instead of the workers' seven days); those stay the reference
+  for a strategy that may go live. Three rules reviews found broken once: a level must be known one candle BEFORE
+  it can be crossed, a range of minutes is measured on 1-minute candles, and the overfitting check runs each half
+  of the period by itself. Read `docs/lld/strategy_sandbox.md` first.
 - Each entry/exit is published to a `queue.Queue` consumed by a single `TelegramMessageWorker`
   (best-effort alerts; never blocks trading). That same `publish_trade_event` choke point also
   mirrors every event into the **crash-durable session state** (`dependencies/session_state.py`,
@@ -268,8 +284,14 @@ trading_runtime/                                   # the runner itself, one modu
   runner/live.py                                   #   live gates: _live_config_errors, startup arming, toggle
   runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
   runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
-algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
-tests/                                             # EVERY test, mirroring the source tree (docs/adr/0010)
+algo.py                                             # unified CLI: fetch-data / fetch-expired-options / backtest / sandbox / run / setup-token / setup-broker-token / group-legs / diagnose / check-env
+frontend/                                          # React source and Vitest tests of the two pages, live
+                                                   #   dashboard and sandbox; `npm run build` writes the
+                                                   #   finished pages into frontend/dist/, which is
+                                                   #   committed (never edit it; docs/adr/0027)
+strategy_sandbox/                                  # `algo.py sandbox`: backtest engine + local server of the
+                                                   #   sandbox page; no broker, no runner (docs/adr/0028)
+tests/                                             # EVERY Python test, mirroring the source tree (docs/adr/0010)
   test_nifty_multi_strategy_master.py              #   the façade's own tests + the shared loader's .env guards
   trading_runtime/                                 #   mirrors trading_runtime/: test_runtime_<module>.py per module
     runtime_test_support.py                        #   loads the runner ONCE (importlib + dhanhq mock + .env isolation)
@@ -298,8 +320,7 @@ signal_generators/                                 # strategy signal logic (+ cp
 dependencies/
   env.example                                      # template; copy to dependencies/.env (gitignored)
   dashboard_snapshot.py / dashboard_server.py      # the optional read-only dashboard: pure
-  dashboard_assets/                                #   shaping, transport, and the page (+ the
-                                                   #   vendored Apache-2.0 lightweight-charts)
+                                                   #   shaping and transport (its page: frontend/)
   dhan_token_setup.py                              # DhanHQ OAuth token setup (tokens last ~24h: run it before each session)
   dhan_access_token.py                             # reads the client code and expiry out of a Dhan token
   hidden_prompt.py                                 # ask_hidden(): how every broker login asks for a secret
@@ -433,13 +454,14 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
 - **Naming:** every folder and file is `snake_case` -- lowercase letters, digits and underscores, no spaces,
   capitals or hyphens (`signal_generators/cpr_strategy/`, `docs/lld/market_data.md`, `requirements_ai.txt`).
   The only exceptions are names fixed by a tool or a vendor: `README.md`, `CLAUDE.md`, `AGENTS.md`, `LICENSE`,
-  `.pre-commit-config.yaml`, the vendored `NorenApi.py` and `dependencies/dashboard_assets/vendor/`.
+  `.pre-commit-config.yaml`, `package-lock.json` and the vendored `NorenApi.py`. React files follow the rule
+  too (`open_trades_table.jsx`); the component inside is still `OpenTradesTable`.
   `tests/dependencies/test_repository_policy.py` enforces it. Display labels are NOT paths: the Google Sheet
   rows (`CPR Strategy`, `CPR AI Agent Strategy`, ...) keep their spaces because they must match the operator's
   Sheet, so never rename those with a find-and-replace. A checkout from before the rename needs
   `python scripts/migrate_folder_names.py` once, after pulling and with the runner stopped (`docs/adr/0025`).
 - **CLI:** prefer `python algo.py <command>` (`fetch-data` / `fetch-expired-options` / `backtest` /
-  `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
+  `sandbox` / `run` / `setup-token` / `setup-broker-token` / `group-legs` / `diagnose` / `check-env`); each underlying
   script still runs standalone, and
   any flag beyond the selector passes straight through. A bare `python algo.py` prints help.
   `fetch-expired-options` is a long job (~40,000 calls for a 5-year NIFTY backfill since Dhan capped each call at two days in Dec 2026) -- it takes
@@ -453,7 +475,7 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   stale keys, and knobs missing from the template. Read-only, and it prints key NAMES only — never a
   value out of `.env` — so its output is safe to share. `tests/dependencies/test_repository_policy.py` imports the same
   helpers so CI fails when a new `_env_*` key lands without an `env.example` entry.
-- **Tests:** EVERY suite lives under `tests/`, mirroring the source tree — the test for
+- **Tests:** EVERY Python suite lives under `tests/`, mirroring the source tree — the test for
   `signal_generators/<X>` sits at `tests/signal_generators/<X>`, and the test for
   `trading_runtime/<module>.py` at `tests/trading_runtime/test_runtime_<module>.py` (big modules
   have more than one, e.g. `workers/test_runtime_worker_atm_cpr.py`). Run the runner's suites with
@@ -471,16 +493,27 @@ backtest_outputs/                                  # generated CSVs/logs (gitign
   modules by basename — there are no `__init__.py` files). A `tests/` folder whose
   source modules import each other by bare name carries a `conftest.py` that puts the SOURCE folder on `sys.path`,
   never the test folder, so tests exercise the same import resolution production uses.
+- **Frontend (`frontend/`, docs/adr/0027):** plain JavaScript React, tested with Vitest and React Testing
+  Library in `frontend/tests/`, mirroring `frontend/src/` -- the one exception to "every test under `tests/`".
+  The runner serves the COMMITTED build, so after any change run `npm run lint`, `npm test` and `npm run build`
+  in `frontend/` and commit `frontend/dist/` with it; CI rebuilds and compares. Node.js is a
+  development tool only: `python -m nodeenv --node=lts .node_env` puts it in a git-ignored folder. The chart
+  lives outside React in `chart_controller.js`. The live page may send one POST, in `live_toggle_api.js`.
+  The two pages are built SEPARATELY (`src/live/`, `src/sandbox/`, common parts in `src/shared/`), so sandbox
+  work cannot change a byte of the page the runner serves. Each colour has one job (green/red money, amber to
+  check, blue to press) and no font may be downloaded; the design rules head `src/shared/dashboard.css`. `frontend/tests/fixtures/sandbox_answers.json` holds
+  real server answers for the page's tests; after changing an answer run
+  `python tests/strategy_sandbox/test_sandbox_page_answers.py` to rewrite it.
 - **Quality gates (run before pushing; CI enforces on Python 3.12 + 3.13 + 3.14):**
   `python -m pytest tests/test_nifty_multi_strategy_master.py tests/trading_runtime -q`,
   `python -m unittest tests.test_market_data_health`,
-  `python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" -q`,
+  `python -m pytest "tests/signal_generators" "tests/dependencies" "tests/data_extractors" "tests/backtest_files" "tests/strategy_sandbox" -q`,
   the branch-enabled Coverage.py run plus `scripts/check_coverage_thresholds.py`,
   pip-audit of committed pins locally plus the clean resolved CI environment (both temporarily
   skip only CVE-2026-137940 -- remove `--ignore-vuln` once Pillow 13.1.0 is released),
   Ruff, mypy (`python -m mypy` plus `python -m mypy nifty_multi_strategy_master.py`, which follows
-  the façade's imports into `trading_runtime/`), compileall,
-  Bandit, and pre-commit. Coverage floors are 77% overall, 90% for new
+  the façade's imports into `trading_runtime/`, plus `python -m mypy strategy_sandbox`), compileall,
+  Bandit, pre-commit, and the frontend's audit, lint, tests and build. Coverage floors are 77% overall, 90% for new
   execution/reconciliation/data-safety modules, and 80% per broker adapter.
   Judge the overall floor from CI, never from a local run: a machine with the
   optional extras CI does not install (the broker SDKs, scikit-learn) runs 9

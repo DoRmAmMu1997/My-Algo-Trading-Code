@@ -1,6 +1,7 @@
-# Third-party code vendored verbatim. Marking it keeps GitHub's language
-# statistics honest and, more usefully, keeps CodeQL's default setup from
-# switching on JavaScript analysis and reporting findings against a minified
-# upstream bundle nobody here should be patching. See
-# dependencies/dashboard_assets/vendor/NOTICE-lightweight-charts.md.
-dependencies/dashboard_assets/vendor/** linguist-vendored
+# The dashboard pages (docs/adr/0027). Line endings are fixed so the same source gives the
+# same bytes on Windows and on CI, which compares them: with Windows line endings the build
+# writes a stray character into index.html, and CI calls the committed page out of date.
+frontend/** text=auto eol=lf
+# The finished pages. "generated" collapses them in reviews and leaves them out of language
+# statistics. After the line above, because the last match wins.
+frontend/dist/** text eol=lf linguist-generated

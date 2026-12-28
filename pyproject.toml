@@ -254,6 +254,12 @@ ignore_missing_imports = true
 module = ["NorenApi"]
 ignore_errors = true
 
+# The backtests are reference code outside the type gate. The strategy sandbox imports
+# their option-key helpers, which must not pull the whole file into its mypy run.
+[[tool.mypy.overrides]]
+module = ["backtest_files.*"]
+follow_imports = "silent"
+
 [tool.coverage.run]
 # Measure branch exits as well as statements. ``thread`` matters because the
 # master runner and several fault-injection tests execute safety paths in worker

@@ -848,7 +848,7 @@ def test_ci_runs_audit_branch_coverage_and_every_exact_dependency_set():
     parsed = yaml.safe_load(workflow)
     core_job = workflow.split("\n  broker-dependencies:", maxsplit=1)[0]
 
-    assert set(parsed["jobs"]) == {"verify", "broker-dependencies"}
+    assert set(parsed["jobs"]) == {"verify", "broker-dependencies", "frontend"}
     assert "requirements_ai.txt" in workflow
     assert "requirements_brokers.txt" in workflow
     assert "broker-dependencies:" in workflow
@@ -868,14 +868,28 @@ def test_ci_runs_audit_branch_coverage_and_every_exact_dependency_set():
     assert broker_versions == ["3.12", "3.13", "3.14"]
 
 
-def test_dependabot_updates_python_and_github_actions_weekly():
+def test_ci_tests_the_frontend_and_proves_the_committed_build_is_current():
+    """The runner serves a committed build, so CI must rebuild it and compare.
+
+    Without the comparison, a change to the page's source could be reviewed and merged
+    while the runner kept serving the old page (docs/adr/0027).
+    """
+
+    workflow = yaml.safe_load((ROOT / ".github/workflows/quality_and_security.yml").read_text(encoding="utf-8"))
+    commands = "\n".join(step.get("run", "") for step in workflow["jobs"]["frontend"]["steps"])
+    for command in ("npm ci", "npm audit", "npm run lint", "npm test", "npm run build"):
+        assert command in commands, command
+    assert commands.index("npm run build") < commands.index("git status --porcelain -- frontend/dist")
+
+
+def test_dependabot_updates_python_npm_and_github_actions_weekly():
     config = yaml.safe_load((ROOT / ".github/dependabot.yml").read_text(encoding="utf-8"))
     ecosystems = {
         item["package-ecosystem"]: item["schedule"]["interval"]
         for item in config["updates"]
     }
 
-    assert ecosystems == {"pip": "weekly", "github-actions": "weekly"}
+    assert ecosystems == {"pip": "weekly", "github-actions": "weekly", "npm": "weekly"}
 
 
 def test_coverage_config_is_branch_enabled_and_preserves_overall_baseline():
@@ -1280,12 +1294,24 @@ _FIXED_NAMES = frozenset({
     "LICENSE",  # Recognised by GitHub's licence detection.
     ".pre-commit-config.yaml",  # The default file name pre-commit looks for.
     "NorenApi.py",  # Vendored Shoonya client, imported as `NorenApi`.
+    "package-lock.json",  # The only name npm accepts for its lock file.
 })
-# Third-party files keep their upstream names, so they can be compared with upstream.
-_VENDORED_FOLDER = "dependencies/dashboard_assets/vendor/"
 # Lowercase letters, digits and underscores, in one or more dot-separated pieces
 # ("env.example"). The optional leading dot allows names such as ".github".
 _SNAKE_CASE = re.compile(r"\.?[a-z0-9_]+(?:\.[a-z0-9_]+)*")
+
+
+def _tracked_files() -> list[str]:
+    """Every path git tracks, with forward slashes. Skips the test outside a git checkout."""
+    git = shutil.which("git")
+    if git is None or not (ROOT / ".git").exists():
+        pytest.skip("needs a git checkout to list the tracked files")
+    # `-z` separates names with NUL characters, so git never quotes or escapes them.
+    # nosec B603 - a fixed command with no user input, and no shell.
+    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)  # nosec B603
+    tracked = [path for path in listing.stdout.decode("utf-8").split("\0") if path]
+    assert tracked, "git listed no files, so this check would pass without checking anything"
+    return tracked
 
 
 def _names_breaking_the_convention(paths: list[str]) -> list[str]:
@@ -1293,8 +1319,7 @@ def _names_breaking_the_convention(paths: list[str]) -> list[str]:
     return [
         path
         for path in paths
-        if not path.startswith(_VENDORED_FOLDER)
-        and any(not _SNAKE_CASE.fullmatch(part) and part not in _FIXED_NAMES for part in path.split("/"))
+        if any(not _SNAKE_CASE.fullmatch(part) and part not in _FIXED_NAMES for part in path.split("/"))
     ]
 
 
@@ -1305,23 +1330,28 @@ def test_every_tracked_folder_and_file_is_snake_case():
     treat ``Dependencies`` and ``dependencies`` as the same folder, whereas the
     Linux machines that run CI do not.
     """
-    git = shutil.which("git")
-    if git is None or not (ROOT / ".git").exists():
-        pytest.skip("needs a git checkout to list the tracked files")
-    # `-z` separates names with NUL characters, so git never quotes or escapes them.
-    # nosec B603 - a fixed command with no user input, and no shell.
-    listing = subprocess.run([git, "ls-files", "-z"], cwd=ROOT, check=True, capture_output=True)  # nosec B603
-    tracked = [path for path in listing.stdout.decode("utf-8").split("\0") if path]
+    assert _names_breaking_the_convention(_tracked_files()) == []
 
-    assert tracked, "git listed no files, so this check would pass without checking anything"
-    assert _names_breaking_the_convention(tracked) == []
+
+def test_everything_the_browser_loads_lives_in_the_frontend_folder():
+    """One folder for the pages: their source, their tests and the finished build.
+
+    `dependencies/` holds the Python scripts the programs import. The built pages were kept
+    there at first, beside the server that hands them out, and were easy to mistake for code
+    somebody maintains by hand (docs/adr/0027).
+    """
+    page_files = {".html", ".css", ".js", ".jsx"}
+    found = [path for path in _tracked_files() if Path(path).suffix in page_files]
+    assert "frontend/dist/dashboard.js" in found, "the built live page is not committed"
+    assert [path for path in found if not path.startswith("frontend/")] == []
 
 
 def test_the_naming_rule_rejects_the_old_styles():
     """Prove the check can fail: each retired style is caught, each exception is not."""
     bad = ["Signal Generators/a.py", "Dependencies/a.py", "docs/market-data.md", "tests/Readme.md"]
     good = ["README.md", ".github/workflows/a_b.yml", "dependencies/env.example",
-            "dependencies/shoonya_api/NorenApi.py", _VENDORED_FOLDER + "NOTICE-lightweight-charts.md"]
+            "dependencies/shoonya_api/NorenApi.py", "frontend/package-lock.json",
+            "frontend/tests/live/live_page.test.jsx"]
     assert _names_breaking_the_convention(bad + good) == bad
 
 

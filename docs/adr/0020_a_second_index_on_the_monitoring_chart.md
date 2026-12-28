@@ -133,6 +133,11 @@ already has. Two things bound it:
   periods. It asserts where each series STARTS before it asserts any value,
   because that is where a seeding bug shows first.
 
+> **Amended 2026-12-28** ([`ADR-0027`](0027_react_frontend_with_a_committed_build.md)):
+> the file is now `frontend/src/live/chart/chart_indicators.js`. The comparison is split in
+> two so that neither half can skip: a Python test keeps a committed file of TA-Lib values
+> correct, and a Vitest test compares every `compute` with that file.
+
 Writing it found three places where the obvious implementation is quietly a
 different indicator, and all three are recorded in the asset:
 

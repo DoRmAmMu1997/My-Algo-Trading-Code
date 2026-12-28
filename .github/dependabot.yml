@@ -134,6 +134,23 @@ updates:
       #     the core pin with requirements_brokers.txt. Later ones arrive the
       #     same way: a red PR on the pin assertions in test_repository_policy.
 
+  # The React dashboard. A bump usually changes the built page too, so its pull request
+  # fails CI until somebody runs `npm run build` in frontend/ and commits the result.
+  # That is deliberate: the runner serves the committed build, and a person should look
+  # at the page once before a new React or chart library reaches it.
+  - package-ecosystem: npm
+    directory: "/frontend"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "04:00"
+      timezone: Asia/Kolkata
+    open-pull-requests-limit: 5
+    groups:
+      frontend:
+        patterns:
+          - "*"
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:

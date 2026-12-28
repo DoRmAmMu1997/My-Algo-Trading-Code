@@ -1,0 +1,91 @@
+{
+  "version": 1,
+  "name": "EMA 10/25 cross",
+  "instrument": "NIFTY",
+  "timeframe": 15,
+  "start": "",
+  "end": "",
+  "trade": {
+    "kind": "option",
+    "action": "BUY",
+    "pick": "premium",
+    "steps": 0,
+    "premium": 100,
+    "expiry_day": "next"
+  },
+  "long": {
+    "entry": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "ema",
+            "params": {
+              "period": 10
+            },
+            "line": "ema",
+            "ago": 0
+          },
+          "op": "crosses_above",
+          "right": {
+            "kind": "indicator",
+            "id": "ema",
+            "params": {
+              "period": 25
+            },
+            "line": "ema",
+            "ago": 0
+          }
+        }
+      ]
+    },
+    "exit": {
+      "match": "all",
+      "conditions": [
+        {
+          "left": {
+            "kind": "indicator",
+            "id": "ema",
+            "params": {
+              "period": 10
+            },
+            "line": "ema",
+            "ago": 0
+          },
+          "op": "crosses_below",
+          "right": {
+            "kind": "indicator",
+            "id": "ema",
+            "params": {
+              "period": 25
+            },
+            "line": "ema",
+            "ago": 0
+          }
+        }
+      ]
+    }
+  },
+  "short": null,
+  "stop": null,
+  "target": null,
+  "trail": null,
+  "hours": {
+    "hold": "overnight",
+    "first_entry": "09:15",
+    "last_entry": "15:30",
+    "square_off": "15:15"
+  },
+  "size": {
+    "lot_size": 65,
+    "lots": 1,
+    "capital": 100000,
+    "scaling": null
+  },
+  "costs": {
+    "slippage_pct": 0.5,
+    "slippage_points": 1,
+    "brokerage": 20
+  }
+}
