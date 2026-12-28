@@ -58,6 +58,9 @@ function Workspace({ catalogue, firstSaved, firstDocument, firstOrigin }) {
   const [saved, setSaved] = useState(firstSaved);
   /* The saved or starter version the user began from, to notice unsaved changes. */
   const [origin, setOrigin] = useState(firstOrigin);
+  /* Counts the strategies opened. As the builder's key it makes React start a new builder
+   * each time, so nothing it remembers (rules switched off) leaks into the next strategy. */
+  const [opened, setOpened] = useState(0);
   const [question, setQuestion] = useState(null);
   const [message, setMessage] = useState({ text: "", bad: false });
   const description = useDescription(document);
@@ -79,6 +82,7 @@ function Workspace({ catalogue, firstSaved, firstDocument, firstOrigin }) {
       const found = kind === "e" ? catalogue.examples[Number(key)] : await ask("strategy", { id: key });
       if (!isUsable(found, catalogue)) throw new Error("That strategy was saved by a different version of the sandbox.");
       change(found);
+      setOpened((count) => count + 1);
       setOrigin({ id: kind === "s" ? key : null, document: found });
     };
     if (changed) {
@@ -137,7 +141,7 @@ function Workspace({ catalogue, firstSaved, firstDocument, firstOrigin }) {
       </Header>
       <main className="workspace">
         <section className="pane builder" aria-label="Strategy">
-          <StrategyBuilder document={document} onDocument={change} catalogue={catalogue} />
+          <StrategyBuilder key={opened} document={document} onDocument={change} catalogue={catalogue} />
           <div className="run-bar">
             <button type="button" className="primary" disabled={run.running || Boolean(description.error)}
               onClick={() => run.start("run", { strategy: document })}>Run backtest</button>

@@ -155,6 +155,22 @@ describe("saved strategies", () => {
     await waitFor(() => expect(nameBox()).toHaveValue("Supertrend flip"));
   });
 
+  it("does not carry rules that were switched off into the next strategy", async () => {
+    const mine = { ...copy(emaCross), name: "Mine" };
+    mine.long.entry.conditions[0].left.params.period = 33;
+    server.saved = { mine };
+    await open();
+    const short = () => screen.getByRole("checkbox", { name: /Short/ });
+    const period = () => rules("Short entry").getByRole("spinbutton", { name: "Short entry rule 1, first value: EMA Period" });
+    await user.click(short());
+    await fill(period(), "7");
+    await user.click(short());
+    await choose("Mine");
+    await waitFor(() => expect(nameBox()).toHaveValue("Mine"));
+    await user.click(short());
+    expect(period()).toHaveValue(33);
+  });
+
   it("opens and deletes a saved strategy", async () => {
     server.saved = { mine: { ...emaCross, name: "Mine", timeframe: 5 } };
     await open();
