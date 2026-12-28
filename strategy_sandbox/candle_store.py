@@ -98,6 +98,8 @@ class Bars:
     fill: np.ndarray
     #: One row per session, for levels that come from the day before.
     days: pd.DataFrame
+    #: The 1-minute candles underneath, for levels measured in minutes.
+    tape: Tape
     #: Indicator values already computed for these bars. See `indicator_catalog.compute`.
     cache: dict[Any, dict[str, np.ndarray]] = field(default_factory=dict, compare=False, repr=False)
 
@@ -190,6 +192,7 @@ class IndexCandles:
             decision_minute=decision_minute,
             fill=np.searchsorted(tape.key, time_key(session, decision_minute)),
             days=self._days,
+            tape=tape,
         )
 
     @cached_property
