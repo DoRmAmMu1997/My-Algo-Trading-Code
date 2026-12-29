@@ -118,11 +118,15 @@ RETRACE_FADE_LAST_CANDLE = dt_time(9, 28)
 # Narrowed 2026-12-28: after a break of three or more calendar days (a weekend or a
 # longer holiday; 42 sessions) the short was no better than on any flat open (+0.13R
 # against +0.12R) and lost -0.35R from 09:23 to 09:29, so the block stays off there.
+# Extended 2026-12-29: those days were what made 09:23 onward look negative. On the 118
+# ordinary next days left in scope the short is positive in both halves at every minute
+# from 09:23 to 09:27 (+0.26R), so the window now ends there and not at 09:22. Over
+# 09:16-09:27 it makes +0.26R (+0.23 / +0.28) against +0.13R on other flat opens.
 SELLING_DAY_FADE_BREAK_DAYS = 3  # calendar days from the previous session to today
 SELLING_DAY_FADE_MAX_CHANGE_PCT = -0.5
 SELLING_DAY_FADE_MAX_POSITION = 1 / 3
 SELLING_DAY_FADE_FIRST_CANDLE = dt_time(9, 16)
-SELLING_DAY_FADE_LAST_CANDLE = dt_time(9, 22)
+SELLING_DAY_FADE_LAST_CANDLE = dt_time(9, 27)
 
 # v6n (2026-12-18): a FLAT or GAP_UP open whose first candle closes 0.3% or more
 # below its open is a sharp opening rejection; follow it SHORT early. Five years of
@@ -640,11 +644,11 @@ def _selling_day_fade(
     up_run: dict[str, Any],
     opening_follow: dict[str, Any] | None,
 ) -> dict[str, Any]:
-    """v6m: after a one-way selling day, does a FLAT open lean short at 09:16-09:22?
+    """v6m: after a one-way selling day, does a FLAT open lean short at 09:16-09:27?
 
     Worked example (17 Dec 2026): 16 Dec's 3:15 level fell 0.99% and closed at 0.03
     of its range. 17 Dec opened FLAT (-0.23%), so the block read active for the
-    09:16 through 09:22 candles. It reads yesterday's change from `up_run` and the
+    09:16 through 09:27 candles. It reads yesterday's change from `up_run` and the
     close position from v6c's prior-session read, so all three blocks agree.
     Deterministic: the model reads it, it does not re-derive it.
 
@@ -652,7 +656,7 @@ def _selling_day_fade(
     and 28 Dec opened FLAT, but four calendar days lay between them, so the block is
     off. It read active that day, before the narrowing, and the short hit the max loss.
     """
-    window = "the 09:16 through 09:22 candles only"
+    window = "the 09:16 through 09:27 candles only"
     prior = (opening_follow or {}).get("prior_session") or {}
     position = prior.get("close_position_in_range")
     if (
@@ -676,7 +680,7 @@ def _selling_day_fade(
     elif last_time < SELLING_DAY_FADE_FIRST_CANDLE:
         reason = "not yet: the window opens with the 09:16 candle"
     elif last_time > SELLING_DAY_FADE_LAST_CANDLE:
-        reason = "expired: the window closes with the 09:22 candle"
+        reason = "expired: the window closes with the 09:27 candle"
     else:
         reason = None
     return {

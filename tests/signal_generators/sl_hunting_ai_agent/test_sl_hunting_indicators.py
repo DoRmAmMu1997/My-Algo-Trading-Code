@@ -164,15 +164,17 @@ def _v6m_frame(today_rows, today="2026-06-26"):
     return pd.concat([wed, thu, bars], ignore_index=True)
 
 
-def test_v6m_selling_day_fade_is_active_from_0916_to_0922_on_a_flat_open():
+def test_v6m_selling_day_fade_is_active_from_0916_to_0927_on_a_flat_open():
     bar = (98.4, 98.6, 98.2, 98.4)  # FLAT against Thursday's 98.5 3:15 level
     assert pivot_and_levels(_v6m_frame([bar]))["selling_day_fade"]["reason"].startswith("not yet")
     block = pivot_and_levels(_v6m_frame([bar] * 2))["selling_day_fade"]  # ends 09:16
     assert block["active"] is True
     assert block["yesterday_change_pct"] == -1.5
     assert block["yesterday_close_position"] == 0.0
-    assert pivot_and_levels(_v6m_frame([bar] * 8))["selling_day_fade"]["active"] is True  # 09:22
-    late = pivot_and_levels(_v6m_frame([bar] * 9))["selling_day_fade"]  # 09:23
+    # 09:23 to 09:27 were added on 29 Dec, once the days after a break were out of scope.
+    assert pivot_and_levels(_v6m_frame([bar] * 9))["selling_day_fade"]["active"] is True  # 09:23
+    assert pivot_and_levels(_v6m_frame([bar] * 13))["selling_day_fade"]["active"] is True  # 09:27
+    late = pivot_and_levels(_v6m_frame([bar] * 14))["selling_day_fade"]  # 09:28
     assert late["reason"].startswith("expired")
 
 

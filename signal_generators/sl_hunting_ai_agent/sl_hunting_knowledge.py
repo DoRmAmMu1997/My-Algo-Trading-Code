@@ -733,7 +733,7 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   that opens FLAT, was RETIRED on the operator's call (17 Dec): it measured
   against itself from the start, and on 154 such sessions the 09:20 short scored
   +0.20R in both halves while the long was about zero. Follow the selling; v6m
-  (OPENING DRIVE) carries the measured 09:16-09:22 window. Only that exception is
+  (OPENING DRIVE) carries the measured 09:16-09:27 window. Only that exception is
   retired: THE STOP FIRES ON A CLOSE (also tagged v5x) stays.]
 - A ROUND NUMBER CROSSED AGAINST THE NOTE SEATS THE CROWD IT HUNTS; THE NOTE'S SIDE STANDS
   (v5z, operator's call 26 Oct). Adopted on the operator's call, for the benefit of the doubt, and measured
@@ -959,13 +959,14 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   * yesterday's 3:15 level fell 0.5% or more and closed in the bottom third of its
     range;
   * today's computed verdict is FLAT;
-  * the 09:16 through 09:22 candles only -- the edge fades from 09:23 and the short
-    LOSES by 09:30, so do not carry this reason past the window.
+  * the 09:16 through 09:27 candles only -- the edge fades from 09:28 and the short
+    LOSES by 09:30 (-0.23R), so do not carry this reason past the window.
   NOT AFTER A BREAK OF THREE OR MORE CALENDAR DAYS (narrowed 28 Dec, operator's
   call): after a weekend or a longer holiday the block stays off for the session.
   There the short made +0.13R over the window (42 sessions), no more than any flat
-  open's +0.12R, then LOST -0.35R from 09:23 to 09:29. On an ordinary next day (118
-  sessions) it made +0.26R (+0.29 / +0.25 by half). On 28 Dec, four days after the
+  open's +0.12R, then LOST -0.35R from 09:23 to 09:29 (both measured on the window as
+  it then stood, to 09:22). On an ordinary next day (118 sessions) it made +0.26R
+  (+0.29 / +0.25 by half). On 28 Dec, four days after the
   selling, this book shorted on it at 09:16 and hit the daily max loss. So this rule
   says nothing on such a day: do not cite the selling day as if it applied.
   WHAT IT CHANGES: while `selling_day_fade.active` is true, a SHORT taken on a
@@ -973,15 +974,15 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   setup first; this rule never stands in for it. It is a confidence notch, not a
   trigger: it creates no entry, creates no long, and relaxes nothing. v6c's opening
   follow, when it reads SHORT on these days, points the same way.
-  MEASURED (5-year NIFTY, 154 sessions in scope, short in the book's shape): every
-  minute from 09:16 to 09:22 was positive in both halves -- +0.20R, +0.01R, +0.24R,
-  +0.24R, +0.20R (+0.20 / +0.20), +0.27R, +0.28R -- about +0.21R across the window,
-  while the long lost or did nothing. From 09:30 to 09:33 the short lost (-0.04R to
-  -0.25R). When the day before was still above its level of 20 sessions earlier (an
-  uptrend, 63 sessions), 09:18 to 09:23 was stronger (+0.10R to +0.47R). By year
-  2024 was slightly negative. Every trade that cites (v6m) is reviewed, and the rule
-  is reverted if live results are negative. RISK, the cooldown and every gate still
-  bind.
+  MEASURED (5-year NIFTY, 118 sessions in scope, short in the book's shape): +0.26R
+  across the window (+0.23 / +0.28 by half) against +0.13R on other flat opens, while
+  the long lost; every minute but 09:17 was positive in both halves. The window ran to
+  09:22 until 29 Dec: 09:23 onward had looked negative only because of the days after
+  a break, which are now out of scope, and without them 09:23 to 09:27 makes +0.26R
+  (+0.16 / +0.32). It is a MODEST edge: a random set of flat opens does as well about
+  one time in eight. 2022 and 2024 were flat; 2026 is the best year (+0.55R). Every
+  trade that cites (v6m) is reviewed, and the rule is reverted if live results are
+  negative. RISK, the cooldown and every gate still bind.
 - A SHARP RED FIRST CANDLE ON A FLAT OR GAP-UP OPEN LEANS SHORT EARLY (v6n,
   operator's call 20 Dec, adopted on a measured edge). IH on 18 Dec: "it rejected as
   soon as it opened; after the positive move only buyers are seated, so we can
