@@ -17433,7 +17433,7 @@ v6l, v6m and v6o all inactive.
 read from frames drawn to a canvas.
 
 **The day.** The expiry of NIFTY and BankNIFTY. NIFTY opened FLAT (+0.19% off 28 Dec's 3:15
-level of 25,352.55, at 25,401.30), fell to 25,293.20 by 09:26, then rallied to 25,428.95
+level of 25,352.55, at 25,401.30), fell to 25,293.20 at 09:25, then rallied to 25,428.95
 at 09:50. It sold off for the rest of the day: low 25,141.80 at 15:01, 3:15 level 25,176.00
 (-0.70%), the close at 0.12 of the range. BankNIFTY ended -1.13% at its 3:15 level. The
 note said BUY on a flat open, and v6q was in scope on its first day.
@@ -17463,6 +17463,34 @@ move, and earned less from it.
 **v6q's first live session.** In the book's shape all eight 09:27-09:34 longs won (+0.69R to
 +2.81R). With 29 Dec added the rule has 118 sessions, +0.33R (+0.24 / +0.39) against
 -0.08R on other flat opens.
+
+### Extended: v6m's window, from 09:22 to 09:27
+
+v6m closed at 09:22 because the 09:23-09:28 short had been negative in 2021-23. Narrowing it
+on 28 Dec took out the days after a break of three or more days, and those were the cause.
+Short in the book's shape, by minute:
+
+| Short at | Ordinary next day (118, in scope) | 2021-23 / 2024-26 | After a break (42, out) | Other flat opens |
+|---|---|---|---|---|
+| 09:22 | +0.34R | +0.29 / +0.38 | +0.14R | +0.16R |
+| 09:23 | +0.27R | +0.21 / +0.30 | -0.10R | +0.19R |
+| 09:24 | +0.35R | +0.30 / +0.39 | -0.34R | +0.15R |
+| 09:25 | +0.26R | +0.05 / +0.38 | -0.21R | +0.11R |
+| 09:26 | +0.22R | +0.10 / +0.28 | -0.50R | +0.12R |
+| 09:27 | +0.20R | +0.10 / +0.26 | -0.36R | +0.20R |
+| 09:28 | +0.19R | -0.04 / +0.33 | -0.39R | +0.16R |
+| 09:30 | -0.23R | -0.25 / -0.22 | -0.32R | +0.02R |
+
+09:23 to 09:27 is positive in both halves at every minute: +0.26R (+0.16 / +0.32), and
++0.73R in 2026 (25). It is a slight edge, not a proven one: other flat opens make +0.15R in the
+same five minutes, so the excess is +0.11R (se 0.16), it was negative in 2021-23, and most
+of it comes from 2025 and 2026. It goes in on the operator's standing bar of 22 Dec (a
+slight edge, positive in recent days, no clash). The window as a whole is now +0.26R
+(+0.23 / +0.28) against +0.13R, about as good as the seven minutes were on their own
+(+0.26R against +0.12R). It still closes well before 09:30, where the short turns negative.
+
+No rule leans the other way in these minutes: v6l needs a low by 11:00 and a mid-range
+close, v6o a mid-range close, and v6q a day that rose.
 
 ### Measured, not encoded
 

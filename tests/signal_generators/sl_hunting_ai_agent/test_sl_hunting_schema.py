@@ -3806,7 +3806,7 @@ def test_v5x_round_number_buy_exception_is_retired():
     v5f_rule = _flat_rule(prompt, "A ONE-WAY DAY LEAVES NOBODY SEATED")
     assert "If it ran one way, assume no seated crowd and stop there." in v5f_rule
     assert "was RETIRED on the operator's call (17 Dec)" in v5f_rule
-    assert "Follow the selling; v6m (OPENING DRIVE) carries the measured 09:16-09:22 window." in v5f_rule
+    assert "Follow the selling; v6m (OPENING DRIVE) carries the measured 09:16-09:27 window." in v5f_rule
     assert "THE STOP FIRES ON A CLOSE (also tagged v5x) stays." in v5f_rule
     assert "- THE STOP FIRES ON A CLOSE, SO PUT IT WHERE A CLOSE MEANS YOU ARE WRONG (v5x," in prompt
 
@@ -4467,11 +4467,12 @@ def test_v6l_after_a_morning_low_that_retraced_into_the_middle_a_settled_open_le
 
 def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early():
     """v6m (operator's call, 17 Dec, a measured edge): after a one-way selling day, a
-    FLAT open leans short for the 09:16-09:22 candles only. Pins the computed block,
+    FLAT open leans short for the 09:16-09:27 candles only. Pins the computed block,
     the window and why it closes (the short loses by 09:30), the confirmed-setup
     caveat, that it is a notch and not a trigger, that it replaces the retired v5x,
     the measurement, the review clause, and its place right after v6l. Also pins the
-    28 Dec narrowing: off after a break of three or more days, with the reason why.
+    28 Dec narrowing: off after a break of three or more days, with the reason why;
+    and the 29 Dec extension of the window from 09:22 to 09:27 that followed from it.
     """
     prompt = build_system_prompt()
     heading = "AFTER A ONE-WAY SELLING DAY, A FLAT OPEN FOLLOWS THE SELLING EARLY"
@@ -4481,14 +4482,17 @@ def test_v6m_after_a_one_way_selling_day_a_flat_open_follows_the_selling_early()
     assert "read from `levels.selling_day_fade` (computed in code; do not re-derive it)" in rule
     assert "yesterday's 3:15 level fell 0.5% or more and closed in the bottom third" in rule
     assert "today's computed verdict is FLAT" in rule
-    assert "the 09:16 through 09:22 candles only" in rule
-    assert "the short LOSES by 09:30, so do not carry this reason past the window" in rule
+    assert "the 09:16 through 09:27 candles only" in rule
+    assert "the short LOSES by 09:30 (-0.23R), so do not carry this reason past the window" in rule
     assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
     assert "Look for the confirmed setup first; this rule never stands in for it." in rule
     assert "it creates no entry, creates no long, and relaxes nothing" in rule
-    assert "+0.20R (+0.20 / +0.20)" in rule
-    assert "about +0.21R across the window" in rule
-    assert "By year 2024 was slightly negative." in rule
+    assert "MEASURED (5-year NIFTY, 118 sessions in scope, short in the book's shape)" in rule
+    assert "+0.26R across the window (+0.23 / +0.28 by half) against +0.13R on other flat opens" in rule
+    assert "every minute but 09:17 was positive in both halves" in rule
+    assert "The window ran to 09:22 until 29 Dec" in rule
+    assert "a MODEST edge: a random set of flat opens does as well about one time in eight" in rule
+    assert "2022 and 2024 were flat" in rule
     assert "NOT AFTER A BREAK OF THREE OR MORE CALENDAR DAYS (narrowed 28 Dec, operator's call)" in rule
     assert "the short made +0.13R over the window (42 sessions), no more than any flat open's +0.12R" in rule
     assert "then LOST -0.35R from 09:23 to 09:29" in rule
