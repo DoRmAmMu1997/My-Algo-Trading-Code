@@ -1,17 +1,17 @@
 {
-  "for_date": "2026-12-29",
-  "source": "Intraday Hunter, 'Prediction For 29 DEC 2026' (JCCsxbO5-4o, uploaded 2026-12-28)",
-  "context": "December 28 rose with retracements in all three indices. Buyers are seated but will not cut until the day's low point breaks, so they cannot be targeted directly. NIFTY and BankNIFTY expiry.",
+  "for_date": "2026-12-30",
+  "source": "Intraday Hunter, 'Prediction For 30 DEC 2026' (ktPVZ2lOrs0, uploaded 2026-12-29)",
+  "context": "December 29 sold off continuously in all three indices. Sellers are seated but already in good profit, so only a gap up forces them out. On a flat or gap-down open IH moves with the market.",
   "plan": [
-    "FLAT TO GAP UP -> BUY: move with the market; identify buying-side setups.",
-    "SMALL GAP DOWN -> BUY: the same plan, as long as December 28's low point holds; identify buying-side setups."
+    "GAP UP -> BUY: the gap forces the seated sellers out; identify buying-side setups.",
+    "FLAT TO GAP DOWN -> SELL: move with the market; identify selling-side setups."
   ],
   "levels": [
     {
       "index": "NIFTY",
       "resistance": [
-        25360,
-        25500
+        25320,
+        25400
       ],
       "support": [
         25200,
@@ -21,23 +21,23 @@
     {
       "index": "BANKNIFTY",
       "resistance": [
-        63400,
-        63800
+        63200,
+        63500
       ],
       "support": [
-        62800,
-        62400
+        62400,
+        62200
       ]
     },
     {
       "index": "SENSEX",
       "resistance": [
-        82530,
-        82800
+        82270,
+        82620
       ],
       "support": [
-        82090,
-        81860
+        81700,
+        81500
       ]
     }
   ]
