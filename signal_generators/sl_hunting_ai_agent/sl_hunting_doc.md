@@ -17559,3 +17559,108 @@ v6l and v6o inactive.
   the same way.
 - GAP UP: v6i stays off (the fall was under 1%), so no rule speaks for or against the note.
 - GAP DOWN: nothing computed is active; the measurement above leans against the note.
+
+## December 30 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=UWZu3d-uyu4), 30 Dec,
+8:41. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY gapped UP 0.58% off 29 Dec's 3:15 level of 25,176.00, at 25,322.30, and
+ran straight to 25,468.40 by 09:26 and 25,496.30 at 09:47. It then sold off for the rest of
+the day: low 25,027.25 at 15:02, 3:15 level 25,060.65 (-0.46%), the close at 0.07 of the
+range. BankNIFTY (+0.66% gap) made its high at 09:26 and lagged from there. The note said
+BUY on a gap up.
+
+**The agent: five trades, +5,781.00 (paper).** The first one made more than the whole day.
+- 09:15 on a hammer, citing the note: one lot long, entry 25,315.80, stop 25,295, target
+  25,400. The target was hit at 09:18: NIFTY +2,743.00, the BankNIFTY mirror +4,102.50.
+- 09:49 on a double top and bearish engulfing: one lot short from 25,467.25. Closed by the
+  agent 43 seconds later: +435.50.
+- 09:55 on the same double top: two lots short from 25,467.55. Closed at 09:58: -375.50
+  (NIFTY +539.50, the mirror -915.00).
+- 10:07 on a bullish doji: two lots long from 25,446.05. Cut at 10:13 when BankNIFTY turned:
+  -933.50.
+- 10:29 on a bullish engulfing: two lots long from 25,418.40. Cut at 10:30 for the same
+  reason: -191.00.
+- 76 decisions: 67 HOLD, 3 ENTER_LONG, 2 ENTER_SHORT, 4 EXIT. The note is cited 15 times.
+
+**Two shorts were opened and then closed for a reason known at the entry.** Both exits said
+the day was a gap-up that the note calls BUY. That was just as true when each short was
+opened. They came out about even (+60.00 together), so nothing is encoded on two trades. If
+it repeats, the lesson is to settle the note before the entry, not after it.
+
+**IH: one long, about -5,435 on a single lot in each index.** He meant to buy the gap up,
+found the move too fast, waited for the breakout and bought calls at 09:25. He was +2,368
+at 09:28. NIFTY came within four points of his 25,500 target at 09:47, but BankNIFTY had
+stalled, and he waited for it. He was -3,036 at 10:20 and closed at 10:31, below the 25,410
+stop he had named.
+
+**Comparison.** Same side, ten minutes apart. The agent took the first candle and was paid
+by 09:18; IH bought the same idea after most of the run.
+
+**What MOVE-EXHAUSTION cost today.** From 09:19 to 09:31 the agent stayed flat, citing v5m and
+v5n: the move was already booked. NIFTY ran on, and in the book's shape every long from
+09:19 to 09:22 made its target. One day; recorded for v5m's review.
+
+### Measured, not encoded
+
+**v6i at smaller falls.** v6i sells a gap up from 09:30 after a fall of 1% or more. On
+non-expiry gap-ups after a fall of 0.3% to 1% that closed in the bottom third (14 sessions),
+the 09:29-09:37 short made +0.48R, but +1.26 / -0.31 by half, and all four in 2026 lost
+(-1.03R), 30 Dec among them. The 1% limit stays.
+
+**A flat open after a gap-up day that sold off** (yesterday opened 0.3% or more up and closed
+below the level before it, in the bottom third; 40 sessions). This is a FLAT open on 31 Dec:
+
+| Entry | Side | R | 2021-23 / 2024-26 | Other flat opens |
+|---|---|---|---|---|
+| 09:16-09:22 | long | +0.13R | +0.13 / +0.12 | -0.16R |
+| 09:16-09:22 | short | -0.26R | -0.35 / -0.16 | +0.15R |
+| 09:29-09:37 | short | +0.46R | +0.61 / +0.31 | +0.00R |
+
+Early it leans with the note and later against it. The late short is not encoded: 2026 made
++0.15R (6), and turns negative when the gap limit moves to 0.2% (-0.14R) or 0.4% (-0.17R).
+
+**"On a gap down, sell with the market"** (the 31 Dec note). Gap-downs after a fall of 0.3% or
+more that closed in the bottom third (43 sessions): the short lost, -0.24R over 09:16-09:22
+and -0.32R over 09:23-09:28, while the long made +0.45R and +0.23R. A random set of gap-downs
+does as well as that long about one time in five, so it is not a rule, but it leans against
+the note's gap-down branch, as it did on the 29th.
+
+### Already in the corpus
+
+- **Book when the profit stops growing** (v4f), and INDEX HIERARCHY ON THE WAY OUT: IH held a
+  finished NIFTY move for a BankNIFTY that had already turned. The agent cut both of its
+  late longs on that hierarchy.
+
+## December 31 pre-open note
+
+[Prediction For 31 DEC 2026](https://www.youtube.com/watch?v=_LkVEK55Az4), uploaded
+2026-12-30, 1:57; the Hindi auto-caption track read in full.
+
+**Read.** All three indices sold off and broke down with no retracement, so sellers are
+seated. On a flat or gap-up open IH targets them from the buy side. A gap down would put
+them in good profit, so there he moves with the market. All three indices read the same.
+31 Dec is Sensex's expiry.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY |
+| GAP DOWN | SELL, with the market |
+
+**Levels.** Every level was spoken clearly. Both sides are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,320 / 25,400 | 25,000 / 24,850 |
+| BankNIFTY | 63,200 / 63,510 | 62,400 / 62,000 |
+| Sensex | 82,270 / 82,620 | 81,500 / 81,200 |
+
+**How it meets the corpus.** 31 Dec is not a NIFTY expiry day. The agent's level code, run on
+simulated opens, reports `straight_up_days` 0 and yesterday's change -0.46%, with v6c, v6k,
+v6l, v6m and v6o inactive.
+- FLAT: v6m stays off (the fall was under 0.5%), so no computed rule speaks against the note
+  before 09:30. From 09:30 v6j leans short on a failed break.
+- GAP UP: v6i stays off (the fall was under 1%).
+- GAP DOWN: nothing computed is active; the measurement above leans against the note.
