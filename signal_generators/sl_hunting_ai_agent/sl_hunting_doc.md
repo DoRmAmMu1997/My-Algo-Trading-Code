@@ -17603,6 +17603,36 @@ by 09:18; IH bought the same idea after most of the run.
 v5n: the move was already booked. NIFTY ran on, and in the book's shape every long from
 09:19 to 09:22 made its target. One day; recorded for v5m's review.
 
+### Encoded: v6r, a straight run up by 09:22 keeps going to 09:30
+
+IH's reason for buying a move that had already run: the sellers are out, and nobody could
+buy a move that never pulled back, so there are no buyers' stops below to come back for.
+Tested as he said it, the straightness is what matters. Long in the book's shape over
+09:22-09:29, non-expiry sessions, scope read by the production block:
+
+| Open and run by 09:22 | Sessions | Long | 2021-23 / 2024-26 |
+|---|---|---|---|
+| FLAT or GAP_UP, up 0.25%, no pullback over 0.2% (**v6r**) | 46 | +0.52R | +0.18 / +0.75 |
+| ... of which FLAT | 29 | +0.60R | +0.30 / +0.76 |
+| ... of which GAP_UP | 17 | +0.37R | +0.06 / +0.72 |
+| The same rise, a deeper pullback | 21 | -0.09R | -0.62 / +0.24 |
+| The same run on a day v6k, v6l, v6m or v6o covers | 32 | -0.01R | +0.01 / -0.02 |
+| All other flat and gap-up opens | | -0.13R | -0.18 / -0.09 |
+
+The excess is +0.64R (se 0.19); none of 1,500 random sets of opens did as well. 70% of the
+sessions won, 2026 made +0.68R (9), and without the five best it is still +0.25R. Against
+it: 2022 lost (-0.13R, 12), the 2021-23 half was slightly negative from 09:23 to 09:25, and
+the gap-up part alone is only a slight edge. Leaving out the short-leaning days was decided
+after seeing v6m's lose, so expect less than this live.
+
+The limits were checked on opens 0.2% or more up: all 48 mixes of rise, pullback and gap were
+positive, so the exact numbers are not doing the work. Being early is: judged at 09:32
+instead of 09:22, the same run made only +0.10R there (38). IH bought at 09:25 and lost by
+staying to 10:31. The window ends at 09:29 because v6i and v6j lean short from 09:30.
+
+On 30 Dec the block reads active: up 0.46% by 09:22 with a deepest pullback of 0.18%. The
+agent had already booked its long, so v5m would still have governed.
+
 ### Measured, not encoded
 
 **v6i at smaller falls.** v6i sells a gap up from 09:30 after a fall of 1% or more. On
@@ -17663,4 +17693,5 @@ v6l, v6m and v6o inactive.
 - FLAT: v6m stays off (the fall was under 0.5%), so no computed rule speaks against the note
   before 09:30. From 09:30 v6j leans short on a failed break.
 - GAP UP: v6i stays off (the fall was under 1%).
+- On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
 - GAP DOWN: nothing computed is active; the measurement above leans against the note.
