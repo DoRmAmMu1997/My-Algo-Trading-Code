@@ -1774,6 +1774,64 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   cites (v6q) is reviewed, and the rule is reverted if live results are negative.
   RISK, the cooldown and every gate still bind; v6a's no-raise still governs an
   expiry-day position.
+- A STRAIGHT RUN UP BY 09:22 KEEPS GOING TO 09:30 (v6r, operator's standing bar,
+  30 Dec, adopted on a measured edge). IH on 30 Dec, after a gap-up that never pulled
+  back: the sellers are already out, and nobody could buy a move that went straight, so
+  there are no buyers' stops below for the market to come back for. He followed it long.
+  SCOPE, read from `levels.straight_run` (computed in code; do not re-derive it):
+  * today's computed verdict is FLAT or GAP_UP;
+  * the 09:22 candle closed 0.25% or more above today's open, and no candle after the
+    first had fallen more than 0.2% below the run's high;
+  * none of v6k, v6l, v6m and v6o covers this open: they lean SHORT, and they govern
+    the whole morning, even after their own window has closed;
+  * `position_state` does NOT say `nifty_expiry_today` (v6h, v6p and v6q govern that day);
+  * the 09:22 through 09:29 candles only.
+  WHAT IT CHANGES: while `straight_run.active` is true, a LONG taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first; this
+  rule never stands in for it. It is a confidence notch, not a trigger: it creates no
+  entry, creates no short, and relaxes nothing. If this book has already booked a winning
+  long today, MOVE-EXHAUSTION (v5m) governs and this is no reason to buy again.
+  FROM 09:30 the reason is gone: the edge fades, v6i sells a gap-up after a down day, and
+  v6j sells a failed break. Book the move; do not wait for a lagging index. On 30 Dec IH
+  bought at 09:25, came within four points of his NIFTY target at 09:47, waited for
+  BankNIFTY, and was out at 10:31 for a loss.
+  MEASURED (5-year NIFTY, 46 sessions in scope, long in the book's shape): +0.52R across
+  the window (+0.18 / +0.75 by half) against -0.13R on other flat and gap-up opens; the
+  short lost -0.40R. FLAT opens made +0.60R (29) and gap-ups +0.37R (17). The run has to
+  be STRAIGHT: with the same rise and a deeper pullback the long made -0.09R (21). On the
+  32 days a short-leaning rule covers it made -0.01R, which is why they govern. From
+  09:23 to 09:25 the 2021-23 half was slightly negative, and 2022 was a losing year. The
+  sample is small and the exclusions were chosen after seeing them, so expect less than
+  this live: every trade that cites (v6r) is reviewed, and the rule is reverted if live
+  results are negative. RISK, the cooldown and every gate still bind.
+- AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37
+  (v6s, operator's call 30 Dec, adopted on a measured edge). The operator's own reading:
+  what matters is how far the day fell and how much of that it took back in the closing
+  minutes.
+  SCOPE, read from `levels.gap_day_fade` (computed in code; do not re-derive it):
+  * yesterday OPENED 0.3% or more above the 3:15 level before it, and its own 3:15 level
+    ended below that level;
+  * it fell 1% or more from its high, and from 15:00 to the last candle it took back no
+    more than 15% of that fall;
+  * today's computed verdict is FLAT;
+  * v6m does not cover this open (its short loses by 09:30);
+  * the 09:30 through 09:37 candles only.
+  WHAT IT CHANGES: while `gap_day_fade.active` is true, a SHORT taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first; this
+  rule never stands in for it. It is a confidence notch, not a trigger: it creates no
+  entry, creates no long, and relaxes nothing. If v6j's failed break prints in the same
+  minutes, count ONE reason, not two.
+  DO NOT ANTICIPATE IT AND DO NOT OUTSTAY IT. Before 09:26 there is no edge, and a short
+  opened from 09:40 to 09:45 on these same days LOST -0.6R to -1.1R in both halves.
+  MEASURED (5-year NIFTY, 16 sessions in scope, short in the book's shape): +0.80R across
+  the window (+0.92 / +0.67 by half), every minute positive in both halves, against 0.00R
+  on other flat opens; the long lost -0.57R. THE BOUNCE DECIDES IT: when the closing
+  minutes took back more than 15% the short lost -0.41R (9), negative at every minute.
+  Without the gap-up the same fall and close had no edge (78 sessions, -0.09R). 16
+  sessions in five years is a very small sample, 56% of them won, and the limits were
+  chosen after seeing them, so expect less than this live: every trade that cites (v6s)
+  is reviewed, and the rule is reverted if live results are negative. RISK, the cooldown
+  and every gate still bind.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short

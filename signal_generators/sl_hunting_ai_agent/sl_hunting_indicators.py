@@ -149,6 +149,30 @@ LATE_LOW_FADE_MAX_POSITION = 0.65
 LATE_LOW_FADE_FIRST_CANDLE = dt_time(9, 19)
 LATE_LOW_FADE_LAST_CANDLE = dt_time(9, 28)
 
+# v6r (2026-12-30): a FLAT or GAP_UP open that has run straight up by the 09:22 candle
+# keeps going for a few more minutes. Five years of NIFTY, 46 non-expiry sessions: long
+# +0.52R over 09:22-09:29 (+0.18 / +0.75 by half) against -0.13R on the other flat and
+# gap-up opens. With the same rise but a deeper pullback it made -0.09R (21), and on the
+# days v6k, v6l, v6m or v6o covers it made -0.01R (32), so those blocks govern. It ends
+# at 09:29 because v6i and v6j lean short from 09:30.
+STRAIGHT_RUN_MIN_RISE_PCT = 0.25  # the 09:22 candle's close against today's open
+STRAIGHT_RUN_MAX_PULLBACK_PCT = 0.2  # deepest fall below the run's high, % of the open
+STRAIGHT_RUN_FIRST_CANDLE = dt_time(9, 22)
+STRAIGHT_RUN_LAST_CANDLE = dt_time(9, 29)
+
+# v6s (2026-12-30): yesterday gapped up, sold off and closed with almost no bounce; a
+# FLAT open then leans SHORT once the opening range is done. Five years of NIFTY, 16
+# sessions: short +0.80R over 09:30-09:37 (+0.92 / +0.67 by half) against 0.00R on
+# other flat opens. When the closing bounce took back more than 15% of the fall the
+# same short lost -0.41R (9). From 09:40 to 09:45 it lost in both halves even in scope.
+GAP_DAY_FADE_MIN_GAP_PCT = 0.3  # yesterday's open against the 3:15 level before it
+GAP_DAY_FADE_MIN_FALL_PCT = 1.0  # yesterday's high to its later low
+GAP_DAY_FADE_MAX_BOUNCE_SHARE = 0.15  # closing bounce as a share of that fall
+GAP_DAY_FADE_BOUNCE_FROM = dt_time(15, 0)
+GAP_DAY_FADE_SESSION_END = dt_time(15, 30)  # the 15:30 print is left out
+GAP_DAY_FADE_FIRST_CANDLE = dt_time(9, 30)
+GAP_DAY_FADE_LAST_CANDLE = dt_time(9, 37)
+
 
 @dataclass(frozen=True)
 class SLHuntingIndicatorConfig:
@@ -511,6 +535,8 @@ def _up_run(
         "straight_up_days": up_days,
         # v6k reads this: yesterday's 3:15 level against the session before's.
         "yesterday_change_pct": round(100.0 * (levels[-1] / levels[-2] - 1.0), 3),
+        # v6s reads this: the 3:15 level yesterday's own open is measured against.
+        "level_before_yesterday": round(levels[-2], 2),
         "at_least": at_least,
         "sessions_seen": len(levels),
         "open_verdict": verdict,
@@ -750,6 +776,150 @@ def _opening_rejection(
     }
 
 
+def _covers_today(block: dict[str, Any]) -> bool:
+    """Is today in this measured block's scope, whatever the minute?
+
+    v6k, v6l, v6m and v6o check their window LAST, so a "not yet" or "expired" reason
+    means every other condition was met.
+    """
+    return bool(block["active"]) or str(block.get("reason")).startswith(("not yet", "expired"))
+
+
+def _straight_run(
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    short_leans: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """v6r: has a FLAT or GAP_UP open run straight up by the 09:22 candle?
+
+    Worked example (30 Dec 2026): NIFTY gapped up 0.58% to 25,322.30 and its 09:22
+    candle closed 0.46% higher, with no candle more than 0.18% below the high before
+    it. The block read active for the 09:22 through 09:29 candles. The run is judged
+    once, on the candles up to 09:22, so a later pullback does not switch it off.
+    `short_leans` holds the v6k, v6l, v6m and v6o blocks. When one of them covers
+    today's open it leans SHORT and governs the whole morning, so this block stays
+    off. Deterministic: the model reads it.
+    """
+    window = "the 09:22 through 09:29 candles only"
+    if not open_classification.get("available") or today_df.empty:
+        return {"available": False, "active": False,
+                "reason": "no open verdict to measure against"}
+    first_open = float(today_df["open"].iloc[0])
+    if today_df["timestamp"].iloc[0].time() != SESSION_FIRST_CANDLE or first_open <= 0:
+        return {"available": False, "active": False,
+                "reason": "today's first candle is not a usable 09:15 candle"}
+    run = today_df[today_df["timestamp"].dt.time <= STRAIGHT_RUN_FIRST_CANDLE]
+    rise_pct = round((float(run["close"].iloc[-1]) / first_open - 1) * 100, 3)
+    # The first candle is left out: its low usually comes before its high.
+    falls = (run["high"].cummax() - run["low"]).iloc[1:]
+    pullback_pct = round(float(falls.max()) / first_open * 100, 3) if len(falls) else 0.0
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    governing = [name for name, block in short_leans.items() if _covers_today(block)]
+    if verdict not in ("FLAT", "GAP_UP"):
+        reason = f"today's open is {verdict}, not FLAT or GAP_UP"
+    elif governing:
+        reason = f"{governing[0]} covers this open and leans short: it governs"
+    elif last_time < STRAIGHT_RUN_FIRST_CANDLE:
+        reason = "not yet: the run is judged on the 09:22 candle"
+    elif rise_pct < STRAIGHT_RUN_MIN_RISE_PCT:
+        reason = f"NIFTY stood {rise_pct:+.2f}% from its open at 09:22, not up 0.25% or more"
+    elif pullback_pct > STRAIGHT_RUN_MAX_PULLBACK_PCT:
+        reason = f"a candle fell {pullback_pct:.2f}% below the run's high by 09:22: not a straight run"
+    elif last_time > STRAIGHT_RUN_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:29 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "rise_from_open_pct": rise_pct,
+        "max_pullback_pct": pullback_pct,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6r: while active (and not on NIFTY's expiry day), a LONG on a CONFIRMED "
+            "pattern + confirmation gets one more reason. A notch, not a trigger."
+        ),
+    }
+
+
+def _gap_day_fade(
+    prev_df: pd.DataFrame | None,
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    up_run: dict[str, Any],
+    selling_day_fade: dict[str, Any],
+) -> dict[str, Any]:
+    """v6s: did yesterday's gap-up sell off and close with almost no bounce?
+
+    Counter-example (30 Dec 2026): NIFTY gapped up 0.58% and fell 1.84% from its high,
+    but it rose 122 of those 469 points from 15:01 to the close. That bounce is 26% of
+    the fall, so a FLAT open on 31 Dec does not read active. At 3:15 only 7% had come
+    back, which is why the bounce runs to the last candle and not to the 3:15 level.
+    On v6m's days the block stays off, so the two never lean on the same session.
+    Deterministic: the model reads it, it does not re-derive it.
+    """
+    window = "the 09:30 through 09:37 candles only"
+    if (
+        prev_df is None or prev_df.empty
+        or not open_classification.get("available") or not up_run.get("available")
+    ):
+        return {"available": False, "active": False,
+                "reason": "no previous session (or no up-run read) to measure against"}
+    session = prev_df[prev_df["timestamp"].dt.time < GAP_DAY_FADE_SESSION_END]
+    pre = session[session["timestamp"].dt.time < SETTLEMENT_PRINTS_FROM]
+    closing = session[session["timestamp"].dt.time >= GAP_DAY_FADE_BOUNCE_FROM]
+    if pre.empty or closing.empty:
+        return {"available": False, "active": False,
+                "reason": "yesterday's morning or closing candles are missing"}
+    high_at = int(np.argmax(pre["high"].to_numpy()))
+    high = float(pre["high"].iloc[high_at])
+    fall = high - float(session["low"].iloc[high_at:].min())
+    if fall <= 0:
+        return {"available": False, "active": False, "reason": "yesterday's range is empty"}
+    gap_pct = round((float(session["open"].iloc[0]) / up_run["level_before_yesterday"] - 1) * 100, 3)
+    fall_pct = round(fall / high * 100, 3)
+    bounce = round((float(session["close"].iloc[-1]) - float(closing["low"].min())) / fall, 3)
+    change = cast(float, up_run.get("yesterday_change_pct"))
+    verdict = open_classification.get("verdict")
+    last_time = today_df["timestamp"].iloc[-1].time()
+    if gap_pct < GAP_DAY_FADE_MIN_GAP_PCT:
+        reason = f"yesterday opened {gap_pct:+.2f}% from the level before it, not up 0.3% or more"
+    elif change >= 0:
+        reason = f"yesterday's 3:15 level changed {change:+.2f}%, not a fall"
+    elif fall_pct < GAP_DAY_FADE_MIN_FALL_PCT:
+        reason = f"yesterday fell {fall_pct:.2f}% from its high, not 1% or more"
+    elif bounce > GAP_DAY_FADE_MAX_BOUNCE_SHARE:
+        reason = f"yesterday bounced {bounce:.0%} of its fall by the close, more than 15%"
+    elif verdict != "FLAT":
+        reason = f"today's open is {verdict}, not FLAT"
+    elif _covers_today(selling_day_fade):
+        reason = "v6m covers this open: its short loses by 09:30, so v6s stays off"
+    elif last_time < GAP_DAY_FADE_FIRST_CANDLE:
+        reason = "not yet: the window opens with the 09:30 candle"
+    elif last_time > GAP_DAY_FADE_LAST_CANDLE:
+        reason = "expired: the window closes with the 09:37 candle"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "yesterday_gap_pct": gap_pct,
+        "yesterday_change_pct": change,
+        "yesterday_fall_pct": fall_pct,
+        "closing_bounce_share": bounce,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6s: while active, a SHORT on a CONFIRMED pattern + confirmation gets one "
+            "more reason. A notch, not a trigger: it creates no entry and no long."
+        ),
+    }
+
+
 def _late_low_fade(
     prev_df: pd.DataFrame | None,
     level_315: float | None,
@@ -951,6 +1121,13 @@ def pivot_and_levels(
         _up_run(df, dates, open_classification, today_df, prev_day, up_run_history)
         if include_up_run else None
     )
+    # The four measured blocks that lean SHORT, built first because v6r reads them.
+    short_leans = {} if up_run is None else {
+        "weekend_fade": _weekend_fade(dates, open_classification, today_df, up_run, opening_follow),
+        "retrace_fade": _retrace_fade(prev_df, level_315, open_classification, today_df),
+        "selling_day_fade": _selling_day_fade(dates, open_classification, today_df, up_run, opening_follow),
+        "late_low_fade": _late_low_fade(prev_df, level_315, open_classification, today_df, up_run),
+    }
     return {
         "available": True,
         "last_price": round(last_price, 2),
@@ -982,23 +1159,28 @@ def pivot_and_levels(
         {"up_run": up_run} if up_run is not None else {}
     ) | (
         # v6k: NIFTY's payload only; it reads v6c's prior shape and v6e's run.
-        {"weekend_fade": _weekend_fade(dates, open_classification, today_df, up_run, opening_follow)}
-        if up_run is not None else {}
+        {"weekend_fade": short_leans["weekend_fade"]} if up_run is not None else {}
     ) | (
         # v6l: NIFTY's payload only (the same flag as v6e and v6k marks it).
-        {"retrace_fade": _retrace_fade(prev_df, level_315, open_classification, today_df)}
-        if up_run is not None else {}
+        {"retrace_fade": short_leans["retrace_fade"]} if up_run is not None else {}
     ) | (
         # v6m: NIFTY's payload only; it reads v6e's change and v6c's close position.
-        {"selling_day_fade": _selling_day_fade(dates, open_classification, today_df, up_run, opening_follow)}
-        if up_run is not None else {}
+        {"selling_day_fade": short_leans["selling_day_fade"]} if up_run is not None else {}
     ) | (
         # v6n: NIFTY's payload only; it reads the open verdict and the 09:15 candle.
         {"opening_rejection": _opening_rejection(open_classification, today_df)}
         if up_run is not None else {}
     ) | (
         # v6o: NIFTY's payload only; it reads v6e's change and yesterday's late low.
-        {"late_low_fade": _late_low_fade(prev_df, level_315, open_classification, today_df, up_run)}
+        {"late_low_fade": short_leans["late_low_fade"]} if up_run is not None else {}
+    ) | (
+        # v6r: NIFTY's payload only; it steps aside for the four short leans above.
+        {"straight_run": _straight_run(open_classification, today_df, short_leans)}
+        if up_run is not None else {}
+    ) | (
+        # v6s: NIFTY's payload only; it reads yesterday's gap, fall and closing bounce.
+        {"gap_day_fade": _gap_day_fade(
+            prev_df, open_classification, today_df, up_run, short_leans["selling_day_fade"])}
         if up_run is not None else {}
     )
 
