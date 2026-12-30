@@ -1804,6 +1804,34 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   sample is small and the exclusions were chosen after seeing them, so expect less than
   this live: every trade that cites (v6r) is reviewed, and the rule is reverted if live
   results are negative. RISK, the cooldown and every gate still bind.
+- AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37
+  (v6s, operator's call 30 Dec, adopted on a measured edge). The operator's own reading:
+  what matters is how far the day fell and how much of that it took back in the closing
+  minutes.
+  SCOPE, read from `levels.gap_day_fade` (computed in code; do not re-derive it):
+  * yesterday OPENED 0.3% or more above the 3:15 level before it, and its own 3:15 level
+    ended below that level;
+  * it fell 1% or more from its high, and from 15:00 to the last candle it took back no
+    more than 15% of that fall;
+  * today's computed verdict is FLAT;
+  * v6m does not cover this open (its short loses by 09:30);
+  * the 09:30 through 09:37 candles only.
+  WHAT IT CHANGES: while `gap_day_fade.active` is true, a SHORT taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first; this
+  rule never stands in for it. It is a confidence notch, not a trigger: it creates no
+  entry, creates no long, and relaxes nothing. If v6j's failed break prints in the same
+  minutes, count ONE reason, not two.
+  DO NOT ANTICIPATE IT AND DO NOT OUTSTAY IT. Before 09:26 there is no edge, and a short
+  opened from 09:40 to 09:45 on these same days LOST -0.6R to -1.1R in both halves.
+  MEASURED (5-year NIFTY, 16 sessions in scope, short in the book's shape): +0.80R across
+  the window (+0.92 / +0.67 by half), every minute positive in both halves, against 0.00R
+  on other flat opens; the long lost -0.57R. THE BOUNCE DECIDES IT: when the closing
+  minutes took back more than 15% the short lost -0.41R (9), negative at every minute.
+  Without the gap-up the same fall and close had no edge (78 sessions, -0.09R). 16
+  sessions in five years is a very small sample, 56% of them won, and the limits were
+  chosen after seeing them, so expect less than this live: every trade that cites (v6s)
+  is reviewed, and the rule is reverted if live results are negative. RISK, the cooldown
+  and every gate still bind.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short

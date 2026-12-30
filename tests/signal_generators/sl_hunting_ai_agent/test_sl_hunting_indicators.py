@@ -302,6 +302,70 @@ def test_v6r_straight_run_is_unavailable_without_a_0915_candle():
     assert block["active"] is False
 
 
+def _v6s_frame(minutes, prior=100.0, opened=100.4, high=101.2, low=99.6, level=99.7, close=99.75, today_open=99.7):
+    """Wednesday at `prior`; Thursday gaps up to `opened`, peaks at `high` and sells off.
+
+    `low` prints at 15:05, `level` is the 3:15 level and `close` the last candle, so the
+    default day falls 1.58% and gives 9% of it back by the close. Then 1-min bars.
+    """
+    wed = _ohlc([(100, 101, 99.5, prior)], start="2026-06-24 09:15")
+    thu = pd.concat([
+        _ohlc([(opened, high, 100.2, 100.4)], start="2026-06-25 09:15"),
+        _ohlc([(100.4, 100.4, 99.9, 100.0)], start="2026-06-25 13:00"),
+        _ohlc([(100.0, 100.0, low, level)], start="2026-06-25 15:05"),
+        _ohlc([(level, max(level, close), min(level, close), close)], start="2026-06-25 15:25"),
+    ])
+    today = pd.DataFrame({
+        "timestamp": pd.date_range("2026-06-26 09:15", periods=minutes, freq="1min"),
+        "open": today_open, "high": today_open + 0.1, "low": today_open - 0.1,
+        "close": today_open, "volume": 100,
+    })
+    return pd.concat([wed, thu, today], ignore_index=True)
+
+
+def test_v6s_gap_day_fade_is_active_from_0930_to_0937_after_a_sold_off_gap_day():
+    early = pivot_and_levels(_v6s_frame(15))["gap_day_fade"]  # ends 09:29
+    assert early["active"] is False
+    assert early["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6s_frame(16))["gap_day_fade"]  # ends 09:30
+    assert block["active"] is True
+    assert block["yesterday_gap_pct"] == 0.4
+    assert block["yesterday_fall_pct"] == 1.581
+    assert block["closing_bounce_share"] == 0.094
+    assert pivot_and_levels(_v6s_frame(23))["gap_day_fade"]["active"] is True  # 09:37
+    late = pivot_and_levels(_v6s_frame(24))["gap_day_fade"]  # 09:38
+    assert late["active"] is False
+    assert late["reason"].startswith("expired")
+
+
+def test_v6s_gap_day_fade_is_off_after_a_real_closing_bounce():
+    """The bounce runs to the last candle: 30 Dec 2026 gave back 26% after 15:15."""
+    block = pivot_and_levels(_v6s_frame(16, close=100.0))["gap_day_fade"]
+    assert block["active"] is False
+    assert block["closing_bounce_share"] == 0.25
+    assert block["reason"].startswith("yesterday bounced 25% of its fall by the close")
+
+
+def test_v6s_gap_day_fade_needs_a_gap_up_a_lower_level_a_one_percent_fall_and_a_flat_open():
+    cases = {
+        "yesterday opened +0.20% from the level before it": {"opened": 100.2},
+        "yesterday's 3:15 level changed +0.20%": {"prior": 99.5},
+        "yesterday fell 0.90% from its high": {"high": 100.5},
+        "today's open is GAP_DOWN": {"today_open": 99.0},
+    }
+    for start, change in cases.items():
+        block = pivot_and_levels(_v6s_frame(16, **change))["gap_day_fade"]
+        assert block["active"] is False
+        assert block["reason"].startswith(start), block["reason"]
+
+
+def test_v6s_gap_day_fade_steps_aside_on_v6m_days():
+    levels = pivot_and_levels(_v6s_frame(16, low=99.3, level=99.4, close=99.45, today_open=99.4))
+    assert levels["selling_day_fade"]["reason"].startswith("expired")  # v6m's day, window closed
+    assert levels["gap_day_fade"]["active"] is False
+    assert levels["gap_day_fade"]["reason"].startswith("v6m covers this open")
+
+
 def _v6o_frame(minutes, today_open=99.9, low_bar="2026-06-25 13:00", close=100.0, prior=100.6):
     """Wednesday at `prior`; Thursday 98-102 with its low at `low_bar`; then 1-min bars."""
     wed = _ohlc([(100, 101, 99.5, prior)], start="2026-06-24 09:15")

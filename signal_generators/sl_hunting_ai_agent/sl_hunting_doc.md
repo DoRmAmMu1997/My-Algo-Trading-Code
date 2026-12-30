@@ -17633,24 +17633,43 @@ staying to 10:31. The window ends at 09:29 because v6i and v6j lean short from 0
 On 30 Dec the block reads active: up 0.46% by 09:22 with a deepest pullback of 0.18%. The
 agent had already booked its long, so v5m would still have governed.
 
+### Encoded: v6s, a flat open after a gap-up day that sold off
+
+The first pass split these days only by where the 3:15 level sat, and the short was not
+steady enough to encode. The operator then asked the better question: how large was the
+fall, and how much of it came back in the closing minutes? The bounce is the close over the
+lowest low from 15:00, as a share of the fall from the day's high. Short in the book's shape
+over 09:30-09:37, on a FLAT open, after a day that opened 0.3% or more up, ended below the
+level before it and fell 1% or more:
+
+| Yesterday | Sessions | Short | 2021-23 / 2024-26 |
+|---|---|---|---|
+| Bounce of 15% or less, not v6m's day (**v6s**) | 16 | +0.80R | +0.92 / +0.67 |
+| Bounce of 15% or less, v6m's day | 11 | +0.28R | +0.63 / -0.33 |
+| Bounce of more than 15% | 9 | -0.41R | -0.44 / -0.38 |
+| The same fall and small bounce, but no gap-up | 78 | -0.09R | +0.22 / -0.24 |
+| All other flat opens | | 0.00R | +0.07 / -0.05 |
+
+- **The bounce has to run to the last candle.** Measured to the 3:15 level the retracement
+  says nothing about the next morning (rank correlation +0.06 over 51 days).
+- **The cut is not delicate.** At 10%, 12.5%, 15%, 20% and 25% the short made +0.70R, +0.67R,
+  +0.80R, +0.69R and +0.53R, positive in both halves each time.
+- **A bigger fall is not better.** Past 1% the size made no clear difference.
+- **It ends quickly.** From 09:40 to 09:45 the same short lost -0.6R to -1.1R.
+- **It does not sharpen v6m.** Splitting v6m's 118 days by the closing bounce separated
+  nothing (rank correlation +0.04).
+
+Excess +0.80R (se 0.42); about 6 in 1,000 random sets of flat opens did as well. 2026 made +0.47R
+(3). Without the three best days it is +0.33R. Sixteen days in five years is very little
+evidence and many cuts were looked at, so it is a notch for a confirmed short and is reviewed
+on every trade.
+
 ### Measured, not encoded
 
 **v6i at smaller falls.** v6i sells a gap up from 09:30 after a fall of 1% or more. On
 non-expiry gap-ups after a fall of 0.3% to 1% that closed in the bottom third (14 sessions),
 the 09:29-09:37 short made +0.48R, but +1.26 / -0.31 by half, and all four in 2026 lost
 (-1.03R), 30 Dec among them. The 1% limit stays.
-
-**A flat open after a gap-up day that sold off** (yesterday opened 0.3% or more up and closed
-below the level before it, in the bottom third; 40 sessions). This is a FLAT open on 31 Dec:
-
-| Entry | Side | R | 2021-23 / 2024-26 | Other flat opens |
-|---|---|---|---|---|
-| 09:16-09:22 | long | +0.13R | +0.13 / +0.12 | -0.16R |
-| 09:16-09:22 | short | -0.26R | -0.35 / -0.16 | +0.15R |
-| 09:29-09:37 | short | +0.46R | +0.61 / +0.31 | +0.00R |
-
-Early it leans with the note and later against it. The late short is not encoded: 2026 made
-+0.15R (6), and turns negative when the gap limit moves to 0.2% (-0.14R) or 0.4% (-0.17R).
 
 **"On a gap down, sell with the market"** (the 31 Dec note). Gap-downs after a fall of 0.3% or
 more that closed in the bottom third (43 sessions): the short lost, -0.24R over 09:16-09:22
@@ -17691,7 +17710,8 @@ them in good profit, so there he moves with the market. All three indices read t
 simulated opens, reports `straight_up_days` 0 and yesterday's change -0.46%, with v6c, v6k,
 v6l, v6m and v6o inactive.
 - FLAT: v6m stays off (the fall was under 0.5%), so no computed rule speaks against the note
-  before 09:30. From 09:30 v6j leans short on a failed break.
+  before 09:30. From 09:30 v6j leans short on a failed break. v6s stays off: 30 Dec fell 469
+  points and took back 122 of them (26%), nearly all of it after 15:15.
 - GAP UP: v6i stays off (the fall was under 1%).
 - On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
 - GAP DOWN: nothing computed is active; the measurement above leans against the note.

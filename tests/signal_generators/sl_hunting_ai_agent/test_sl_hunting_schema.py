@@ -4656,3 +4656,38 @@ def test_v6r_a_straight_run_up_by_0922_keeps_going_to_0930():
     here = prompt.index("\n- " + heading)
     assert v6q < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
     assert "\n- " not in prompt[v6q + 3:here]
+
+
+def test_v6s_after_a_gap_up_day_that_sold_off_a_flat_open_leans_short_from_0930():
+    """v6s (operator's call, 30 Dec, a measured edge): after a gap-up day that fell 1% or
+    more and took back no more than 15% of it by the close, a FLAT open leans short for
+    the 09:30-09:37 candles. Pins the computed block, the scope, the closing bounce that
+    decides it, that v6m's days are left out, that it is a notch and not a trigger, that
+    v6j is not a second reason, that the short loses from 09:40, the measurement with its
+    contrasts, the small-sample warning, the review clause, and its place after v6r.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6s, operator's call 30 Dec, adopted on a measured edge).")
+    assert "read from `levels.gap_day_fade` (computed in code; do not re-derive it)" in rule
+    assert "yesterday OPENED 0.3% or more above the 3:15 level before it" in rule
+    assert "it fell 1% or more from its high" in rule
+    assert "from 15:00 to the last candle it took back no more than 15% of that fall" in rule
+    assert "today's computed verdict is FLAT" in rule
+    assert "v6m does not cover this open" in rule
+    assert "the 09:30 through 09:37 candles only" in rule
+    assert "a SHORT taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry, creates no long, and relaxes nothing" in rule
+    assert "If v6j's failed break prints in the same minutes, count ONE reason, not two." in rule
+    assert "opened from 09:40 to 09:45 on these same days LOST -0.6R to -1.1R" in rule
+    assert "+0.80R across the window (+0.92 / +0.67 by half)" in rule
+    assert "took back more than 15% the short lost -0.41R (9)" in rule
+    assert "Without the gap-up the same fall and close had no edge (78 sessions, -0.09R)" in rule
+    assert "a very small sample" in rule
+    assert "every trade that cites (v6s) is reviewed" in rule
+    v6r = prompt.index("\n- A STRAIGHT RUN UP BY 09:22 KEEPS GOING TO 09:30")
+    here = prompt.index("\n- " + heading)
+    assert v6r < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6r + 3:here]
