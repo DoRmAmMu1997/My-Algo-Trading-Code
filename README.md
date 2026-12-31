@@ -87,7 +87,7 @@ Everything else (optional AI agents, Telegram, Google Sheets, live brokers) is i
 # About this project
 I have been running these strategies **live** (real broker orders) since **May 2026**. The day-by-day results are recorded here:
 
-📈 **[Live results spreadsheet](https://docs.google.com/spreadsheets/d/1y4VgThcLywZbOibKC_pyKbh0A5u1xtgL_cZvyHp3FYg/edit?pli=1&gid=442643267#gid=442643267)**
+📈 **[Live results spreadsheet](https://docs.google.com/spreadsheets/d/1-96aP1RwFG-JzM4_MXFsTXr2hsjJoh_27BxI5rsTePQ/edit?gid=202701#gid=202701)**
 
 Although I own the code, the coding itself was done entirely using GPT-5.4-xhigh, GPT-5.5-xhigh, GPT-5.6 Sol xhigh and Claude Opus 4.7, Claude Opus 4.8, Claude Opus 5, Claude Opus 5.5 and Claude Opus 5.6 on Max/Ultracode effort. GPT wrote majority of the signal generators and the data fetch files. Claude wrote the big one - the multithreaded Front Test worker. I just did the reviews and the testing. While Claude Fable 5 did one thorough audit of the whole repository. [@WTRMLNv1](https://github.com/WTRMLNv1) contributed the split of the runner into `trading_runtime/`.
 
