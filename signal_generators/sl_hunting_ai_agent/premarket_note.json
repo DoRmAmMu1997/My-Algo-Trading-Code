@@ -1,10 +1,10 @@
 {
-  "for_date": "2026-12-31",
-  "source": "Intraday Hunter, 'Prediction For 31 DEC 2026' (_LkVEK55Az4, uploaded 2026-12-30)",
-  "context": "December 30 sold off and broke down in all three indices with no retracement. Sellers are seated. On a flat or gap-up open IH targets them; a gap down puts them in good profit, so there he moves with the market. Sensex expiry.",
+  "for_date": "2027-01-01",
+  "source": "Intraday Hunter, 'Prediction For 01 Jan 2027' (NiBsZwgjg1A, uploaded 2026-12-31)",
+  "context": "All three indices recovered on December 31, but the market keeps switching between up and down days, so buyers will not have held big positions. There is no crowd to target: on a flat or gap-up open IH moves with the market.",
   "plan": [
-    "FLAT TO GAP UP -> BUY: target the seated sellers; identify buying-side setups.",
-    "GAP DOWN -> SELL: move with the market; identify selling-side setups."
+    "FLAT TO GAP UP -> BUY: move with the market; identify buying-side setups.",
+    "GAP DOWN -> NO PLAN: IH sees risk there and makes no plan."
   ],
   "levels": [
     {
@@ -26,7 +26,7 @@
       ],
       "support": [
         62400,
-        62000
+        62200
       ]
     },
     {

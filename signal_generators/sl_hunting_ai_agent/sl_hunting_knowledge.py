@@ -1825,8 +1825,9 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   opened from 09:40 to 09:45 on these same days LOST -0.6R to -1.1R in both halves.
   MEASURED (5-year NIFTY, 16 sessions in scope, short in the book's shape): +0.80R across
   the window (+0.92 / +0.67 by half), every minute positive in both halves, against 0.00R
-  on other flat opens; the long lost -0.57R. THE BOUNCE DECIDES IT: when the closing
-  minutes took back more than 15% the short lost -0.41R (9), negative at every minute.
+  on other flat opens; the long lost -0.57R. THE BOUNCE MATTERS: when the closing
+  minutes took back more than 15% the short lost -0.21R (10). That was -0.41R (9) until
+  31 Dec, a day after a 26% bounce, paid the short +1.59R: this half is the less certain.
   Without the gap-up the same fall and close had no edge (78 sessions, -0.09R). 16
   sessions in five years is a very small sample, 56% of them won, and the limits were
   chosen after seeing them, so expect less than this live: every trade that cites (v6s)

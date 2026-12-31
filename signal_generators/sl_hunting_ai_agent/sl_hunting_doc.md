@@ -17715,3 +17715,110 @@ v6l, v6m and v6o inactive.
 - GAP UP: v6i stays off (the fall was under 1%).
 - On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
 - GAP DOWN: nothing computed is active; the measurement above leans against the note.
+
+## December 31 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=7lL3cVRe-E8), 31 Dec,
+5:10. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** Sensex's expiry. NIFTY opened FLAT (+0.20% off 30 Dec's 3:15 level of 25,060.65,
+at 25,111.85) and swung between 25,045 and 25,151 all morning. It turned up after 12:30:
+high 25,250.45 at 15:13, 3:15 level 25,243.00 (+0.73%), the close at 0.96 of the range.
+BankNIFTY rose 0.52%. The note said BUY on a flat open.
+
+**The agent: two shorts, both against the note, -3,353.75 (paper).**
+- 09:27 on a shooting star at the 78% retracement: one lot, entry 25,068.10, stop 25,099.
+  Stopped on the 09:29 close: NIFTY -793.00, the BankNIFTY mirror -418.50.
+- 09:39 on a double top at 25,131: one lot, entry 25,077.70, stop 25,106. Stopped 31 seconds
+  later when NIFTY jumped 30 points: -1,056.25 and -1,086.00.
+- Both were sold in the lower third of a 100-point range, near 25,070, and both were hit by
+  the bounce back into it. A first short at 09:20 was refused because the price had already
+  run past its stop.
+- 74 decisions: 71 HOLD, 2 ENTER_SHORT, 1 EXIT. The note is cited 34 times.
+
+**IH: one long, about +2,50,200 in under four minutes, on very large size.** He bought calls
+between 09:18 and 09:19 after the first dip: 1,170 BankNIFTY, 1,430 NIFTY and 1,800 Sensex.
+One candle took BankNIFTY up 200 points; he waited for yesterday's closing price to break,
+saw the profit shrink instead, and was out at 09:22. On one lot of each he would have made
+about 6,900.
+
+**Comparison.** Opposite sides of the same range. IH bought its bottom with the note; the
+agent sold its bottom against the note.
+
+**v6s's first day out of scope went the other way.** 30 Dec bounced 26% of its fall, so v6s
+stayed off, and in the book's shape the 09:30-09:37 short made +1.59R. With it added, days
+with a bounce of more than 15% stand at -0.21R (10; -0.44 / +0.02) instead of -0.41R (9). The
+rule text now says so. v6s itself is unchanged at 16 sessions and +0.80R.
+
+### Measured, not encoded
+
+**"All three indices sold off, so buy the flat open; if one had held up, follow the selling."**
+The data says the opposite. FLAT opens on an ordinary next day, NIFTY having fallen 0.3% or
+more and closed in the bottom third:
+
+| Yesterday | Sessions | Long 09:16-09:22 | Short 09:16-09:22 | Other flat opens, short |
+|---|---|---|---|---|
+| BankNIFTY fell 0.3% or more too | 123 | -0.21R (-0.10 / -0.26) | +0.32R (+0.25 / +0.36) | +0.12R |
+| BankNIFTY did not | 31 | -0.04R (-0.38 / +0.25) | -0.13R (+0.07 / -0.29) | +0.12R |
+
+That is v6m's ground, and v6m already leans short there. Lowering v6m's limit from 0.5% to
+0.3% when BankNIFTY fell as well does not help: +0.08R on the 19 added days, against +0.12R
+on other flat opens.
+
+**"Buy after the first small rejection."** On the same selling days with NIFTY at or below its
+open at 09:19, the 09:20-09:26 long made +0.13R (79; +0.09 / +0.16) against -0.13R. It fails the
+bar on recent days (2026: -0.23R, 10), and a deeper dip did not make it better.
+
+**A late jump after 15:15** (30 Dec rose 0.35% from its 3:15 level to its last candle). A FLAT
+open after a jump of 0.2% or more (30 sessions) had no lean in any window.
+
+**Does the agent lose by trading against the note?** Its trades since 30 Oct, matched to the
+note's side for that day's open and checked against the runner's own daily totals (40 of 40
+days agree, -10,100.85 in all):
+
+| Trades | Count | Total | Average | Winners |
+|---|---|---|---|---|
+| With the note | 55 | -24,214 | -440 | 33% |
+| Against the note | 13 | -9,604 | -739 | 23% |
+| No note, or no clear side in it | 7 | +23,717 | +3,388 | |
+
+The gap between the first two is far inside the noise (standard errors of 553 and 1,124), and
+one 22 Dec short against the note made +10,159.50. So there is no rule in it, and the last
+four counter-note shorts are not evidence of one.
+
+### Already in the corpus
+
+- **"When the profit starts to shrink, leave":** BOOK WHEN THE PROFIT STOPS GROWING (v4f).
+
+## January 1 pre-open note
+
+[Prediction For 01 Jan 2027](https://www.youtube.com/watch?v=NiBsZwgjg1A), uploaded
+2026-12-31, 1:52; the Hindi auto-caption track read in full.
+
+**Read.** All three indices recovered, but the market goes up one day and down the next, so
+buyers will not have held big positions and need not be targeted. On a flat or gap-up open IH
+moves with the market from the buy side. On a gap down he sees risk and has no plan. All
+three indices read the same.
+
+| Open | Plan |
+|---|---|
+| FLAT TO GAP UP | BUY, with the market |
+| GAP DOWN | No plan |
+
+**Levels.** Every level was spoken clearly. Both sides are recorded nearest first.
+
+| Index | Resistance | Support |
+|---|---|---|
+| NIFTY | 25,320 / 25,400 | 25,000 / 24,850 |
+| BankNIFTY | 63,200 / 63,510 | 62,400 / 62,200 |
+| Sensex | 82,270 / 82,620 | 81,500 / 81,200 |
+
+**How it meets the corpus.** 1 Jan is an ordinary Friday, not a NIFTY expiry. The agent's level
+code, run on simulated opens, reports `straight_up_days` 1 and yesterday's change +0.73%,
+with v6c, v6k, v6l, v6m, v6o and v6s inactive.
+- FLAT: no computed rule leans short, and v6j needs a day that fell.
+- GAP UP: v6i needs a fall, so it is off. In the data a gap up after such a day (13 sessions)
+  lost for the long until 09:28 (-0.45R over 09:16-09:22, -0.49R over 09:23-09:28). Too few to
+  encode, but it leans against buying a gap up early.
+- On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
