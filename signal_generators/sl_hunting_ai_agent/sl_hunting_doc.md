@@ -17751,6 +17751,33 @@ stayed off, and in the book's shape the 09:30-09:37 short made +1.59R. With it a
 with a bounce of more than 15% stand at -0.21R (10; -0.44 / +0.02) instead of -0.41R (9). The
 rule text now says so. v6s itself is unchanged at 16 sessions and +0.80R.
 
+### Encoded: v6t, a flat open after an up day that closed at its high
+
+IH's 1 Jan plan, tested as a rule: after one up day, go with the market on a flat open.
+Long in the book's shape over 09:24-09:29, FLAT opens on an ordinary next day that is not a
+NIFTY expiry, after a day whose 3:15 level rose 0.5% or more into the top third of its range:
+
+| Yesterday | Sessions | Long | 2021-23 / 2024-26 |
+|---|---|---|---|
+| First up day after a fall, high at 14:30 or later (**v6t**) | 37 | +0.37R | +0.34 / +0.40 |
+| First up day after a fall, high before 14:30 | 17 | -0.50R | -0.38 / -0.56 |
+| Second or later up day | 69 | -0.12R | -0.67 / +0.23 |
+| All other flat opens | | -0.13R | -0.24 / -0.05 |
+
+- **It is steady.** Every minute is positive in both halves, and every year from 2022 is
+  positive (+0.22R, +0.46R, +0.09R, +0.65R, +0.39R). 57% of the days won. Without the three
+  best it is +0.21R.
+- **The limits are not delicate.** Over 09:23-09:28 a rise of 0.3%, 0.4%, 0.6% or 0.8%, a close
+  above 0.5, 0.8 or 0.9 of the range, and a high after 14:00 or 15:00 all stay positive
+  (+0.14R to +0.38R).
+- **Not at the open.** From 09:16 to 09:22 the same long lost -0.19R, so IH's plan is right about
+  the side and the wait matters.
+- **Not after a weekend.** There the 09:23-09:28 long lost -0.79R (11); that is v6k's ground.
+- **It needs an open above the level.** At or below it (7) the long was flat.
+
+Excess +0.50R (se 0.21); about 1 in 100 random sets of flat opens did as well. It is the
+non-expiry partner of v6q, which leans the same way on NIFTY's expiry day.
+
 ### Measured, not encoded
 
 **"All three indices sold off, so buy the flat open; if one had held up, follow the selling."**
@@ -17817,7 +17844,9 @@ three indices read the same.
 **How it meets the corpus.** 1 Jan is an ordinary Friday, not a NIFTY expiry. The agent's level
 code, run on simulated opens, reports `straight_up_days` 1 and yesterday's change +0.73%,
 with v6c, v6k, v6l, v6m, v6o and v6s inactive.
-- FLAT: no computed rule leans short, and v6j needs a day that fell.
+- FLAT: v6t backs the note's buy from 09:24 to 09:29: 31 Dec rose 0.73%, made its high at 15:13
+  and followed two falling days. Before 09:24 the same long lost. No computed rule leans
+  short, and v6j needs a day that fell.
 - GAP UP: v6i needs a fall, so it is off. In the data a gap up after such a day (13 sessions)
   lost for the long until 09:28 (-0.45R over 09:16-09:22, -0.49R over 09:23-09:28). Too few to
   encode, but it leans against buying a gap up early.

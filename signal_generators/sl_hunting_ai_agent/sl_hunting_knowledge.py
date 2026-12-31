@@ -1833,6 +1833,34 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   chosen after seeing them, so expect less than this live: every trade that cites (v6s)
   is reviewed, and the rule is reverted if live results are negative. RISK, the cooldown
   and every gate still bind.
+- AFTER AN UP DAY THAT CLOSED AT ITS HIGH, A FLAT OPEN LEANS LONG FROM 09:24 TO 09:29
+  (v6t, operator's standing bar, 31 Dec, adopted on a measured edge). IH's 1 Jan note: the
+  market has been going up one day and down the next, so whoever bought will not have
+  held size overnight. With no crowd to target, go with the market on a flat open and buy.
+  SCOPE, read from `levels.late_high_follow` (computed in code; do not re-derive it):
+  * yesterday's 3:15 level rose 0.5% or more and closed in the top third of its range,
+    and the day's high came at 14:30 or later;
+  * it was the FIRST up day: `straight_up_days` is 1, so the day before it fell;
+  * today is an ordinary next day, not the first one after a weekend or a holiday (v6k
+    leans SHORT there);
+  * today's computed verdict is FLAT;
+  * `position_state` does NOT say `nifty_expiry_today` (v6q governs that day);
+  * the 09:24 through 09:29 candles only.
+  WHAT IT CHANGES: while `late_high_follow.active` is true, a LONG taken on a CONFIRMED
+  pattern + confirmation gets one more reason. Look for the confirmed setup first; this
+  rule never stands in for it. It is a confidence notch, not a trigger: it creates no
+  entry, creates no short, and relaxes nothing. If v6r is active too, count ONE reason,
+  not two.
+  DO NOT ANTICIPATE IT: on these same days a long opened from 09:16 to 09:22 lost -0.19R.
+  MEASURED (5-year NIFTY, 37 sessions in scope, long in the book's shape): +0.37R across
+  the window (+0.34 / +0.40 by half), every minute positive in both halves and every year
+  from 2022 positive, against -0.13R on other flat opens; the short lost -0.41R. THE LATE
+  HIGH MATTERS: when the high came before 14:30 the long lost -0.50R (17), and after a
+  second or later up day it lost -0.12R (69). Nearly all of it came from opens above the
+  3:15 level (30: +0.47R; at or below it, 7: -0.03R). The sample is small and the minutes
+  were chosen after seeing them, so expect less than this live: every trade that cites
+  (v6t) is reviewed, and the rule is reverted if live results are negative. RISK, the
+  cooldown and every gate still bind.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short

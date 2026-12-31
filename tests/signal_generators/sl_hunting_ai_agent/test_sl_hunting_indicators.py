@@ -302,6 +302,68 @@ def test_v6r_straight_run_is_unavailable_without_a_0915_candle():
     assert block["active"] is False
 
 
+def _v6t_frame(
+    minutes, today="2026-06-26", first=100.0, prior=99.5, level=100.1,
+    high_bar="2026-06-25 14:50", today_open=100.1,
+):
+    """Tuesday at `first`, Wednesday at `prior`, Thursday at `level` with its high at `high_bar`.
+
+    By default Wednesday falls, Thursday rises 0.6% and closes at the top of its range,
+    and today opens FLAT. `today` moves the last session, to put a weekend in between.
+    """
+    today_bars = pd.DataFrame({
+        "timestamp": pd.date_range(f"{today} 09:15", periods=minutes, freq="1min"),
+        "open": today_open, "high": today_open + 0.1, "low": today_open - 0.1,
+        "close": today_open, "volume": 100,
+    })
+    return pd.concat([
+        _ohlc([(first, first + 0.3, first - 0.3, first)], start="2026-06-23 09:15"),
+        _ohlc([(prior, prior + 0.3, prior - 0.3, prior)], start="2026-06-24 09:15"),
+        _ohlc([(99.4, 99.6, 99.0, 99.5)], start="2026-06-25 09:15"),
+        _ohlc([(99.8, 100.2, 99.7, 100.0)], start=high_bar),
+        _ohlc([(100.0, 100.1, 99.9, level)], start="2026-06-25 15:05"),
+        today_bars,
+    ], ignore_index=True)
+
+
+def test_v6t_late_high_follow_is_active_from_0924_to_0929_after_a_strong_close():
+    early = pivot_and_levels(_v6t_frame(9))["late_high_follow"]  # ends 09:23
+    assert early["active"] is False
+    assert early["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6t_frame(10))["late_high_follow"]  # ends 09:24
+    assert block["active"] is True
+    assert block["yesterday_change_pct"] == 0.603
+    assert block["yesterday_high_time"] == "14:50"
+    assert block["straight_up_days"] == 1
+    assert pivot_and_levels(_v6t_frame(15))["late_high_follow"]["active"] is True  # 09:29
+    late = pivot_and_levels(_v6t_frame(16))["late_high_follow"]  # 09:30
+    assert late["active"] is False
+    assert late["reason"].startswith("expired")
+
+
+def test_v6t_late_high_follow_needs_a_first_strong_up_day_a_late_high_and_a_flat_open():
+    cases = {
+        "yesterday's 3:15 level changed +0.40%": {"level": 99.9, "today_open": 99.9},
+        "2 straight up days": {"first": 99.2},
+        "yesterday's high came at 13:00": {"high_bar": "2026-06-25 13:00"},
+        "today's open is GAP_UP": {"today_open": 100.8},
+        "4 calendar days since the last session": {"today": "2026-06-29"},
+    }
+    for start, change in cases.items():
+        block = pivot_and_levels(_v6t_frame(10, **change))["late_high_follow"]
+        assert block["active"] is False
+        assert block["reason"].startswith(start), block["reason"]
+
+
+def test_v6t_late_high_follow_needs_to_see_the_fall_before_the_up_day():
+    """With only one earlier session in view the run may be longer, so the block stays off."""
+    frame = _v6t_frame(10)
+    frame = frame[frame["timestamp"] >= "2026-06-24"].reset_index(drop=True)
+    block = pivot_and_levels(frame)["late_high_follow"]
+    assert block["active"] is False
+    assert block["reason"].startswith("the fall before yesterday is not in view")
+
+
 def _v6s_frame(minutes, prior=100.0, opened=100.4, high=101.2, low=99.6, level=99.7, close=99.75, today_open=99.7):
     """Wednesday at `prior`; Thursday gaps up to `opened`, peaks at `high` and sells off.
 
