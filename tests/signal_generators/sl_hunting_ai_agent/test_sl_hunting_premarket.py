@@ -228,39 +228,39 @@ def test_shipped_note_targets_the_next_TRADING_day_not_the_next_calendar_day():
     )
 
 
-def test_shipped_note_matches_december_31_intraday_hunter_plan():
-    """Render the December 30 evening forecast: BUY flat to gap up, SELL a gap down.
+def test_shipped_note_matches_january_1_intraday_hunter_plan():
+    """Render the December 31 evening forecast: BUY flat to gap up, no plan on a gap down.
 
-    _LkVEK55Az4 was uploaded 30 Dec. Its Hindi auto-captions (read from the caption
-    track) say all three indices sold off and broke down with no retracement, so
-    sellers are seated: on a flat or gap-up open IH targets them with buying-side
-    setups; a gap down would put them in good profit, so there he moves with the
-    market from the sell side. Every level was spoken clearly, BankNIFTY's upper
-    resistance as 63,510. Resistances and supports are recorded nearest first.
+    NiBsZwgjg1A was uploaded 31 Dec. Its Hindi auto-captions (read from the caption
+    track) say all three indices recovered, but the market keeps switching between up
+    and down days, so buyers will not have held big positions and there is no crowd to
+    target: on a flat or gap-up open IH moves with the market from the buy side. On a
+    gap down he sees risk and makes no plan. Every level was spoken clearly, BankNIFTY's
+    upper resistance as 63,510. Resistances and supports are recorded nearest first.
     """
     import os
 
     note = load_premarket_note(os.path.join(AGENT_DIR, "premarket_note.json"))
 
     assert note is not None
-    block = format_premarket_note(note, date(2026, 12, 31))
-    assert "PRE-OPEN ANALYST NOTE for 2026-12-31" in block
-    assert "_LkVEK55Az4" in block
-    assert "uploaded 2026-12-30" in note.source
-    assert "with no retracement" in note.context
-    assert format_premarket_note(note, date(2026, 12, 30)) == ""
-    assert format_premarket_note(note, date(2027, 1, 1)) == ""
+    block = format_premarket_note(note, date(2027, 1, 1))
+    assert "PRE-OPEN ANALYST NOTE for 2027-01-01" in block
+    assert "NiBsZwgjg1A" in block
+    assert "uploaded 2026-12-31" in note.source
+    assert "There is no crowd to target" in note.context
+    assert format_premarket_note(note, date(2026, 12, 31)) == ""
+    assert format_premarket_note(note, date(2027, 1, 4)) == ""
 
     buy = next(line for line in note.plan if line.startswith("FLAT TO GAP UP -> BUY"))
     assert "buying-side setups" in buy
-    sell = next(line for line in note.plan if line.startswith("GAP DOWN -> SELL"))
-    assert "selling-side setups" in sell
+    none = next(line for line in note.plan if line.startswith("GAP DOWN -> NO PLAN"))
+    assert "makes no plan" in none
     assert len(note.plan) == 2
     assert "ADVISORY ONLY" in block
     assert "does NOT satisfy the pattern + confirmation" in block
 
     assert [level.model_dump() for level in note.levels] == [
         {"index": "NIFTY", "resistance": [25320.0, 25400.0], "support": [25000.0, 24850.0]},
-        {"index": "BANKNIFTY", "resistance": [63200.0, 63510.0], "support": [62400.0, 62000.0]},
+        {"index": "BANKNIFTY", "resistance": [63200.0, 63510.0], "support": [62400.0, 62200.0]},
         {"index": "SENSEX", "resistance": [82270.0, 82620.0], "support": [81500.0, 81200.0]},
     ]

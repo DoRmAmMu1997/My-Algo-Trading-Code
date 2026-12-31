@@ -4661,8 +4661,8 @@ def test_v6r_a_straight_run_up_by_0922_keeps_going_to_0930():
 def test_v6s_after_a_gap_up_day_that_sold_off_a_flat_open_leans_short_from_0930():
     """v6s (operator's call, 30 Dec, a measured edge): after a gap-up day that fell 1% or
     more and took back no more than 15% of it by the close, a FLAT open leans short for
-    the 09:30-09:37 candles. Pins the computed block, the scope, the closing bounce that
-    decides it, that v6m's days are left out, that it is a notch and not a trigger, that
+    the 09:30-09:37 candles. Pins the computed block, the scope, the closing bounce
+    contrast, that v6m's days are left out, that it is a notch and not a trigger, that
     v6j is not a second reason, that the short loses from 09:40, the measurement with its
     contrasts, the small-sample warning, the review clause, and its place after v6r.
     """
@@ -4683,7 +4683,8 @@ def test_v6s_after_a_gap_up_day_that_sold_off_a_flat_open_leans_short_from_0930(
     assert "If v6j's failed break prints in the same minutes, count ONE reason, not two." in rule
     assert "opened from 09:40 to 09:45 on these same days LOST -0.6R to -1.1R" in rule
     assert "+0.80R across the window (+0.92 / +0.67 by half)" in rule
-    assert "took back more than 15% the short lost -0.41R (9)" in rule
+    assert "took back more than 15% the short lost -0.21R (10)" in rule
+    assert "this half is the less certain" in rule
     assert "Without the gap-up the same fall and close had no edge (78 sessions, -0.09R)" in rule
     assert "a very small sample" in rule
     assert "every trade that cites (v6s) is reviewed" in rule
@@ -4691,3 +4692,38 @@ def test_v6s_after_a_gap_up_day_that_sold_off_a_flat_open_leans_short_from_0930(
     here = prompt.index("\n- " + heading)
     assert v6r < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
     assert "\n- " not in prompt[v6r + 3:here]
+
+
+def test_v6t_after_an_up_day_that_closed_at_its_high_a_flat_open_leans_long_from_0924():
+    """v6t (operator's standing bar, 31 Dec, a measured edge): after the first strong up
+    day following a fall, with its high at 14:30 or later, a FLAT open leans long for the
+    09:24-09:29 candles. Pins the computed block, the scope, that weekends stay with v6k
+    and expiry days with v6q, that it is a notch and not a trigger, that v6r is not a
+    second reason, that buying earlier lost, the measurement with its contrasts, the
+    caution, the review clause, and its place after v6s.
+    """
+    prompt = build_system_prompt()
+    heading = "AFTER AN UP DAY THAT CLOSED AT ITS HIGH, A FLAT OPEN LEANS LONG FROM 09:24 TO 09:29"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6t, operator's standing bar, 31 Dec, adopted on a measured edge).")
+    assert "read from `levels.late_high_follow` (computed in code; do not re-derive it)" in rule
+    assert "yesterday's 3:15 level rose 0.5% or more and closed in the top third of its range" in rule
+    assert "the day's high came at 14:30 or later" in rule
+    assert "`straight_up_days` is 1, so the day before it fell" in rule
+    assert "not the first one after a weekend or a holiday (v6k leans SHORT there)" in rule
+    assert "today's computed verdict is FLAT" in rule
+    assert "`position_state` does NOT say `nifty_expiry_today` (v6q governs that day)" in rule
+    assert "the 09:24 through 09:29 candles only" in rule
+    assert "a LONG taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry, creates no short, and relaxes nothing" in rule
+    assert "If v6r is active too, count ONE reason, not two." in rule
+    assert "a long opened from 09:16 to 09:22 lost -0.19R" in rule
+    assert "+0.37R across the window (+0.34 / +0.40 by half)" in rule
+    assert "when the high came before 14:30 the long lost -0.50R (17)" in rule
+    assert "expect less than this live" in rule
+    assert "every trade that cites (v6t) is reviewed" in rule
+    v6s = prompt.index("\n- AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37")
+    here = prompt.index("\n- " + heading)
+    assert v6s < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6s + 3:here]
