@@ -187,6 +187,13 @@ branch-coverage tier enforced by `scripts/check_coverage_thresholds.py`.
 
 - **Volume is fetched for options only, on request.** `fetch_index_1m_ohlc(include_volume=True)`
   adds it for the Short Straddle; the shared index feed still has none.
+- **Sensex highs and lows arrive rounded.** Above about 65,536 points Dhan's highs and lows can
+  miss the open or close by a fraction of a paisa, so that the candle contradicts itself.
+  `undo_price_rounding` repairs differences below one paisa in long histories (the download
+  scripts, and worker requests with `drop_impossible=True`). The live feed's check is unchanged.
+- **Shares and futures are followed, but never judge the feed.** EMA Swing subscribes to them
+  with `affects_feed_health=False`. A share that does not trade for 30 seconds is normal, and
+  must not start the liquidation clock.
 - **No volume in the feed.** Anything volume-weighted is a documented proxy
   (Regime Adaptive's VWAP is equal-weight — see
   [`regime_adaptive.md`](regime_adaptive.md)) or unimplemented.

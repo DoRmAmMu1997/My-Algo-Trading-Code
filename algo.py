@@ -22,9 +22,10 @@ From the repo root, the shape is always:
 
 The commands:
 
-  fetch-data   Download 1-minute historical OHLC data for an index.
+  fetch-data   Download 1-minute historical OHLC data for an index, or for NSE shares.
       python algo.py fetch-data --index nifty
       python algo.py fetch-data --index banknifty --interval 5 --lookback 1y
+      python algo.py fetch-data --index stocks --symbols RELIANCE,TCS
       python algo.py fetch-data --index nifty --start-date 2024-01-01 --end-date 2024-03-31 --output mydata.csv
 
   backtest     Run one strategy's backtest against a CSV of historical data.
@@ -106,6 +107,9 @@ INDEX_SCRIPTS = {
     "nifty": "data_extractors/nifty_1m_5y_data_fetch_dhan.py",
     "banknifty": "data_extractors/banknifty_1m_5y_data_fetch_dhan.py",
     "finnifty": "data_extractors/finnifty_1m_5y_data_fetch_dhan.py",
+    "sensex": "data_extractors/sensex_1m_5y_data_fetch_dhan.py",
+    # Not an index: NSE shares, chosen with --symbols RELIANCE,TCS (default: ten large ones).
+    "stocks": "data_extractors/nse_stock_1m_5y_data_fetch_dhan.py",
 }
 
 # `fetch-expired-options --index <key>`
@@ -153,6 +157,8 @@ BACKTEST_SCRIPTS = {
     "donchian-bearish": "backtest_files/donchian_bearish_backtest.py",
     # Unhedged ATM straddle seller; the only backtest that needs option volume.
     "short-straddle-vwap": "backtest_files/short_straddle_vwap_backtest.py",
+    # Multi-day futures on indexes and shares; the only backtest that holds overnight futures.
+    "ema-swing-futures": "backtest_files/ema_swing_futures_backtest.py",
 }
 
 # `diagnose --broker <key>`. argparse builds its allowed --broker choices from
@@ -215,7 +221,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     fetch = sub.add_parser(
         "fetch-data",
-        help="Download 1-minute OHLC data for an index (NIFTY/BANKNIFTY/FINNIFTY).",
+        help="Download 1-minute OHLC data for an index (NIFTY/BANKNIFTY/FINNIFTY/SENSEX) or NSE shares.",
     )
     fetch.add_argument(
         "--index", required=True, choices=sorted(INDEX_SCRIPTS),

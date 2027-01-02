@@ -457,6 +457,8 @@ STRATEGY_ENV_PREFIX = {
     "ShortStraddleVWAP": "SHORT_STRADDLE",
     # Optional overnight option buyer; constructed only when BTST_ENABLED=true.
     "BTST": "BTST",
+    # Optional multi-day futures worker (paper only); built only when EMA_SWING_ENABLED=true.
+    "EMASwing": "EMA_SWING",
     **{spec[1]: spec[7] for spec in _SIGNAL_GEN_WORKER_SPECS},
 }
 

@@ -117,7 +117,7 @@ One process, cooperating threads:
   A third **optional, opt-in** worker is **BTST** (`BTSTWorker`, `BTST_ENABLED`, default false; rules
   in `signal_generators/btst_option_buying/`): it buys the weekly option nearest Rs 62.5 per side
   after a 1.5x buy-stop at 09:20, stops 45% under the fill and sells at 09:25 the next trading day,
-  so it is the **only worker that holds positions overnight**. It carries instead of flattening
+  so it is the **only worker that can hold LIVE positions overnight**. It carries instead of flattening
   (15:15 square-off, Ctrl+C, supervisor crash; a feed loss blocks entries and holds legs with a
   `MARKET_DATA_HOLD_CARRIED` alert) and sends live orders with the carry product (`NRML`). Its open
   legs live in the crash-durable **overnight book** (`dependencies/overnight_book.py`, file
@@ -125,6 +125,18 @@ One process, cooperating threads:
   market orders, so a spike fills past the trigger. Live is limited to KOTAK / ZERODHA / MSTOCK; a
   failed restore of a confirmed live leg freezes new entries (`BTST_LEGS_UNMANAGED`, close it by
   hand). Its Sheet row is `BTST Strategy`. See `docs/adr/0024`.
+  A fourth **optional, opt-in** worker is **EMA Swing** (`EMASwingWorker`, `EMA_SWING_ENABLED`, default false,
+  `docs/adr/0029`): index and share FUTURES on 15-minute candles, long or short, held for DAYS. It is **paper
+  only**: no futures order path exists, and `paper_only = True` makes startup and the dashboard toggle skip it. Do
+  not turn that into a `_live_config_errors` entry, because one such error disarms live for EVERY strategy. One
+  thread holds one slot per instrument (default NIFTY, BANKNIFTY, SENSEX and ten shares). Signal, stop and target
+  use the index/share price; fills and P&L use the future. Trades live in the **swing book**
+  (`dependencies/swing_book.py`, file `EMA_SWING_BOOK_FILE`, no age limit, separate from BTST's). The 15:00 and
+  15:15 candles are decided at 09:15 next morning, contracts close at 15:10 on expiry day without a rollover, and
+  its subscriptions use `affects_feed_health=False` so a quiet share can never start the 30-second liquidation.
+  The rule is in `signal_generators/ema_swing_signal_generator.py`, which `ema_swing_futures_backtest.py` drives
+  too; a test requires worker and backtest to make identical trades, so change both together. Its Sheet row is
+  `EMA Swing Futures Strategy`.
 - An **optional, opt-in read-only monitoring dashboard** (`DASHBOARD_ENABLED`, default
   false) serves a browser page on `127.0.0.1` answering "where do I stand right now":
   open trades with live marks and running P&L, today's closed trades grouped by strategy,
@@ -281,6 +293,7 @@ trading_runtime/                                   # the runner itself, one modu
   workers/signal_gen.py                            #   TradingBot/Regime factory, STRATEGY_ENV_PREFIX, SL Hunting
   workers/hedged.py / strangle.py / btst.py        #   hedged spreads + Delta-0.2; Long Strangle; overnight BTST
   workers/straddle.py                              #   Short Straddle VWAP (two unhedged short legs)
+  workers/ema_swing.py                             #   EMA Swing: futures held for days, paper only
   runner/live.py                                   #   live gates: _live_config_errors, startup arming, toggle
   runner/session.py / dashboard.py                 #   session-state snapshots; dashboard collector, chart, resume
   runner/reporting.py / supervisor.py / main.py    #   Telegram/Sheet/EOD; supervision + shutdown; main()
@@ -308,7 +321,8 @@ data_extractors/                                   # DhanHQ downloaders (shared 
 backtest_files/                                    # backtesting.py backtests (+ subhamoy_strategies/), plus
                                                    #   replay backtests: the 14 ATM ports and Renko's live replay
                                                    #   share signal_port_backtest_common.py, the two hedged sellers
-                                                   #   hedged_option_selling_backtest_common.py; option
+                                                   #   hedged_option_selling_backtest_common.py; EMA Swing
+                                                   #   models futures from index and share candles; option
                                                    #   premiums come from expired_option_book.py. Long Strangle,
                                                    #   Delta-0.2 and SL Hunting have none. MEASURED RESULTS
                                                    #   are in its README.md
@@ -327,6 +341,7 @@ dependencies/
   check_env_config.py                              # `algo.py check-env` config-drift audit (read-only)
   overnight_book.py / atomic_json.py               # BTST's crash-durable overnight book (pure, no broker) and
                                                    #   the atomic temp+fsync+rename writer it shares with session_state
+  swing_book.py / futures_contracts.py             # EMA Swing's multi-day paper book, and its futures lookup
   kotak_api/     -> kotak_execution.py, diagnose_kotak_symbol.py
   shoonya_api/   -> NorenApi.py (vendored client), shoonya_execution.py, diagnose_shoonya_symbol.py
   flattrade_api/ -> flattrade_execution.py, diagnose_flattrade_symbol.py

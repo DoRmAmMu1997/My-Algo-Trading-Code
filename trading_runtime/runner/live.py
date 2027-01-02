@@ -72,6 +72,9 @@ from ..workers.base import (
 from ..workers.btst import (
     BTSTWorker,
 )
+from ..workers.ema_swing import (
+    EMASwingWorker,
+)
 from ..workers.signal_gen import (
     STRATEGY_ENV_PREFIX,
 )
@@ -116,6 +119,31 @@ def _optional_btst_workers(
     except Exception as exc:  # noqa: BLE001 - optional strategy, never fatal
         logging.getLogger(__name__).error(
             "BTST worker could not be created (%s); continuing without it.",
+            type(exc).__name__,
+            exc_info=True,
+        )
+        return []
+
+
+def _optional_ema_swing_workers(
+    store: SharedMarketDataStore,
+    stop_event: threading.Event,
+    broker: DhanBrokerClient,
+) -> list[BasePaperStrategyWorker]:
+    """Build the optional EMA Swing worker, or nothing, without ever failing startup.
+
+    Opt-in like BTST, for the same reason: it keeps trades overnight. Building it reads
+    the instrument list and the swing book; if either step fails, only this strategy is
+    missing today and its book stays as it was.
+    """
+
+    if not _env_bool("EMA_SWING_ENABLED", False):
+        return []
+    try:
+        return [EMASwingWorker(store, stop_event, broker)]
+    except Exception as exc:  # noqa: BLE001 - optional strategy, never fatal
+        logging.getLogger(__name__).error(
+            "EMA Swing worker could not be created (%s); continuing without it. Its open trades stay in its book.",
             type(exc).__name__,
             exc_info=True,
         )
@@ -813,6 +841,14 @@ def _configure_startup_live_trading(
             )
             continue
         if master_live and _env_bool(f"{prefix}_LIVE_TRADING", False):
+            if worker.paper_only:
+                # Not an error for the others: see `paper_only` in the base worker.
+                logger.warning(
+                    "%s cannot trade live (no order path for what it trades); it stays on PAPER. "
+                    "Other strategies are not affected.",
+                    worker.strategy_name,
+                )
+                continue
             config_errors = _live_config_errors(worker, prefix)
             if config_errors:
                 logger.error(
@@ -1028,6 +1064,8 @@ def _live_promotion_refusal(
     prefix = STRATEGY_ENV_PREFIX.get(worker.strategy_name)
     if prefix is None:
         return "No env prefix is mapped for this strategy."
+    if worker.paper_only:
+        return "This strategy is paper only: the runner has no live order path for what it trades."
     config_errors = _live_config_errors(worker, prefix)
     if config_errors:
         return "Live config invalid: " + "; ".join(config_errors)

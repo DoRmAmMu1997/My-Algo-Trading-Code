@@ -20,6 +20,7 @@ Runs from 6-11 December 2026 on NIFTY data from November 2021 to early December 
 - **Both hedged option sellers lost a little** (PF 0.93).
 - **The unhedged Short Straddle lost ₹7,27,940 after costs** (PF 0.69). It earned ₹4,59,628 before them, but brokerage and taxes alone (₹5,64,797) were more than that. Keep it on paper.
 - **BTST and the Trend-Day Rider made money in every year tested**, but both were weakest in 2025 and 2026.
+- **EMA Swing on futures lost ₹3,69,796** (PF 0.95) over 13 instruments: three indexes made a little, ten shares lost more. Keep it on paper.
 - **CPR Algo 1 made money on a futures-style test.** That test does not price options, which is what the live worker buys.
 
 ## Strategies that buy ATM options
@@ -83,6 +84,36 @@ Run on 2 January 2027 for 15 November 2021 to 8 December 2026 (1,248 sessions): 
 - **Re-entries do the damage.** The 3,226 trades closed by the VWAP signal lost ₹19,23,106. The 1,123 trades that lasted until 15:15 made ₹13,55,380.
 - **The loss limit was reached on 83 days, and it is not a hard floor.** The worst day lost ₹12,566 after costs.
 - Expiry days came out slightly ahead, but by little, and two of the six calendar years were negative.
+
+## EMA Swing (futures)
+
+Run on 2 January 2027 for 22 November 2021 to 31 December 2026 (Sensex and the shares from January 2022): one futures lot per trade, held for up to 7 nights. Costs are 0.02% slippage and ₹20 per order, plus statutory charges. Rules: [ADR-0029](../docs/adr/0029_ema_swing_futures_on_paper.md).
+
+| `--strategy ema-swing-futures` | Trades | Net P&L | Win rate | PF | Max drawdown | Longs | Shorts |
+|---|---|---|---|---|---|---|---|
+| NIFTY | 195 | +₹1,08,416 | 33.3% | 1.16 | ₹1,25,058 | −₹38,120 | +₹1,46,537 |
+| BankNIFTY | 192 | +₹1,33,945 | 30.2% | 1.17 | ₹1,85,977 | +₹1,81,002 | −₹47,057 |
+| Sensex | 187 | +₹1,09,514 | 30.5% | 1.13 | ₹1,62,939 | +₹21,234 | +₹88,281 |
+| HDFCBANK | 168 | +₹1,34,876 | 38.7% | 1.35 | ₹77,723 | +₹35,016 | +₹99,860 |
+| INFY | 184 | +₹53,583 | 36.4% | 1.08 | ₹1,78,104 | +₹91,796 | −₹38,213 |
+| RELIANCE | 183 | +₹49,581 | 36.6% | 1.11 | ₹78,149 | −₹54,042 | +₹1,03,623 |
+| TCS | 173 | +₹18,361 | 32.9% | 1.03 | ₹1,17,689 | −₹4,637 | +₹22,998 |
+| BHARTIARTL | 183 | −₹55,289 | 29.0% | 0.88 | ₹1,57,217 | +₹55,349 | −₹1,10,638 |
+| LT | 185 | −₹85,789 | 29.7% | 0.81 | ₹1,28,751 | −₹1,23,321 | +₹37,532 |
+| ICICIBANK | 164 | −₹1,74,675 | 30.5% | 0.66 | ₹2,68,241 | −₹66,485 | −₹1,08,190 |
+| SBIN | 187 | −₹1,94,164 | 21.9% | 0.62 | ₹2,22,538 | −₹1,59,243 | −₹34,921 |
+| AXISBANK | 179 | −₹2,09,722 | 26.8% | 0.63 | ₹2,58,018 | −₹1,68,589 | −₹41,133 |
+| ITC | 166 | −₹2,58,434 | 27.1% | 0.50 | ₹3,03,200 | −₹1,61,698 | −₹96,736 |
+| **The three indexes** | **574** | **+₹3,51,876** | **31.4%** | **1.15** | **₹3,93,350** | **+₹1,64,115** | **+₹1,87,760** |
+| **The ten shares** | **1,772** | **−₹7,21,672** | **30.9%** | **0.86** | **₹10,99,348** | **−₹5,55,854** | **−₹1,65,817** |
+| **All** | **2,346** | **−₹3,69,796** | **31.0%** | **0.95** | **₹13,60,154** | **−₹3,91,739** | **+₹21,943** |
+
+- **It lost money overall.** The indexes made ₹3,51,876 and the shares lost ₹7,21,672. Six of the ten shares lost.
+- **Costs decide it.** Before costs all trades together made ₹17,65,161; costs took ₹21,34,957.
+- **The index profit is not safe either.** All three made money, but less than their worst drawdown, and with 0.04% slippage instead of 0.02% the ₹3,51,876 turns into a loss of ₹4,016. Sensex futures trade rarely, so their real slippage is probably higher.
+- **Do not pick the winners from this table.** With 13 instruments and two sides some look good by chance. The shares were also chosen today, which flatters their past.
+- **The 1:6 target is rare:** 77 trades reached it, 473 hit the stop (76 of them filled beyond it after a gap), 1,787 ended when the averages fell out of order, and 9 at expiry.
+- **Futures prices are modelled, not recorded:** the index or share price plus 6.5% a year until expiry. The drawdown counts closed trades only, so the worst moment in an open trade was deeper.
 
 ## BTST (buy today, sell tomorrow)
 
@@ -169,6 +200,8 @@ Net P&L for one lot, in thousands of rupees (+84 means a profit of about ₹84,0
 | Donchian Bearish (sells calls) | +22 | −58 | −47 | −14 | −26 | −32 |
 | Short Straddle VWAP (unhedged) | +3 | −158 | −127 | −143 | −124 | −180 |
 | BTST (live settings) | +49 | +117 | +59 | +83 | +13 | +6 |
+| EMA Swing futures, three indexes | +34 | −85 | +125 | −241 | +64 | +455 |
+| EMA Swing futures, ten shares |  | −6 | −166 | −340 | −321 | +111 |
 
 ## Not measured over five years
 
@@ -200,7 +233,7 @@ To try your own rules without writing a script, use [the strategy sandbox](../RE
 
 ## Data you need first
 
-**Index candles** (every script except BTST): `python algo.py fetch-data --index nifty` writes the CSV that the scripts read by default. Use `--data <path>` for another file. Goldmine and Money Machine always need `--data`, pointing to a CSV that already holds **5-minute** candles.
+**Index candles** (every script except BTST; EMA Swing also reads `banknifty`, `sensex` and `stocks`, and skips what is missing): `python algo.py fetch-data --index nifty` writes the CSV that the scripts read by default. Use `--data <path>` for another file. Goldmine and Money Machine always need `--data`, pointing to a CSV that already holds **5-minute** candles.
 
 **Option prices** go in folders under `backtest_outputs/expired_options/`. These downloads are large and slow, so add `--dry-run` first to see the plan:
 
@@ -255,6 +288,7 @@ There are three kinds of script:
 | `supertrend_bullish_backtest.py`, `donchian_bearish_backtest.py` | The two hedged option sellers |
 | `short_straddle_vwap_backtest.py` | The unhedged ATM straddle seller; needs option files with a `volume` column |
 | `btst_option_buying_backtest.py` | BTST, including the Monte Carlo drawdown |
+| `ema_swing_futures_backtest.py` | EMA Swing on index and share futures, held for days |
 
 **3. Shared helpers** (not run directly):
 

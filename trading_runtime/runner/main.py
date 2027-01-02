@@ -111,6 +111,7 @@ from .live import (
     _enqueue_startup_exposure_alert,
     _handle_live_mode_request,
     _optional_btst_workers,
+    _optional_ema_swing_workers,
     _restore_btst_carried_legs_at_startup,
     _strategy_virtual_trading_enabled,
 )
@@ -300,6 +301,10 @@ def main() -> None:
     # ----- BTST (optional): buy-today-sell-tomorrow option buying. Built only
     #       when BTST_ENABLED=true; isolated like the agents above.
     workers.extend(_optional_btst_workers(store, stop_event, broker))
+
+    # ----- EMA Swing (optional, paper only): index and share futures held for days.
+    #       Built only when EMA_SWING_ENABLED=true; it restores its own trades.
+    workers.extend(_optional_ema_swing_workers(store, stop_event, broker))
 
     # -------------------------------------------------------------------------
     # Per-strategy virtual (paper) trading gate.

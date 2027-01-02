@@ -1223,7 +1223,7 @@ class TestCPRAIWorkerFoundation(unittest.TestCase):
         ):
             self.assertEqual(master_file._cpr_ai_startup_errors(), ())
 
-        self.assertFalse(hasattr(master_file.CPRAIWorker, "paper_only"))
+        self.assertFalse(master_file.CPRAIWorker.paper_only)
         self.assertEqual(master_file.CPR_AI_TRADING_START_MINUTE, 30)
         self.assertEqual(master_file.CPR_AI_ENTRY_CUTOFF_MINUTE, 0)
         self.assertEqual(master_file.CPR_AI_BAR_MINUTES, 5)

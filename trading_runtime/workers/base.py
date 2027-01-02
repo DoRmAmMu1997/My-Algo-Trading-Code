@@ -149,6 +149,11 @@ class BasePaperStrategyWorker(threading.Thread):
     trading_start_minute = 15
     square_off_hour = 15
     square_off_minute = 15
+    # True for a strategy that has no live order path at all (EMA Swing trades futures,
+    # the order path knows only options). The live gate then leaves it on paper whatever
+    # its settings say. It must NOT be reported as an invalid configuration instead:
+    # one invalid strategy switches live off for every other one.
+    paper_only = False
     # How often to retry closing a live leg whose entry never acquired a normal
     # strategy-position owner. Slow on purpose -- the broker just returned an
     # incomplete outcome, so hammering it seconds later only burns rate limit.

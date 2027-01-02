@@ -22,7 +22,9 @@ runner's safety machinery entirely.
    index_1m_5y_data_fetch_dhan_common.py     ← the shared engine
    nifty_1m_5y_data_fetch_dhan.py            ┐
    banknifty_1m_5y_data_fetch_dhan.py        ├ thin per-index wrappers
-   finnifty_1m_5y_data_fetch_dhan.py         ┘
+   finnifty_1m_5y_data_fetch_dhan.py         │
+   sensex_1m_5y_data_fetch_dhan.py           │
+   nse_stock_1m_5y_data_fetch_dhan.py        ┘   (NSE shares, `--symbols`)
 ```
 
 One engine, three wrappers. The wrappers differ only in the instrument they
@@ -108,6 +110,7 @@ on. Pacing goes through the shared `RollingWindowRateLimiter`.
    signal_port_backtest_common.py             (candle replay shared by the 14 ATM strategies and Renko)
    hedged_option_selling_backtest_common.py   (the same for the two hedged sellers)
    short_straddle_vwap_backtest.py            (the unhedged straddle; the only one that needs option volume)
+   ema_swing_futures_backtest.py              (futures held for days; models their premium over the index or share)
    expired_option_book.py                     (prices one exact contract from the option history)
    cpr_algo4_backtest.py        (plain replay of the live engine, spot points -- see cpr_algo4.md)
    cpr_ai_trend_day_backtest.py (CPR AI's Trend-Day Rider gate, priced on expired-option premiums -- see cpr_codex_ai_agent.md)

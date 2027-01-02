@@ -82,6 +82,7 @@ from .config import (
     newest_completed_minute_timestamp,
     pd,
     stable_official_minutes,
+    undo_price_rounding,
     validate_ohlc_frame,
 )
 
@@ -965,7 +966,7 @@ def normalize_dhan_intraday_response(
         out["volume"] = volume.where((volume >= 0) & (volume < math.inf))
 
     if drop_impossible:
-        out = _drop_rare_impossible_candles(out)
+        out = _drop_rare_impossible_candles(undo_price_rounding(out))
     out = validate_ohlc_frame(out)
     if len(out) < MIN_BARS:
         raise ValueError(f"Need >= {MIN_BARS} bars, got {len(out)}")

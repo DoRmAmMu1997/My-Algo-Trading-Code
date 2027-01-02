@@ -116,6 +116,10 @@ only when SL_HUNTING_LESSONS_ENABLED (human-gated, paper-first, off by default).
 The other is the CPR Codex AI Agent, an independent five-minute Trend-Day Rider:
 the host flags trend-day candidates, Codex may only accept or veto them (and judge
 premise exits), and every entry sells the opposite current-week ATM option.
+Two more OPTIONAL workers keep trades overnight. BTST buys a weekly option and sells it
+the next morning. EMA Swing (docs/adr/0029) trades index and share FUTURES on 15-minute
+candles, long or short, for as long as five moving averages stay in order. It is paper
+only, and it is the one strategy that trades something other than options.
 When both optional agents are enabled, the configured roster can reach approximately
 31 workers; enable and virtual-trading gates keep the running total configuration-dependent.
 
@@ -132,6 +136,9 @@ expiry rule it uses:
     else
         -> use OptionsContractResolver.get_target_expiry()
            (the SECOND expiry on or after today, i.e. "next-next")
+
+    EMA Swing trades monthly futures instead and has its own rule
+    (FuturesUnderlying.contract_for): the nearest expiry AFTER today.
 
 ATM workers select this via the `_entry_expiry()` hook, which returns None
 (= the resolver's next-next default) unless a subclass overrides it.
@@ -250,6 +257,8 @@ CLASS HIERARCHY OVERVIEW
         +-- Delta20HedgedSpreadWorker  (dual-side hedged spread, Greeks-driven)
         +-- LongStrangleWorker         (time-based two-leg BUY OTM1 CE+PE, momentum re-entry)
         +-- ShortStraddleVWAPWorker    (two-leg SELL ATM CE+PE below their own VWAP, unhedged)
+        +-- BTSTWorker                 (OPTIONAL opt-in: holds weekly options overnight)
+        +-- EMASwingWorker             (OPTIONAL opt-in: holds futures for days, paper only)
 
 The split is intentional: the core ATM workers, TradingBot ports, and optional
 ATM agents share an `enter_position` / `exit_position` flow, so it is hosted on
@@ -286,6 +295,7 @@ lives in a package whose modules only ever import "downwards", in this order
     trading_runtime/workers/strangle.py    the Long Strangle worker
     trading_runtime/workers/straddle.py    the Short Straddle VWAP worker
     trading_runtime/workers/btst.py        the overnight BTST worker
+    trading_runtime/workers/ema_swing.py   the multi-day EMA Swing futures worker
     trading_runtime/runner/live.py         the live-trading gates
                                       (`_live_config_errors`, startup arming,
                                       dashboard live/paper requests)
@@ -327,6 +337,7 @@ from trading_runtime.runner.supervisor import *  # noqa: F403
 from trading_runtime.workers.atm import *  # noqa: F403
 from trading_runtime.workers.base import *  # noqa: F403
 from trading_runtime.workers.btst import *  # noqa: F403
+from trading_runtime.workers.ema_swing import *  # noqa: F403
 from trading_runtime.workers.hedged import *  # noqa: F403
 from trading_runtime.workers.signal_gen import *  # noqa: F403
 from trading_runtime.workers.straddle import *  # noqa: F403

@@ -74,6 +74,7 @@ from dependencies.broker_contract import ExecutionClient, OrderResult, OrderStat
 from dependencies.dashboard_server import DashboardEventSink, DashboardServer, LiveToggleRoute, start_dashboard
 from dependencies.dhan_access_token import resolve_dhan_client_code
 from dependencies.execution_ledger import ExecutionLedger, LegSpec, LiveLegState, OrderAttemptHandle, OrderIntent
+from dependencies.futures_contracts import FutureContract, FuturesUnderlying, load_futures
 from dependencies.live_mode_control import (
     STATUS_APPLIED,
     STATUS_REFUSED,
@@ -89,6 +90,7 @@ from dependencies.market_data_health import (
     complete_minute_bucket_mask,
     newest_completed_minute_timestamp,
     stable_official_minutes,
+    undo_price_rounding,
     validate_ohlc_frame,
 )
 from dependencies.next_open_entry import PendingNextOpenEntry
@@ -110,6 +112,7 @@ from dependencies.session_state import (
     serialize_position,
 )
 from dependencies.startup_exposure import StartupExposureAudit, audit_startup_exposure
+from dependencies.swing_book import SwingPosition, load_swing_book, save_swing_book
 from dependencies.tick_bar_builder import (
     SEGMENT_NAME_TO_FEED_CODE,
     SESSION_END,
@@ -1597,6 +1600,51 @@ BTST_CARRY_REASONS = frozenset(
         "MARKET_DATA_UNHEALTHY",
     }
 )
+
+
+# =============================================================================
+# EMA SWING FUTURES (optional, opt-in; PAPER only; holds positions for DAYS)
+# =============================================================================
+# Strategy in one paragraph (the exact rule and a worked example are in
+# signal_generators/ema_swing_signal_generator.py):
+#   On 15-minute candles, buy a future when EMA 8 crosses above EMA 9 while
+#   8 > 9 > 20 > 21 > 200 and RSI is above 60; sell short on the mirror image. Leave at
+#   the Bollinger band (stop), at six times the risk (target), or when the order of the
+#   averages breaks. It follows several instruments, one position each.
+#
+# Built only when EMA_SWING_ENABLED=true, like BTST, because it keeps trades overnight.
+# It can never trade live: the order path knows only options (docs/adr/0029).
+EMA_SWING_LOGIC = load_module("master_ema_swing", SIGNAL_GEN_DIR / "ema_swing_signal_generator.py")
+EMA_SWING_LOTS = _scaled_int("EMA_SWING", "EMA_SWING_LOTS", 1)
+# Loss limit over ALL instruments: today's closed trades plus the open ones since their
+# entry. The default is the rule sheet's own reserve for losses, Rs 1.3 lakh.
+EMA_SWING_MAX_LOSS = _scaled_float("EMA_SWING", "EMA_SWING_MAX_LOSS", 130000.0)
+# Names as NSE writes them, separated by commas. Duplicates and blanks are ignored.
+EMA_SWING_INSTRUMENTS = tuple(
+    dict.fromkeys(
+        name.strip().upper()
+        for name in _env_str(
+            "EMA_SWING_INSTRUMENTS",
+            "NIFTY,BANKNIFTY,SENSEX,RELIANCE,HDFCBANK,ICICIBANK,INFY,TCS,BHARTIARTL,ITC,LT,SBIN,AXISBANK",
+        ).split(",")
+        if name.strip()
+    )
+)
+EMA_SWING_CONFIG = EMA_SWING_LOGIC.EMASwingConfig(
+    long_enabled=_env_bool("EMA_SWING_LONG_ENABLED", True),
+    short_enabled=_env_bool("EMA_SWING_SHORT_ENABLED", True),
+)
+# Where the open trades are remembered. A relative path starts at the repository root.
+EMA_SWING_BOOK_FILE = _env_str("EMA_SWING_BOOK_FILE", "dependencies/ema_swing_book.json")
+# The same list as BTST: a normal end of day, Ctrl+C or a crash keeps the trades. The
+# loss limit is not on it, and neither is any reason added later, so those close them.
+EMA_SWING_CARRY_REASONS = BTST_CARRY_REASONS
+# Fixed on purpose (not .env settings).
+EMA_SWING_HISTORY_DAYS = 89  # Dhan answers at most 90 days per request, today included
+EMA_SWING_REQUESTS_PER_POLL = 2  # thirteen instruments are done in about 15 seconds
+EMA_SWING_RETRY_SECONDS = 10.0
+EMA_SWING_ENTRY_MAX_AGE_SECONDS = 180.0  # an older candle may close a trade, never open one
+EMA_SWING_MAX_OVERNIGHT_JUMP = 0.20
 
 
 def _btst_book_path() -> Path:

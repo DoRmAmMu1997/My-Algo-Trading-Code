@@ -96,6 +96,28 @@ def _as_aware_ist(value: Any) -> datetime:
     return timestamp.to_pydatetime()
 
 
+def undo_price_rounding(frame: pd.DataFrame) -> pd.DataFrame:
+    """Repair highs and lows that Dhan rounded to the wrong side of the open or close.
+
+    Dhan stores highs and lows with less precision than opens and closes. Above about
+    65,536 points, where only Sensex trades today, that can turn a close of 73785.58 that
+    was also the high into a high of 73785.578125: a candle whose high lies below its own
+    close. About one Sensex candle in 800 looked like that in spring 2024.
+
+    A difference below one paisa cannot be a price, so the high or low is moved onto the
+    open or close it missed. Anything larger stays as it is, for the checks that follow.
+    Only histories use this; the live feed's own validation is as strict as before.
+    """
+
+    top, bottom = frame[["open", "close"]].max(axis=1), frame[["open", "close"]].min(axis=1)
+    one_paisa = 0.01
+    high, low = frame["high"], frame["low"]
+    return frame.assign(
+        high=high.mask((high < top) & (top - high < one_paisa), top),
+        low=low.mask((low > bottom) & (low - bottom < one_paisa), bottom),
+    )
+
+
 def validate_ohlc_frame(
     frame: pd.DataFrame,
     *,
