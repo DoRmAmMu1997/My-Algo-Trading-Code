@@ -172,7 +172,9 @@ worker flattens exactly as before.
   | 15:15 | 901 | Rs 2,86,436 | 1.21 | Rs 68,712 |
   | 15:29 | 909 | Rs 2,78,721 | 1.20 | Rs 69,870 |
 
-  The earlier cutoff was not worse on any of the four measures.
+  The earlier cutoff was not worse on any of the four measures. (These runs used 0.1% STT.
+  With the 0.15% in force since April 2026 both rows are about Rs 2,900 lower, and the
+  comparison is unchanged.)
 * **`BTST_MAX_LOSS` counts only legs opened today** (their realised plus open
   P&L). A carried leg follows its own stop and the 09:25 exit, so an overnight
   gap cannot cancel that morning's 09:20 scan.
@@ -290,3 +292,7 @@ Neighbouring levels on the plateau differ by up to Rs 50k, mostly from a few
 point inside the plateau rather than as a precise optimum. Every stop level
 shows the same fade in 2025-26 (between -Rs 23k and +Rs 15k a year), so the stop
 level does not restore the edge.
+
+These figures used 0.1% STT. The rate has been 0.15% since April 2026, which takes about
+Rs 2,900 off every stop level and changes neither their order nor this choice. The corrected
+table is in the [backtest README](../../backtest_files/README.md#btst-buy-today-sell-tomorrow).
