@@ -410,6 +410,8 @@ class _LiveGateWorker:
         # Starting true makes the test prove that the startup helper first
         # clears stale state rather than relying on constructor defaults.
         self.live_trading = True
+        # Like every normal strategy: it has a live order path.
+        self.paper_only = False
         self.lots = 1
         self.max_loss = 5500.0
         self.trading_start_hour = 9

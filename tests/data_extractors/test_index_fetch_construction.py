@@ -335,6 +335,23 @@ def test_every_shape_of_impossible_candle_is_caught():
     assert len(fetcher.drop_impossible_candles(crossed)) == 1999
 
 
+def test_sensex_rounding_is_repaired_not_counted_as_faulty():
+    """A real refusal: 30 of 21,375 Sensex candles, 27 of them off by less than a paisa."""
+
+    frame = _minute_candles(3)
+    frame[["open", "high", "low", "close"]] = [
+        [73771.31, 73785.578125, 73754.12, 73785.58],  # high below its own close
+        [73850.04, 73857.88, 73816.890625, 73816.89],  # low above its own close
+        [74899.64, 74838.07, 74714.03, 74766.80],  # truly faulty: 61 points, left alone
+    ]
+
+    repaired = fetcher.undo_price_rounding(frame)
+
+    assert repaired["high"].tolist() == [73785.58, 73857.88, 74838.07]
+    assert repaired["low"].tolist() == [73754.12, 73816.89, 74714.03]
+    assert repaired[["open", "close"]].equals(frame[["open", "close"]])
+
+
 def test_a_clean_chunk_is_passed_through_untouched():
     frame = _minute_candles(50)
 

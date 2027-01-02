@@ -490,6 +490,18 @@ class TestNormalizeDhanResponse(unittest.TestCase):
         with self.assertRaises(master_file.MarketDataValidationError):
             master_file.normalize_dhan_intraday_response(answer(3), drop_impossible=True)
 
+    def test_rounding_in_a_long_history_is_repaired_instead_of_refusing_it(self):
+        """Without this, EMA Swing could never load Sensex: too many candles looked impossible."""
+        resp = self._make_dict_resp(2_000)
+        for i in range(10):
+            resp["data"]["high"][i] = resp["data"]["close"][i] - 0.002
+            resp["data"]["open"][i] = resp["data"]["close"][i]
+        out = master_file.normalize_dhan_intraday_response(resp, drop_impossible=True)
+        self.assertEqual(len(out), 2_000)
+        self.assertEqual(out["high"].iloc[3], out["close"].iloc[3])
+        with self.assertRaises(master_file.MarketDataValidationError):  # the live feed stays strict
+            master_file.normalize_dhan_intraday_response(resp)
+
     def test_normalize_rejects_mixed_epoch_units(self):
         """One millisecond value among second epochs cannot corrupt the whole timeline."""
         resp = self._make_dict_resp(master_file.MIN_BARS + 1)

@@ -14,6 +14,7 @@ A signal generator receives price candles (open, high, low, close) from the runn
 - Codex: Built the independent, opt-in **CPR Codex AI Agent** (`cpr_ai_agent/`) — a five-minute SRSI/VWAP worker whose host owns every mechanical risk and execution gate
 - Claude Opus 5.5: Replaced that agent's playbook with the **Trend-Day Rider** (`cpr_ai_agent/cpr_ai_trend_day.py`), chosen from a five-year study on real weekly option premiums (see `docs/adr/0019`)
 - Claude Opus 5.5: Built **CPR Algo 4** (`cpr_strategy/cpr_algo4_signal_generator.py`) and the **BTST** engine (`btst_option_buying/`)
+- Claude Opus 5.6: Built **Short Straddle VWAP** (`short_straddle_vwap_signal_generator.py`) and **EMA Swing** (`ema_swing_signal_generator.py`)
 
 # Where each generator is used
 | File | Shape | Used by |
@@ -25,7 +26,8 @@ A signal generator receives price candles (open, high, low, close) from the runn
 | `cpr_strategy/cpr_algo3_signal_generator.py` | Multi-instrument CPR Algo 3 (spot + ITM CE + ITM PE); takes three frames, returns a `CPRDecision` | front-test master — the `CPRAlgo3StrategyWorker` fetches the ITM CE/PE feeds on demand |
 | `cpr_strategy/cpr_algo4_signal_generator.py` | Deterministic "Intraday SRSI VWAP" engine: 09:25 day type (SIDEWAYS -> Stochastic RSI, TRENDING -> VWAP pullbacks), fed every completed 5-min bar, plus a pure `check_intrabar_exit` | front-test master (`CPRAlgo4StrategyWorker`) and `cpr_algo4_backtest.py`, which drive the same engine |
 | `cpr_ai_agent/` | Trend-Day Rider: the deterministic candidate gate (`cpr_ai_trend_day.py`), frozen five-minute context, four no-argument tools, Codex accept/veto, and host-owned risk/execution policy | independently opt-in `CPRAIWorker` in the front-test master; `cpr_ai_trend_day_backtest.py` replays the same gate |
-| `btst_option_buying/btst_option_buying_signal_generator.py` | BTST engine: picks the option at 09:20, then the breakout entry, the stop and the next-day 09:25 exit | BTST backtest + the opt-in `BTSTWorker`, the only worker that holds positions overnight |
+| `btst_option_buying/btst_option_buying_signal_generator.py` | BTST engine: picks the option at 09:20, then the breakout entry, the stop and the next-day 09:25 exit | BTST backtest + the opt-in `BTSTWorker`, which holds positions overnight |
+| `ema_swing_signal_generator.py` | EMA Swing: builds 15-minute candles, then answers ENTER, EXIT or HOLD; also sets the stop and target | EMA Swing backtest + the opt-in `EMASwingWorker` (futures, paper only) |
 | `opening_strike_pcr_vwap_atr_signal_generator.py` | Opening-strike put/call ratio with VWAP and ATR stops | Opening Strike backtest + front-test master |
 | `subhamoy_strategies/goldmine_strategy_logic.py` | Stateful Goldmine pullback/engulfing engine | Goldmine backtest + front-test master |
 | `subhamoy_strategies/money_machine_strategy_logic.py` | Stateful Money Machine compression/Hulk engine | Money Machine backtest + front-test master |
@@ -137,6 +139,9 @@ Two core workers have no file here: **Long Strangle** and **Delta-0.2** act on t
 
 # Short Straddle VWAP (`short_straddle_vwap_signal_generator.py`)
 The one generator that reads **option** candles instead of NIFTY candles. It adds the ATM call and put into one price, compares each 5-minute close with that pair's volume-weighted average since 09:15, and answers ENTER (sell both), EXIT (buy both back) or HOLD. The live worker (`trading_runtime/workers/straddle.py`) and the backtest call the same two functions. Settings start with `SHORT_STRADDLE_`. Both legs are sold without a hedge, so read [ADR-0026](../docs/adr/0026_unhedged_short_straddle.md) before switching it to live.
+
+# EMA Swing (`ema_swing_signal_generator.py`)
+A swing rule for index and share futures on 15-minute candles. It buys when EMA 8 crosses above EMA 9 while all five averages are in order (8 > 9 > 20 > 21 > 200), the close is above EMA 200 and RSI is above 60; it sells short on the mirror image. The stop is the Bollinger band of the entry candle, the target is six times that distance, and the trade also ends when the averages fall out of order. Trades can last for days. The live worker (`trading_runtime/workers/ema_swing.py`) and the backtest call the same functions. Settings start with `EMA_SWING_`. It runs on paper only; see [ADR-0029](../docs/adr/0029_ema_swing_futures_on_paper.md).
 
 # `renko_strategy_logic.py` vs `renko_strategy_logic_9_21.py`
 - `renko_strategy_logic.py` — original 5/21/44 EMA variant.

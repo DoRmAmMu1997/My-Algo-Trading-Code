@@ -48,7 +48,8 @@ OHLC_COLUMNS = ["timestamp", "open", "high", "low", "close"]
 
 # dhanhq 2.2.0 marketfeed exchange-segment codes <-> the segment strings used
 # throughout the runner and the instrument master.
-SEGMENT_CODE_TO_NAME = {0: "IDX_I", 2: "NSE_FNO", 8: "BSE_FNO"}
+# NSE_EQ carries share prices, which only the EMA Swing worker follows.
+SEGMENT_CODE_TO_NAME = {0: "IDX_I", 1: "NSE_EQ", 2: "NSE_FNO", 8: "BSE_FNO"}
 SEGMENT_NAME_TO_FEED_CODE = {name: code for code, name in SEGMENT_CODE_TO_NAME.items()}
 
 # NSE cash session bounds.  Bars may only exist for minutes in

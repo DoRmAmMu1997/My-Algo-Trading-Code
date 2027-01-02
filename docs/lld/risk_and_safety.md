@@ -45,6 +45,10 @@ The mirror-image gate for paper is deliberately *asymmetric*:
 | **Live** | `LIVE_TRADING_ENABLED` (required) | `<PREFIX>_LIVE_TRADING` (required) | off |
 | **Virtual/paper** | *none by design* | `<PREFIX>_VIRTUAL_TRADING` | on |
 
+A worker with `paper_only = True` (today only EMA Swing) has no live order path. Its live
+setting is ignored with a warning, and the dashboard button refuses it. It is deliberately
+**not** reported as a configuration error: one such error keeps every strategy on paper.
+
 There is no global paper switch because "run everything" is the safe default for
 paper and "run nothing live" is the safe default for live. One flag can never be
 enough to risk money; one flag is enough to silence a strategy.

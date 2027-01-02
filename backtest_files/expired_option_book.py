@@ -386,7 +386,7 @@ class OptionBook:
 # Indian option trading costs (current NSE/SEBI rates, applied to every year
 # alike so the years compare like-for-like)
 # ---------------------------------------------------------------------------
-STT_SELL = 0.001  # Securities Transaction Tax: 0.1% of the SELL premium only
+STT_SELL = 0.0015  # Securities Transaction Tax: 0.15% of the SELL premium only (0.1% before April 2026)
 EXCHANGE_TXN = 0.0003503  # NSE transaction charge on premium turnover (buy + sell)
 SEBI_FEE = 10 / 1e7  # SEBI turnover fee: Rs 10 per crore
 STAMP_BUY = 0.00003  # stamp duty: 0.003% of the BUY side only
@@ -401,8 +401,8 @@ def round_trip_costs(buy_price: float, sell_price: float, qty: int, brokerage: f
     ``brokerage`` is rupees per ORDER -- a round trip is two orders.
 
     Example: buy 65 units at 100, sell at 120, Rs 20 per order ->
-    brokerage 40 + exchange (14,300 x 0.035%) + STT (7,800 x 0.1%) + stamp
-    (6,500 x 0.003%) + GST on the first two -- about Rs 59 in all.
+    brokerage 40 + exchange (14,300 x 0.035%) + STT (7,800 x 0.15%) + stamp
+    (6,500 x 0.003%) + GST on the first two -- about Rs 65 in all.
     """
 
     buy_value, sell_value = buy_price * qty, sell_price * qty

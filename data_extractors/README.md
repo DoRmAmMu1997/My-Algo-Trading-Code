@@ -2,7 +2,7 @@
 
 These scripts download market history from DhanHQ for the backtests. There are two kinds:
 
-- **Index candles:** 1-minute open/high/low/close for NIFTY, BANKNIFTY or FINNIFTY, up to five years back.
+- **Index and share candles:** 1-minute open/high/low/close for NIFTY, BANKNIFTY, FINNIFTY, SENSEX or NSE shares, up to five years back.
 - **Expired options:** 1-minute history of NIFTY weekly options that have already expired, with premium, volume, open interest and implied volatility.
 
 # Files in this folder
@@ -12,10 +12,12 @@ These scripts download market history from DhanHQ for the backtests. There are t
 | `nifty_1m_5y_data_fetch_dhan.py` | NIFTY index candles (security id 13) |
 | `banknifty_1m_5y_data_fetch_dhan.py` | BANKNIFTY index candles (security id 25) |
 | `finnifty_1m_5y_data_fetch_dhan.py` | FINNIFTY index candles (security id 27) |
-| `index_1m_5y_data_fetch_dhan_common.py` | Shared code for the three scripts above; not run directly |
+| `sensex_1m_5y_data_fetch_dhan.py` | SENSEX index candles (security id 51, a BSE index) |
+| `nse_stock_1m_5y_data_fetch_dhan.py` | Candles of NSE shares; finds their ids in Dhan's instrument list |
+| `index_1m_5y_data_fetch_dhan_common.py` | Shared code for the five scripts above; not run directly |
 | `nifty_expired_options_fetch_dhan.py` | Expired NIFTY weekly options |
 | `expired_options_fetch_dhan_common.py` | Shared code for expired options; not run directly |
-| `expiry_calendar.py` | Works out the weekly expiry dates, because Dhan does not return them |
+| `expiry_calendar.py` | Works out weekly option expiries and monthly futures expiries, because Dhan does not return them |
 
 # Credentials
 
@@ -31,7 +33,9 @@ python algo.py fetch-data --index nifty
 
 The defaults fetch five years. Change them with `--lookback`, `--start-date`, `--end-date`, `--interval`, `--output` or `--chunk-days`; `--help` lists everything. Each script also runs on its own, for example `python data_extractors/nifty_1m_5y_data_fetch_dhan.py`.
 
-**Where it goes:** `backtest_outputs/<index>_renko_futures_5y_1min_data.csv`, the file the backtests read by default.
+**Where it goes:** `backtest_outputs/<index>_renko_futures_5y_1min_data.csv`, the file the backtests read by default. SENSEX and shares go to `backtest_outputs/<name>_5y_1min_data.csv`.
+
+**Shares:** `python algo.py fetch-data --index stocks` fetches the ten that EMA Swing follows, one after another. Pick others with `--symbols RELIANCE,TCS`.
 
 **If it stops halfway,** run the same command again. A five-year pull is around 21 requests over about ten minutes; every finished chunk is saved, and progress is kept in `<output>.manifest.json`. It continues only if the start date, interval, chunk size, security id and segment are the same as before. Otherwise it starts over, because progress from a different run would leave gaps. `--no-resume` ignores saved progress and replaces the file in one step at the end.
 

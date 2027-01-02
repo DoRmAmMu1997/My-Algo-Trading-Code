@@ -54,6 +54,7 @@ if TYPE_CHECKING:
         MARKET_SESSION_END,
         MARKET_SESSION_START,
         MarketDataValidationError,
+        undo_price_rounding,
         validate_ohlc_frame,
     )
 else:
@@ -62,6 +63,7 @@ else:
         MARKET_SESSION_END,
         MARKET_SESSION_START,
         MarketDataValidationError,
+        undo_price_rounding,
         validate_ohlc_frame,
     )
 
@@ -355,7 +357,7 @@ def normalize_response_data(data, *, instrument_type: str = "") -> pd.DataFrame:
     # older window returns, and validating them first would either pass junk
     # through (they are minute-aligned) or fail the chunk on rows nobody wants.
     out = clip_to_session(out)
-    out = drop_impossible_candles(out)
+    out = drop_impossible_candles(undo_price_rounding(out))
     if out.empty:
         return out
     out = validate_ohlc_frame(out)

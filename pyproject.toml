@@ -81,6 +81,8 @@ files = [
     "data_extractors/nifty_1m_5y_data_fetch_dhan.py",
     "data_extractors/banknifty_1m_5y_data_fetch_dhan.py",
     "data_extractors/finnifty_1m_5y_data_fetch_dhan.py",
+    "data_extractors/sensex_1m_5y_data_fetch_dhan.py",
+    "data_extractors/nse_stock_1m_5y_data_fetch_dhan.py",
     # The expired-options extractor, typed from the start.
     "data_extractors/expiry_calendar.py",
     "data_extractors/expired_options_fetch_dhan_common.py",
@@ -89,6 +91,9 @@ files = [
     "dependencies/broker_contract.py",
     "dependencies/check_env_config.py",
     "dependencies/overnight_book.py",
+    # The EMA Swing strategy's contract lookup and its multi-day position file.
+    "dependencies/futures_contracts.py",
+    "dependencies/swing_book.py",
     # The read-only monitoring dashboard. Typed from the start; the pure half
     # carries a 90% coverage budget in scripts/check_coverage_thresholds.py.
     "dependencies/dashboard_snapshot.py",
@@ -174,6 +179,7 @@ files = [
     "signal_generators/btst_option_buying/btst_option_buying_signal_generator.py",
     # The unhedged short straddle rule (pure), typed from the start.
     "signal_generators/short_straddle_vwap_signal_generator.py",
+    "signal_generators/ema_swing_signal_generator.py",
     "signal_generators/subhamoy_strategies/goldmine_signal_generator.py",
     "signal_generators/subhamoy_strategies/money_machine_signal_generator.py",
     "signal_generators/cpr_ai_agent/cpr_ai_agent.py",

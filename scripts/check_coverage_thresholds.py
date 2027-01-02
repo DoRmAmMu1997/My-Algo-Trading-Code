@@ -64,6 +64,9 @@ SAFETY_THRESHOLDS = {
     # feeds it are execution-safety code.
     "dependencies/position_group_monitor.py": 90.0,
     "dependencies/position_groups.py": 90.0,
+    # The only memory of trades that stay open for days (docs/adr/0029): a defect here
+    # forgets a position or brings a closed one back.
+    "dependencies/swing_book.py": 90.0,
 }
 
 # EVERY live execution adapter belongs in this dict. A broker added without a

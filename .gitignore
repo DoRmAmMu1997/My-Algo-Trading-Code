@@ -42,6 +42,8 @@ Backtest Outputs/
 [Dd]ependencies/btst_overnight_book.json*
 # ...and its timestamped .recovery archives.
 [Dd]ependencies/btst_overnight_book*.json
+# EMA Swing's open trades (plus the .tmp and .previous copies).
+[Dd]ependencies/ema_swing_book*.json*
 
 # IDE / OS
 .vscode/

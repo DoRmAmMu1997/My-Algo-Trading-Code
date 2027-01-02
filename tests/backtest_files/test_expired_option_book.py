@@ -118,12 +118,12 @@ def test_load_option_frame_rekeys_relative_files_by_contract(tmp_path):
 def test_round_trip_costs_charge_stt_on_the_sell_and_stamp_on_the_buy():
     """The cost formula: two orders' brokerage, exchange + SEBI on turnover, STT on the sell, stamp on the buy, GST."""
 
-    # Rs 20 x 2 orders, + 18% GST on brokerage/exchange/SEBI, + STT 0.1% of the
+    # Rs 20 x 2 orders, + 18% GST on brokerage/exchange/SEBI, + STT 0.15% of the
     # sell value, + stamp 0.003% of the buy value.
     cost = round_trip_costs(100.0, 120.0, 65, 20.0)
     turnover = (100.0 + 120.0) * 65
     expected = (40 + turnover * 0.0003503 + turnover * 1e-6
-                + 120.0 * 65 * 0.001 + 100.0 * 65 * 0.00003
+                + 120.0 * 65 * 0.0015 + 100.0 * 65 * 0.00003
                 + 0.18 * (40 + turnover * 0.0003503 + turnover * 1e-6))
     assert cost == pytest.approx(expected)
 

@@ -166,7 +166,8 @@ silently affect order placement, or vice versa.
  │  │    ├─ Delta20HedgedSpreadWorker  (4-leg spread)                        │  │
  │  │    ├─ LongStrangleWorker         (dual-leg OTM basket)                 │  │
  │  │    ├─ ShortStraddleVWAPWorker    (sells ATM CE + PE, unhedged)         │  │
- │  │    └─ BTSTWorker                 (optional, holds overnight)           │  │
+ │  │    ├─ BTSTWorker                 (optional, holds overnight)           │  │
+ │  │    └─ EMASwingWorker             (optional, futures for days, paper)   │  │
  │  └───────────────┬─────────────────────────────────┬──────────────────────┘  │
  │                  │ enter_position/exit_position    │ event dicts             │
  │                  ▼                                 ▼                         │

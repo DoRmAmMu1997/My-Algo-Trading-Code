@@ -54,6 +54,31 @@ WEEKLY_EXPIRY_WEEKDAY_RULES: tuple[tuple[date, int], ...] = (
 )
 
 
+# The same kind of table for MONTHLY contracts, which is what futures are. An
+# instrument without its own row follows NSE's rule, shared by NIFTY and all shares.
+# The exchanges moved these days several times:
+#   - BANKNIFTY: Wednesday from March 2024, back to Thursday in January 2025.
+#   - SENSEX (BSE): Friday after its May 2023 relaunch, Tuesday from January 2025,
+#     Thursday from September 2025, when NSE moved to Tuesday.
+# Taken from broker bulletins about the exchange circulars, not from the circulars
+# themselves. A day's error here would only move a contract's last day by one.
+MONTHLY_EXPIRY_WEEKDAY_RULES: dict[str, tuple[tuple[date, int], ...]] = {
+    "": ((date(2000, 1, 1), 3), (date(2025, 9, 1), 1)),
+    "BANKNIFTY": (
+        (date(2000, 1, 1), 3),
+        (date(2024, 3, 1), 2),
+        (date(2025, 1, 1), 3),
+        (date(2025, 9, 1), 1),
+    ),
+    "SENSEX": (
+        (date(2000, 1, 1), 3),
+        (date(2023, 5, 15), 4),
+        (date(2025, 1, 1), 1),
+        (date(2025, 9, 1), 3),
+    ),
+}
+
+
 class ExpiryCalendarError(ValueError):
     """Raised when a calendar cannot be derived from the trading days given."""
 
@@ -152,6 +177,38 @@ def weekly_expiry_dates(
     # holidays spans an expiry. Real contracts cannot share an expiry date, so
     # collapse the duplicate rather than emit an impossible calendar.
     return sorted(set(expiries))
+
+
+def monthly_expiry_dates(trading_days: Iterable[date], instrument: str = "") -> list[date]:
+    """
+    Every monthly futures expiry from the first trading day to two months past the last.
+
+    A month's expiry is its LAST nominal weekday (the last Tuesday, say), moved back to
+    the previous trading day when that one is a holiday.
+
+    Unlike `weekly_expiry_dates`, this also answers for months that are not over yet: a
+    trade opened today needs to know when its contract will end. Future holidays are
+    unknown, so those dates are the nominal ones and can turn out a day late.
+    """
+    days = sorted(set(trading_days))
+    if not days:
+        return []
+    rules = MONTHLY_EXPIRY_WEEKDAY_RULES.get(instrument.upper(), MONTHLY_EXPIRY_WEEKDAY_RULES[""])
+    expiries: list[date] = []
+    year, month = days[0].year, days[0].month
+    while (year, month) <= ((days[-1] + timedelta(days=62)).year, (days[-1] + timedelta(days=62)).month):
+        following = date(year + month // 12, month % 12 + 1, 1)
+        last_day = following - timedelta(days=1)
+        weekday = nominal_expiry_weekday(last_day, rules)
+        nominal = last_day - timedelta(days=(last_day.weekday() - weekday) % 7)
+        if nominal <= days[-1]:
+            position = bisect.bisect_right(days, nominal)
+            if position:
+                expiries.append(days[position - 1])
+        else:
+            expiries.append(nominal)
+        year, month = following.year, following.month
+    return expiries
 
 
 def build_expiry_map(

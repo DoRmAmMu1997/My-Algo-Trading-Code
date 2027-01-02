@@ -100,7 +100,7 @@ otherwise the worker waits and asks again.
   for it. Those losses are booked and count towards the limit, but the account
   should be funded for the full straddle before the live switch is turned on.
 * **It should stay on paper as it stands.** From November 2021 to December 2026 it
-  made Rs 4,59,628 per lot before costs and lost Rs 6,96,843 after them. It trades
+  made Rs 4,59,628 per lot before costs and lost Rs 7,27,940 after them. It trades
   3.5 times a day with four orders per round trip, and brokerage and taxes alone
   exceed what the rule earns. See the
   [backtest results](../../backtest_files/README.md#short-straddle-vwap).

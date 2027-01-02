@@ -255,3 +255,38 @@ def test_expiry_index_must_be_one_based():
     days = weekdays(date(2025, 1, 1), 30)
     with pytest.raises(calendar.ExpiryCalendarError, match="1-based"):
         calendar.build_expiry_map(days, expiry_index=0)
+
+
+# ---------------------------------------------------------------- monthly futures
+def _weekdays(start: date, end: date, holidays: set[date] = frozenset()) -> list[date]:
+    """Every Monday-to-Friday between two dates, without the holidays."""
+
+    days = (start + timedelta(days=i) for i in range((end - start).days + 1))
+    return [day for day in days if day.weekday() < 5 and day not in holidays]
+
+
+def test_monthly_expiry_is_the_last_nominal_weekday_or_the_session_before():
+    from expiry_calendar import monthly_expiry_dates
+
+    # 26 January 2027, a Tuesday, is Republic Day; Dhan's list shows the 25th.
+    days = _weekdays(date(2026, 12, 1), date(2027, 1, 29), {date(2027, 1, 26)})
+    expiries = monthly_expiry_dates(days, "NIFTY")
+    assert expiries[:2] == [date(2026, 12, 29), date(2027, 1, 25)]
+    # Months that are not over yet get their nominal date, as the same list shows.
+    assert expiries[2:4] == [date(2027, 2, 23), date(2027, 3, 30)]
+
+
+def test_monthly_expiry_days_follow_each_exchanges_changes():
+    from expiry_calendar import monthly_expiry_dates
+
+    days = _weekdays(date(2023, 1, 2), date(2025, 12, 31))
+
+    def weekday(instrument: str, year: int, month: int) -> int:
+        """Weekday (Monday = 0) of one month's expiry."""
+
+        return next(d for d in monthly_expiry_dates(days, instrument) if (d.year, d.month) == (year, month)).weekday()
+
+    assert [weekday("RELIANCE", y, m) for y, m in ((2023, 2), (2025, 8), (2025, 9))] == [3, 3, 1]
+    assert [weekday("BANKNIFTY", y, m) for y, m in ((2024, 2), (2024, 3), (2025, 1), (2025, 9))] == [3, 2, 3, 1]
+    assert [weekday("SENSEX", y, m) for y, m in ((2023, 2), (2024, 6), (2025, 2), (2025, 10))] == [3, 4, 1, 3]
+    assert monthly_expiry_dates([], "NIFTY") == []

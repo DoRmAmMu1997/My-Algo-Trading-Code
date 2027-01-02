@@ -485,6 +485,8 @@ _PNL_SHEET_ROW_LABELS = {
     # Optional BTST worker. The operator adds a row with exactly this label to
     # the live Sheet; without it BTST's P&L is simply not written there.
     "BTST": "BTST Strategy",
+    # Optional EMA Swing worker: one row for all its instruments, closed trades only.
+    "EMASwing": "EMA Swing Futures Strategy",
     # Optional SL Hunting agent; this label is mapped only when the agent runs.
     "SL Hunting AI": "SL Hunting AI Agent Strategy",
 }

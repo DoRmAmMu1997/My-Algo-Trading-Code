@@ -53,7 +53,8 @@ threading.Thread
      ├─ Delta20HedgedSpreadWorker      4-leg hedged spread
      ├─ LongStrangleWorker             time-based dual-leg OTM1 CE+PE buy
      ├─ ShortStraddleVWAPWorker        sells ATM CE+PE below their own VWAP, unhedged (ADR-0026)
-     └─ BTSTWorker                     optional, holds overnight (ADR-0024)
+     ├─ BTSTWorker                     optional, holds overnight (ADR-0024)
+     └─ EMASwingWorker                 optional, futures held for days, paper only (ADR-0029)
 ```
 
 `SLHuntingAIWorker` is defined only when its optional dependencies imported
@@ -213,6 +214,31 @@ A late candle may still close a trade but never opens one. The order outcomes, a
 why a single leg is never kept, are in
 [ADR-0026](../adr/0026_unhedged_short_straddle.md).
 
+### 6.2 EMA Swing
+
+One worker, one slot per instrument. A slot holds the earlier days' candles and at most
+one trade. The whole cycle runs inside `poll_safety_checks`, like BTST's:
+
+```
+every 2 s, market open  -> check each open trade: contract's last day, stop, target
+once a day              -> load 89 days of candles per instrument
+09:15                   -> decide the two candles that closed after yesterday's stop
+every 15 minutes        -> wait for the official last minute, then decide that candle
+anything changed        -> save the swing book, then announce it
+```
+
+At most two candle requests go out per poll, so 13 instruments need about 14 seconds.
+An error in one instrument is logged and retried after 10 seconds; the others carry on.
+
+| Situation | What happens |
+|---|---|
+| A flat slot sees a candle more than 3 minutes late | The candle is skipped. A late signal is not worth its price. |
+| An open trade missed candles during an outage | Every missed candle is looked at, and the first broken pattern closes the trade. |
+| The contract expired while the runner was off | The trade is closed at the index or share price, which is what it was settled at. |
+| An instrument was removed from the settings | Its open trade is still managed to the end. |
+| The book cannot be read | No new trades, and the file is left alone. |
+| The book cannot be written | One alert, a retry on every poll, and no carrying of unsaved trades past 15:15. |
+
 ---
 
 ## 7. Coexistence
@@ -238,6 +264,8 @@ can never take the same signal twice. See [`regime_adaptive.md`](regime_adaptive
 | `tests/signal_generators/test_deterministic_strategy_safety.py` | Shared safety properties across the deterministic strategies |
 | `tests/signal_generators/test_trading_bot_ports.py` | The 13 ported signal modules |
 | `tests/signal_generators/test_short_straddle_vwap_signal_generator.py` | The straddle's VWAP and its entry/exit rule |
+| `tests/signal_generators/test_ema_swing_signal_generator.py` | EMA Swing's entry, exit, stop and target, and that no value looks ahead |
+| `tests/trading_runtime/workers/test_runtime_worker_ema_swing.py` | EMA Swing overnight, at expiry and after a restart; also that it makes the same trades as its backtest |
 | `tests/signal_generators/test_renko_bounds.py` | Renko brick bounds |
 | `tests/signal_generators/test_renko_9_21_rules.py` | Renko brick size and entry rules |
 | `tests/signal_generators/cpr_strategy/`, `subhamoy_strategies/` | Per-family signal logic |

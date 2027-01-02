@@ -68,9 +68,13 @@ the trades of this backtest.
 | Setup | Days it never had 60 bricks | Trades | Spot points | Net with option prices (₹) | PF |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | Old rules: `12.5`, pullback ON, 7 days of candles | 0% | 7,564 | +2,435 | −11,21,619 | 0.78 |
-| `30.0`, fresh only, 7 days of candles | 63% | 866 | +1,610 | −2,60,538 | 0.78 |
-| **`30.0`, fresh only, 40 days of candles (live)** | **0%** | **1,967** | **+10,715** | **−1,00,075** | **0.96** |
-| Same + ORB 15m | 0% | 1,264 | +8,775 | −1,14,578 | 0.92 |
+| `30.0`, fresh only, 7 days of candles | 63% | 865 | +1,676 | −2,76,533 | 0.77 |
+| **`30.0`, fresh only, 40 days of candles (live)** | **0%** | **1,966** | **+10,859** | **−1,25,797** | **0.95** |
+| Same + ORB 15m | 0% | 1,264 | +8,803 | −1,29,254 | 0.91 |
+
+The `30.0` rows were run again on 2 January 2027 with the 0.15% sales tax (STT) in force since April 2026 and with
+option prices for 9-23 December 2026, which were missing before. The row of the old rules still uses 0.1%; the
+correct rate would cost it roughly ₹28,000 more.
 
 - The option is the ATM contract of the *current* week. The runner buys the *next* week's, for which complete
   prices were not available, so read the rupees as an indication. They include the time decay and the slippage

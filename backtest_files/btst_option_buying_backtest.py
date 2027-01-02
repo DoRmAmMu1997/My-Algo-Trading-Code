@@ -29,7 +29,7 @@ year so the years compare like-for-like):
 - slippage: ``--slippage-pct`` (0.5% by default, as in the video) makes every
   buy dearer and every sell cheaper;
 - brokerage: ``--brokerage`` rupees per order (Rs 20 by default), two orders;
-- STT 0.1% of the sell premium; exchange transaction charge 0.03503% of
+- STT 0.15% of the sell premium (the rate since April 2026); exchange transaction charge 0.03503% of
   premium turnover; SEBI fee Rs 10 per crore; stamp duty 0.003% on the buy;
   GST 18% on brokerage + exchange + SEBI charges.
 """
@@ -71,7 +71,7 @@ DEFAULT_LAST_ENTRY = "15:29"  # the engine's own default; the published numbers 
 EXIT_DATA_GAP = "DATA_GAP"
 
 # Statutory charges as fractions of premium turnover.
-STT_SELL = 0.001
+STT_SELL = 0.0015
 EXCHANGE_TXN = 0.0003503
 SEBI_FEE = 10 / 1e7
 STAMP_BUY = 0.00003
