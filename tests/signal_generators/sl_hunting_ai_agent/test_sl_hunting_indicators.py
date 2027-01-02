@@ -302,6 +302,89 @@ def test_v6r_straight_run_is_unavailable_without_a_0915_candle():
     assert block["active"] is False
 
 
+def _v6u_frame(closes, up_day=True, opened=None):
+    """Two sessions ending at a 3:15 level of 100.1, then 1-min bars through `closes`.
+
+    The up day rises 0.3% and closes near its high; the down day falls 0.3% and closes
+    near its low. Neither is in the scope of v6k, v6l, v6m or v6o. Today opens at
+    `opened` (the first close by default), and each bar opens at the close before it.
+    """
+    prior = 99.8 if up_day else 100.4
+    yesterday = (99.8, 100.2, 99.0, 100.1) if up_day else (100.4, 101.0, 100.0, 100.1)
+    opens = [closes[0] if opened is None else opened, *closes[:-1]]
+    today = pd.DataFrame({
+        "timestamp": pd.date_range("2026-06-26 09:15", periods=len(closes), freq="1min"),
+        "open": opens, "high": [max(o, c) + 0.01 for o, c in zip(opens, closes, strict=True)],
+        "low": [min(o, c) - 0.01 for o, c in zip(opens, closes, strict=True)],
+        "close": closes, "volume": 100,
+    })
+    return pd.concat([
+        _ohlc([(prior, prior + 0.2, prior - 0.2, prior)], start="2026-06-24 09:15"),
+        _ohlc([yesterday], start="2026-06-25 09:15"),
+        today,
+    ], ignore_index=True)
+
+
+def test_v6u_level_sweep_leans_long_for_three_candles_after_a_dip_below_the_level():
+    closes = [100.3, 100.25, 100.2, 100.05, 100.05, 100.05, 100.05]  # 09:18 closes below 100.1
+    before = pivot_and_levels(_v6u_frame(closes[:3]))["level_sweep"]
+    assert before["active"] is False
+    assert before["direction"] == "LONG"
+    assert before["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6u_frame(closes[:4]))["level_sweep"]
+    assert block["active"] is True
+    assert block["sweep_time"] == "09:18"
+    assert block["candles_since_sweep"] == 0
+    assert pivot_and_levels(_v6u_frame(closes[:6]))["level_sweep"]["active"] is True  # 09:20
+    late = pivot_and_levels(_v6u_frame(closes))["level_sweep"]  # 09:21
+    assert late["active"] is False
+    assert late["reason"].startswith("expired")
+
+
+def test_v6u_level_sweep_leans_short_only_after_a_poke_of_a_tenth_of_a_percent():
+    closes = [99.95, 100.0, 100.15, 100.25]  # 0.05% past the level, then 0.15%
+    early = pivot_and_levels(_v6u_frame(closes[:3], up_day=False))["level_sweep"]
+    assert early["active"] is False
+    assert early["direction"] == "SHORT"
+    assert early["reason"].startswith("not yet")
+    block = pivot_and_levels(_v6u_frame(closes, up_day=False))["level_sweep"]
+    assert block["active"] is True
+    assert block["sweep_time"] == "09:18"
+
+
+def test_v6u_level_sweep_only_counts_the_first_sweep():
+    """Back above the level and below it again: the second dip is not a new sweep."""
+    closes = [100.3, 100.05, 100.2, 100.2, 100.2, 100.2, 100.05]
+    block = pivot_and_levels(_v6u_frame(closes))["level_sweep"]
+    assert block["sweep_time"] == "09:16"
+    assert block["active"] is False
+
+
+def test_v6u_level_sweep_needs_the_open_on_yesterdays_side_and_a_later_sweep():
+    wrong_side = pivot_and_levels(_v6u_frame([99.9, 99.9]))["level_sweep"]  # up day, open below
+    assert wrong_side["active"] is False
+    assert wrong_side["direction"] is None
+    at_level = pivot_and_levels(_v6u_frame([100.12, 100.05]))["level_sweep"]  # only 0.02% above
+    assert at_level["direction"] is None
+    first = pivot_and_levels(_v6u_frame([100.05, 100.0], opened=100.3))["level_sweep"]
+    assert first["active"] is False
+    assert first["reason"].startswith("the first candle already closed past the level")
+    gap_up = pivot_and_levels(_v6u_frame([100.8, 100.05]))["level_sweep"]
+    assert gap_up["reason"] == "today's open is GAP_UP, not FLAT"
+    quiet = pivot_and_levels(_v6u_frame([100.3] * 46))["level_sweep"]  # ends 10:00
+    assert quiet["reason"].startswith("no sweep by 09:59")
+
+
+def test_v6u_level_sweep_steps_aside_while_an_opposing_block_is_active():
+    """A straight run up (v6r) carries price through the level: no short against it."""
+    closes = [round(99.9 + 0.04 * i, 2) for i in range(9)]  # 09:23 closes at 100.22
+    levels = pivot_and_levels(_v6u_frame(closes, up_day=False))
+    assert levels["straight_run"]["active"] is True
+    assert levels["level_sweep"]["sweep_time"] == "09:23"
+    assert levels["level_sweep"]["active"] is False
+    assert levels["level_sweep"]["reason"] == "straight_run is active and leans the other way: it governs"
+
+
 def _v6t_frame(
     minutes, today="2026-06-26", first=100.0, prior=99.5, level=100.1,
     high_bar="2026-06-25 14:50", today_open=100.1,

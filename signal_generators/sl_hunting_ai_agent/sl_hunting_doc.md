@@ -17885,6 +17885,39 @@ made about 6,600.
 **Comparison.** Same side. IH bought inside the range and was paid by the break; the agent
 lost a little on the opening bounce, waited, and bought the break itself, just after he left.
 
+### Encoded: v6u, the first sweep past yesterday's level
+
+IH's reading of the level: a straight run to it, then retracements once it is crossed. Testing
+where the turn comes, rather than whether price gets there, showed the stop hunt itself. On a
+FLAT open that holds yesterday's side, the first candle to close past the level marks it. Mean
+of the sweep candle and the next two, non-expiry days, scope read by the production block:
+
+| Case | Sessions | R | 2021-23 / 2024-26 | Winners | Same minutes, other flat opens |
+|---|---|---|---|---|---|
+| Up day, opened above, first close below: LONG | 66 | +0.68R | +0.81 / +0.57 | 64% | -0.07R |
+| Down day, opened below, first close 0.1% above: SHORT | 34 | +0.55R | +0.53 / +0.55 | 62% | +0.17R |
+| LONG case, but the 09:15 candle had already closed below | 37 | -0.41R | -0.52 / -0.35 | 22% | -0.13R |
+| LONG case on NIFTY's expiry day | 17 | -0.19R | +0.13 / -0.48 | 29% | -0.06R |
+
+- **The LONG is the best-supported rule of this series.** Excess +0.75R (se 0.19), none of 800
+  random same-minute sets did as well, and every year is positive. Without the five best days it
+  is +0.50R. 2026 made +1.36R (10).
+- **The SHORT is thinner.** Excess +0.38R (se 0.28); 4% of random sets did as well; 2023 lost
+  (3 days). Without the five best it is +0.16R. 2026 made +0.60R (14).
+- **The turn is past the level, not at it.** Selling the first close above it made +0.08R; at 0.08%
+  to 0.2% past it, +0.47R to +0.61R; at 0.3% past it, a loss. The LONG works from the level itself
+  down to 0.15% below.
+- **It is quick.** The fourth to sixth candles made +0.23R (LONG) and +0.43R (SHORT). Over all
+  such dips, waiting for a close back above the level made 0.00R (108) and the first green candle
+  +0.14R against +0.32R at the sweep.
+- **Conflicts.** The code keeps it off while v6k, v6l, v6m, v6n or v6o is active (LONG) or v6r is
+  (SHORT). On the 9 such LONG days it would have made +1.45R, mostly against v6k: recorded for
+  v6k's review. v6u says nothing about a trade that is already open.
+
+Several claims were tested to find this, and the exclusions came after seeing the splits. The LONG
+is strong enough to survive that; the SHORT is a slight edge. 1 Jan itself was out of scope: NIFTY
+opened below the level after an up day.
+
 ### Measured, not encoded
 
 **"Yesterday rose, so buy a small gap down."** FLAT opens 0.05% to 0.5% below the level after a

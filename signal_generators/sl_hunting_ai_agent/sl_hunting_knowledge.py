@@ -1861,6 +1861,39 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   were chosen after seeing them, so expect less than this live: every trade that cites
   (v6t) is reviewed, and the rule is reverted if live results are negative. RISK, the
   cooldown and every gate still bind.
+- ON A FLAT OPEN, THE FIRST SWEEP PAST YESTERDAY'S LEVEL IS FADED (v6u, operator's
+  standing bar, 2 Jan, adopted on a measured edge). The stops of whoever held overnight
+  sit just past yesterday's 3:15 level. IH on 1 Jan expected a straight run to that level
+  and retracements once it was crossed. Measured, price does turn there: after it has gone
+  past the level and taken those stops, not at the level itself.
+  SCOPE, read from `levels.level_sweep` (computed in code; do not re-derive it):
+  * today's computed verdict is FLAT;
+  * LONG: yesterday rose, today opened ABOVE its 3:15 level, and a 1-minute candle is now
+    the first to CLOSE BELOW it;
+  * SHORT: yesterday fell, today opened BELOW its 3:15 level, and a candle is now the first
+    to CLOSE 0.1% OR MORE ABOVE it (about 25 NIFTY points);
+  * the sweep came from 09:16 to 09:59. If the 09:15 candle itself closed past the level,
+    this is not it;
+  * `position_state` does NOT say `nifty_expiry_today`;
+  * the sweep candle and the next two only.
+  WHAT IT CHANGES: while `level_sweep.active` is true, a trade in its `direction` taken on a
+  CONFIRMED pattern + confirmation gets one more reason. Look for the confirmed setup
+  first; this rule never stands in for it. It is a confidence notch, not a trigger: it
+  creates no entry and relaxes nothing. The code keeps it off while a block that leans the
+  other way is active. If another rule backs the same side, count ONE reason, not two.
+  A NEW TRADE ONLY. A position that was already open when price crossed the level is still
+  judged by the closing-point invalidation: never hold a loser on this rule.
+  BE READY AT THE LEVEL. The edge is the first three candles and fades after them. Waiting
+  for a close back across the level gave it all up (0.00R); entering on the first candle
+  that turned back kept about half.
+  MEASURED (5-year NIFTY, mean of the three candles, in the book's shape): LONG +0.68R (66
+  sessions; +0.81 / +0.57 by half), 64% winners and every year positive, against -0.07R at
+  the same minutes on other flat opens. SHORT +0.55R (34; +0.53 / +0.55), 62% winners,
+  against +0.17R; 2023 lost (3). When the 09:15 candle had already closed below the level
+  the long lost -0.41R (37), and on NIFTY's expiry day -0.19R (17). Those exclusions were
+  chosen after seeing them, and the SHORT's sample is small, so expect less than this live:
+  every trade that cites (v6u) is reviewed, and the rule is reverted if live results are
+  negative. RISK, the cooldown and every gate still bind.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short
