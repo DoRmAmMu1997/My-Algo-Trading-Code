@@ -17851,3 +17851,58 @@ with v6c, v6k, v6l, v6m, v6o and v6s inactive.
   lost for the long until 09:28 (-0.45R over 09:16-09:22, -0.49R over 09:23-09:28). Too few to
   encode, but it leans against buying a gap up early.
 - On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
+
+## January 1 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=dfgwuUw1QC0), 1 Jan
+2027, 8:36. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (-0.15% off 31 Dec's 3:15 level of 25,243.00, at 25,206.30),
+flushed to 25,138.80 in the first candle, which stayed the low of the day, and sat between
+25,170 and 25,210 until 09:46. It broke out at 09:47: high 25,339.95 at 13:20, 3:15 level
+25,302.35 (+0.24%), the close at 0.81 of the range. BankNIFTY opened -0.36% and ended
++0.06%. The note said BUY on a flat open.
+
+**The agent: two longs, both with the note, +4,856.50 (paper).**
+- 09:17 on the 09:16 hammer: one lot, entry 25,215.30, stop 25,195, target 25,260.30. Cut 46
+  seconds later as BankNIFTY broke its pivot: NIFTY -240.50, the BankNIFTY mirror -258.00.
+- 09:51 on a bullish engulfing out of the morning's range: one lot, entry 25,242.15, stop
+  25,218, target 25,285. The target was hit at 10:10: +2,398.50 and +2,956.50.
+- 75 decisions: 72 HOLD, 2 ENTER_LONG, 1 EXIT. The note is cited 14 times, v6t 5.
+
+**v6t's first session.** In scope and active from 09:24 to 09:29. The agent cited it and still
+held, because NIFTY printed no confirmed pattern. That was right: in the book's shape those
+six longs averaged -0.95R. With 1 Jan added v6t stands at 38 sessions, +0.34R (+0.34 /
++0.34). NIFTY opened below the level, and on such days it has shown nothing: -0.15R (8)
+against +0.47R (30) when it opens above. Recorded for its review.
+
+**IH: one long, about +2,46,200 on very large size.** He bought calls at 09:26, near 25,195,
+with his note: 2,340 BankNIFTY, 1,430 NIFTY and 900 Sensex. He sat through a pullback at 09:41
+and booked at 09:48 when all three indices rose together. On one lot of each he would have
+made about 6,600.
+
+**Comparison.** Same side. IH bought inside the range and was paid by the break; the agent
+lost a little on the opening bounce, waited, and bought the break itself, just after he left.
+
+### Measured, not encoded
+
+**"Yesterday rose, so buy a small gap down."** FLAT opens 0.05% to 0.5% below the level after a
+day that rose 0.5% or more (68 sessions): the long made -0.15R over 09:16-09:22 and -0.21R over
+09:23-09:28, the same as any flat open. Where yesterday also made its high after 14:30 (35),
+09:29-09:37 made +0.44R, but only in one half (-0.03 / +0.76).
+
+**"It will run straight to yesterday's closing price."** From a FLAT open below it, NIFTY had
+touched the 3:15 level by 09:45 on 33% of days after a rise of 0.3% or more (94) and on 49%
+after a fall (92); by 10:30 on 49% and 55%. An up day makes the run less likely, not more.
+
+**Buying the break of the opening range**, the agent's second trade. The first close above the
+09:15-09:29 high, from 09:30 to 10:29, made +0.03R on 471 flat opens. After a day that rose 0.5%
+with a late high it made +0.28R (66; +0.29 / +0.27), but it fails the bar on recent days: -0.47R
+in 2026 (13).
+
+### Already in the corpus
+
+- **"Entering late costs as much as entering wrong":** the entry-timing rules and v5m.
+
+There is no pre-open note here: Monday's comes from Sunday's video.
