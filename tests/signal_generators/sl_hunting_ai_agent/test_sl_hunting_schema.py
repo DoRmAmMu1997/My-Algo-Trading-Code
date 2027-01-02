@@ -4700,7 +4700,8 @@ def test_v6t_after_an_up_day_that_closed_at_its_high_a_flat_open_leans_long_from
     09:24-09:29 candles. Pins the computed block, the scope, that weekends stay with v6k
     and expiry days with v6q, that it is a notch and not a trigger, that v6r is not a
     second reason, that buying earlier lost, the measurement with its contrasts, the
-    caution, the review clause, and its place after v6s.
+    caution, the review clause, and its place after v6s. Also pins the 2 Jan narrowing to
+    opens above yesterday's level, with the measurement that left the others out.
     """
     prompt = build_system_prompt()
     heading = "AFTER AN UP DAY THAT CLOSED AT ITS HIGH, A FLAT OPEN LEANS LONG FROM 09:24 TO 09:29"
@@ -4711,19 +4712,60 @@ def test_v6t_after_an_up_day_that_closed_at_its_high_a_flat_open_leans_long_from
     assert "the day's high came at 14:30 or later" in rule
     assert "`straight_up_days` is 1, so the day before it fell" in rule
     assert "not the first one after a weekend or a holiday (v6k leans SHORT there)" in rule
-    assert "today's computed verdict is FLAT" in rule
+    assert "today's computed verdict is FLAT, and today opened ABOVE that 3:15 level" in rule
+    assert "Narrowed 2 Jan (operator's call) to opens above yesterday's level." in rule
+    assert "AT OR BELOW THE LEVEL IS NOT THIS: the same days made -0.15R (8)" in rule
     assert "`position_state` does NOT say `nifty_expiry_today` (v6q governs that day)" in rule
     assert "the 09:24 through 09:29 candles only" in rule
     assert "a LONG taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
     assert "Look for the confirmed setup first; this rule never stands in for it." in rule
     assert "it creates no entry, creates no short, and relaxes nothing" in rule
     assert "If v6r is active too, count ONE reason, not two." in rule
-    assert "a long opened from 09:16 to 09:22 lost -0.19R" in rule
-    assert "+0.37R across the window (+0.34 / +0.40 by half)" in rule
-    assert "when the high came before 14:30 the long lost -0.50R (17)" in rule
+    assert "a long opened from 09:16 to 09:22 lost -0.31R" in rule
+    assert "+0.47R across the window (+0.37 / +0.54 by half)" in rule
+    assert "when the high came before 14:30 the long lost -0.38R (14)" in rule
     assert "expect less than this live" in rule
     assert "every trade that cites (v6t) is reviewed" in rule
     v6s = prompt.index("\n- AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37")
     here = prompt.index("\n- " + heading)
     assert v6s < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
     assert "\n- " not in prompt[v6s + 3:here]
+
+
+def test_v6u_on_a_flat_open_the_first_sweep_past_yesterdays_level_is_faded():
+    """v6u (operator's standing bar, 2 Jan, a measured edge): on a FLAT open, the first
+    candle to close past yesterday's 3:15 level has taken the overnight stops; lean long
+    after an up day and short after a down day, for three candles. Pins the computed
+    block, both directions, the 0.1% the short needs, the window, that expiry days are
+    out, that it is a notch and not a trigger, that it does not hold an open position,
+    that waiting for the reclaim is too late, the measurement with its baselines, the
+    caution, the review clause, and its place after v6t.
+    """
+    prompt = build_system_prompt()
+    heading = "ON A FLAT OPEN, THE FIRST SWEEP PAST YESTERDAY'S LEVEL IS FADED"
+    rule = _flat_rule(prompt, heading)
+    assert rule.startswith(f"- {heading} (v6u, operator's standing bar, 2 Jan, adopted on a measured edge).")
+    assert "read from `levels.level_sweep` (computed in code; do not re-derive it)" in rule
+    assert "today's computed verdict is FLAT" in rule
+    assert "LONG: yesterday rose, today opened ABOVE its 3:15 level" in rule
+    assert "the first to CLOSE BELOW it" in rule
+    assert "SHORT: yesterday fell, today opened BELOW its 3:15 level" in rule
+    assert "the first to CLOSE 0.1% OR MORE ABOVE it" in rule
+    assert "the sweep came from 09:16 to 09:59" in rule
+    assert "`position_state` does NOT say `nifty_expiry_today`" in rule
+    assert "the sweep candle and the next two only" in rule
+    assert "a trade in its `direction` taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
+    assert "Look for the confirmed setup first; this rule never stands in for it." in rule
+    assert "it creates no entry and relaxes nothing" in rule
+    assert "If another rule backs the same side, count ONE reason, not two." in rule
+    assert "still judged by the closing-point invalidation: never hold a loser on this rule" in rule
+    assert "Waiting for a close back across the level gave it all up (0.00R)" in rule
+    assert "LONG +0.68R (66 sessions; +0.81 / +0.57 by half)" in rule
+    assert "SHORT +0.55R (34; +0.53 / +0.55)" in rule
+    assert "the long lost -0.41R (37), and on NIFTY's expiry day -0.19R (17)" in rule
+    assert "expect less than this live" in rule
+    assert "every trade that cites (v6u) is reviewed" in rule
+    v6t = prompt.index("\n- AFTER AN UP DAY THAT CLOSED AT ITS HIGH, A FLAT OPEN LEANS LONG FROM 09:24 TO 09:29")
+    here = prompt.index("\n- " + heading)
+    assert v6t < here < prompt.index("\n- Behavioural confirmation substitutes for the candle rule HERE ONLY")
+    assert "\n- " not in prompt[v6t + 3:here]

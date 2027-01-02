@@ -175,14 +175,28 @@ GAP_DAY_FADE_LAST_CANDLE = dt_time(9, 37)
 
 # v6t (2026-12-31): the first strong up day after a fall, with its high at 14:30 or later;
 # a FLAT open the next day leans LONG once the first minutes are over. Five years of
-# NIFTY, 37 non-expiry sessions: long +0.37R over 09:24-09:29 (+0.34 / +0.40 by half)
-# against -0.13R on other flat opens. After a high made before 14:30 it lost -0.50R (17),
-# and from 09:16 to 09:23 it lost even in scope, so the window does not start earlier.
+# NIFTY, 30 non-expiry sessions: long +0.47R over 09:24-09:29 (+0.37 / +0.54 by half)
+# against -0.13R on other flat opens. After a high made before 14:30 it lost -0.38R (14),
+# and from 09:16 to 09:22 it lost even in scope, so the window does not start earlier.
+# Narrowed 2027-01-02: today must open ABOVE yesterday's 3:15 level. At or below it the
+# same days made -0.15R (8), no better than any flat open.
 LATE_HIGH_FOLLOW_MIN_RISE_PCT = 0.5
 LATE_HIGH_FOLLOW_MIN_POSITION = 2 / 3
 LATE_HIGH_FOLLOW_HIGH_FROM = dt_time(14, 30)
 LATE_HIGH_FOLLOW_FIRST_CANDLE = dt_time(9, 24)
 LATE_HIGH_FOLLOW_LAST_CANDLE = dt_time(9, 29)
+
+# v6u (2027-01-02): on a FLAT open the stops of whoever held overnight sit just past
+# yesterday's 3:15 level, and the first candle to close past it tends to mark the turn.
+# Five years of NIFTY, non-expiry days, mean of the three entry candles: LONG after an
+# up day +0.68R (66 sessions, +0.81 / +0.57 by half) against -0.07R at the same minutes
+# on other flat opens; SHORT after a down day +0.55R (34, +0.53 / +0.55) against +0.17R.
+# The short needs a poke of 0.1%: at the level itself it had no edge. When the 09:15
+# candle had already closed past the level the long lost -0.41R (37).
+LEVEL_SWEEP_MIN_OPEN_GAP_PCT = 0.05  # how far today must open on yesterday's side
+LEVEL_SWEEP_SHORT_BEYOND_PCT = 0.1  # the poke above the level; the dip below needs none
+LEVEL_SWEEP_LAST_CANDLE = dt_time(9, 59)
+LEVEL_SWEEP_ENTRY_CANDLES = 3  # the sweep candle and the two after it
 
 
 @dataclass(frozen=True)
@@ -931,6 +945,89 @@ def _gap_day_fade(
     }
 
 
+def _level_sweep(
+    level_315: float | None,
+    open_classification: dict[str, Any],
+    today_df: pd.DataFrame,
+    up_run: dict[str, Any],
+    opposing: dict[str, dict[str, dict[str, Any]]],
+) -> dict[str, Any]:
+    """v6u: has price just swept the stops behind yesterday's 3:15 level?
+
+    After an UP day a FLAT open above the level that then closes below it has taken the
+    buyers' stops, and the block leans LONG. After a DOWN day a FLAT open below the level
+    that then closes 0.1% above it has taken the sellers' stops, and it leans SHORT.
+
+    Worked example: the level is 25,000 after an up day and today opens at 25,040. The
+    09:21 candle is the first to close below 25,000, so the block reads active, LONG, on
+    the 09:21, 09:22 and 09:23 candles. A second dip later in the morning does not count.
+
+    `opposing` names, per direction, the blocks that lean the other way; while one of
+    them is active it governs. Deterministic: the model reads it, it does not re-derive it.
+    """
+    window = "the sweep candle and the next two, for a sweep from 09:16 to 09:59"
+    if level_315 is None or not open_classification.get("available") or not up_run.get("available"):
+        return {"available": False, "active": False,
+                "reason": "no previous session (or no up-run read) to measure against"}
+    if today_df["timestamp"].iloc[0].time() != SESSION_FIRST_CANDLE:
+        return {"available": False, "active": False,
+                "reason": "today's first candle is not the 09:15 candle"}
+    change = cast(float, up_run.get("yesterday_change_pct"))
+    gap_pct = cast(float, open_classification.get("gap_pct"))
+    verdict = open_classification.get("verdict")
+    direction: str | None = None
+    if change > 0 and gap_pct >= LEVEL_SWEEP_MIN_OPEN_GAP_PCT:
+        direction = "LONG"
+    elif change < 0 and gap_pct <= -LEVEL_SWEEP_MIN_OPEN_GAP_PCT:
+        direction = "SHORT"
+
+    sweep_at: int | None = None
+    times = today_df["timestamp"].dt.time
+    if direction is not None:
+        closes = today_df["close"]
+        swept = (
+            closes < level_315 if direction == "LONG"
+            else closes >= level_315 * (1 + LEVEL_SWEEP_SHORT_BEYOND_PCT / 100)
+        ) & (times <= LEVEL_SWEEP_LAST_CANDLE)
+        sweep_at = int(np.argmax(swept.to_numpy())) if swept.any() else None
+    since = len(today_df) - 1 - sweep_at if sweep_at is not None else None
+    against = [
+        name for name, block in opposing.get(direction or "", {}).items() if block["active"]
+    ]
+    if verdict != "FLAT":
+        reason = f"today's open is {verdict}, not FLAT"
+    elif direction is None:
+        reason = "today did not open on the side of the level that yesterday moved to"
+    elif sweep_at is None:
+        reason = (
+            "no sweep by 09:59" if times.iloc[-1] > LEVEL_SWEEP_LAST_CANDLE
+            else "not yet: no candle has closed past the level"
+        )
+    elif sweep_at == 0:
+        reason = "the first candle already closed past the level: that is not a later sweep"
+    elif cast(int, since) >= LEVEL_SWEEP_ENTRY_CANDLES:
+        reason = f"expired: {since} candles since the sweep, and the edge lasts three"
+    elif against:
+        reason = f"{against[0]} is active and leans the other way: it governs"
+    else:
+        reason = None
+    return {
+        "available": True,
+        "active": reason is None,
+        "direction": direction,
+        "level": round(level_315, 2),
+        "sweep_time": times.iloc[sweep_at].strftime("%H:%M") if sweep_at is not None else None,
+        "candles_since_sweep": since,
+        "open_verdict": verdict,
+        "window": window,
+        "reason": reason,
+        "note": (
+            "v6u: while active (and not on NIFTY's expiry day), a trade in `direction` on a "
+            "CONFIRMED pattern + confirmation gets one more reason. A notch, not a trigger."
+        ),
+    }
+
+
 def _late_high_follow(
     dates: list[Any],
     prev_df: pd.DataFrame | None,
@@ -943,9 +1040,10 @@ def _late_high_follow(
 
     Worked example (31 Dec 2026): the 3:15 level rose 0.73% to 25,243.00 after two
     falling days, the high came at 15:13 and the level sat at 0.96 of the range. A FLAT
-    open on 1 Jan reads active from the 09:24 through the 09:29 candle. A high made
-    before 14:30 is a different day: the buying had already stopped, and there the long
-    lost. Deterministic: the model reads it, it does not re-derive it.
+    open on 1 Jan ABOVE 25,243.00 would have read active from the 09:24 through the 09:29
+    candle; it opened below, at 25,206.30, so the block is off. A high made before 14:30
+    is a different day: the buying had already stopped, and there the long lost.
+    Deterministic: the model reads it, it does not re-derive it.
     """
     window = "the 09:24 through 09:29 candles only"
     if (
@@ -965,6 +1063,7 @@ def _late_high_follow(
     gap_days = (dates[-1] - dates[-2]).days
     change = cast(float, up_run.get("yesterday_change_pct"))
     up_days = up_run.get("straight_up_days")
+    gap_points = cast(float, open_classification.get("gap_points"))
     verdict = open_classification.get("verdict")
     last_time = today_df["timestamp"].iloc[-1].time()
     if gap_days >= WEEKEND_FADE_MIN_GAP_DAYS:
@@ -981,6 +1080,8 @@ def _late_high_follow(
         reason = f"yesterday's high came at {high_time:%H:%M}, before 14:30"
     elif verdict != "FLAT":
         reason = f"today's open is {verdict}, not FLAT"
+    elif gap_points <= 0:
+        reason = "today opened at or below yesterday's 3:15 level"
     elif last_time < LATE_HIGH_FOLLOW_FIRST_CANDLE:
         reason = "not yet: the window opens with the 09:24 candle"
     elif last_time > LATE_HIGH_FOLLOW_LAST_CANDLE:
@@ -1212,6 +1313,8 @@ def pivot_and_levels(
         "selling_day_fade": _selling_day_fade(dates, open_classification, today_df, up_run, opening_follow),
         "late_low_fade": _late_low_fade(prev_df, level_315, open_classification, today_df, up_run),
     }
+    opening_rejection = _opening_rejection(open_classification, today_df)
+    straight_run = _straight_run(open_classification, today_df, short_leans)
     return {
         "available": True,
         "last_price": round(last_price, 2),
@@ -1252,15 +1355,13 @@ def pivot_and_levels(
         {"selling_day_fade": short_leans["selling_day_fade"]} if up_run is not None else {}
     ) | (
         # v6n: NIFTY's payload only; it reads the open verdict and the 09:15 candle.
-        {"opening_rejection": _opening_rejection(open_classification, today_df)}
-        if up_run is not None else {}
+        {"opening_rejection": opening_rejection} if up_run is not None else {}
     ) | (
         # v6o: NIFTY's payload only; it reads v6e's change and yesterday's late low.
         {"late_low_fade": short_leans["late_low_fade"]} if up_run is not None else {}
     ) | (
         # v6r: NIFTY's payload only; it steps aside for the four short leans above.
-        {"straight_run": _straight_run(open_classification, today_df, short_leans)}
-        if up_run is not None else {}
+        {"straight_run": straight_run} if up_run is not None else {}
     ) | (
         # v6s: NIFTY's payload only; it reads yesterday's gap, fall and closing bounce.
         {"gap_day_fade": _gap_day_fade(
@@ -1270,6 +1371,13 @@ def pivot_and_levels(
         # v6t: NIFTY's payload only; it reads v6e's run and yesterday's high time.
         {"late_high_follow": _late_high_follow(
             dates, prev_df, level_315, open_classification, today_df, up_run)}
+        if up_run is not None else {}
+    ) | (
+        # v6u: NIFTY's payload only; it steps aside while an opposing block is active.
+        {"level_sweep": _level_sweep(level_315, open_classification, today_df, up_run, {
+            "LONG": {**short_leans, "opening_rejection": opening_rejection},
+            "SHORT": {"straight_run": straight_run},
+        })}
         if up_run is not None else {}
     )
 

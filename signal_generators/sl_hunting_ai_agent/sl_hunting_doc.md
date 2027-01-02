@@ -17851,3 +17851,110 @@ with v6c, v6k, v6l, v6m, v6o and v6s inactive.
   lost for the long until 09:28 (-0.45R over 09:16-09:22, -0.49R over 09:23-09:28). Too few to
   encode, but it leans against buying a gap up early.
 - On either, v6r backs the note's buy at 09:22-09:29 if NIFTY has run straight up 0.25%.
+
+## January 1 live trades: the agent and IH
+
+[Live Bank Nifty Option Trading](https://www.youtube.com/watch?v=dfgwuUw1QC0), 1 Jan
+2027, 8:36. The Hindi auto-caption track read in full; the clock and the positions panel
+read from frames drawn to a canvas.
+
+**The day.** NIFTY opened FLAT (-0.15% off 31 Dec's 3:15 level of 25,243.00, at 25,206.30),
+flushed to 25,138.80 in the first candle, which stayed the low of the day, and sat between
+25,170 and 25,210 until 09:46. It broke out at 09:47: high 25,339.95 at 13:20, 3:15 level
+25,302.35 (+0.24%), the close at 0.81 of the range. BankNIFTY opened -0.36% and ended
++0.06%. The note said BUY on a flat open.
+
+**The agent: two longs, both with the note, +4,856.50 (paper).**
+- 09:17 on the 09:16 hammer: one lot, entry 25,215.30, stop 25,195, target 25,260.30. Cut 46
+  seconds later as BankNIFTY broke its pivot: NIFTY -240.50, the BankNIFTY mirror -258.00.
+- 09:51 on a bullish engulfing out of the morning's range: one lot, entry 25,242.15, stop
+  25,218, target 25,285. The target was hit at 10:10: +2,398.50 and +2,956.50.
+- 75 decisions: 72 HOLD, 2 ENTER_LONG, 1 EXIT. The note is cited 14 times, v6t 5.
+
+**v6t's first session.** In scope and active from 09:24 to 09:29. The agent cited it and still
+held, because NIFTY printed no confirmed pattern. That was right: in the book's shape those
+six longs averaged -0.95R. With 1 Jan added v6t stands at 38 sessions, +0.34R (+0.34 /
++0.34). NIFTY opened below the level, and on such days it has shown nothing: -0.15R (8)
+against +0.47R (30) when it opens above. Narrowed on that, below.
+
+**IH: one long, about +2,46,200 on very large size.** He bought calls at 09:26, near 25,195,
+with his note: 2,340 BankNIFTY, 1,430 NIFTY and 900 Sensex. He sat through a pullback at 09:41
+and booked at 09:48 when all three indices rose together. On one lot of each he would have
+made about 6,600.
+
+**Comparison.** Same side. IH bought inside the range and was paid by the break; the agent
+lost a little on the opening bounce, waited, and bought the break itself, just after he left.
+
+### Encoded: v6u, the first sweep past yesterday's level
+
+IH's reading of the level: a straight run to it, then retracements once it is crossed. Testing
+where the turn comes, rather than whether price gets there, showed the stop hunt itself. On a
+FLAT open that holds yesterday's side, the first candle to close past the level marks it. Mean
+of the sweep candle and the next two, non-expiry days, scope read by the production block:
+
+| Case | Sessions | R | 2021-23 / 2024-26 | Winners | Same minutes, other flat opens |
+|---|---|---|---|---|---|
+| Up day, opened above, first close below: LONG | 66 | +0.68R | +0.81 / +0.57 | 64% | -0.07R |
+| Down day, opened below, first close 0.1% above: SHORT | 34 | +0.55R | +0.53 / +0.55 | 62% | +0.17R |
+| LONG case, but the 09:15 candle had already closed below | 37 | -0.41R | -0.52 / -0.35 | 22% | -0.13R |
+| LONG case on NIFTY's expiry day | 17 | -0.19R | +0.13 / -0.48 | 29% | -0.06R |
+
+- **The LONG is the best-supported rule of this series.** Excess +0.75R (se 0.19), none of 800
+  random same-minute sets did as well, and every year is positive. Without the five best days it
+  is +0.50R. 2026 made +1.36R (10).
+- **The SHORT is thinner.** Excess +0.38R (se 0.28); 4% of random sets did as well; 2023 lost
+  (3 days). Without the five best it is +0.16R. 2026 made +0.60R (14).
+- **The turn is past the level, not at it.** Selling the first close above it made +0.08R; at 0.08%
+  to 0.2% past it, +0.47R to +0.61R; at 0.3% past it, a loss. The LONG works from the level itself
+  down to 0.15% below.
+- **It is quick.** The fourth to sixth candles made +0.23R (LONG) and +0.43R (SHORT). Over all
+  such dips, waiting for a close back above the level made 0.00R (108) and the first green candle
+  +0.14R against +0.32R at the sweep.
+- **Conflicts.** The code keeps it off while v6k, v6l, v6m, v6n or v6o is active (LONG) or v6r is
+  (SHORT). On the 9 such LONG days it would have made +1.45R, mostly against v6k: recorded for
+  v6k's review. v6u says nothing about a trade that is already open.
+
+Several claims were tested to find this, and the exclusions came after seeing the splits. The LONG
+is strong enough to survive that; the SHORT is a slight edge. 1 Jan itself was out of scope: NIFTY
+opened below the level after an up day.
+
+### Narrowed: v6t, to opens above yesterday's level
+
+The operator's call on 2 Jan. v6t already noted that nearly all its edge came from opens above the
+3:15 level; 1 Jan, its first live session, opened below and added a losing day to the rest. Long
+in the book's shape over 09:24-09:29, scope read by the production block:
+
+| Today opens | Sessions | Long | 2021-23 / 2024-26 |
+|---|---|---|---|
+| FLAT and above the level (**v6t now**) | 30 | +0.47R | +0.37 / +0.54 |
+| FLAT, at or below the level (left out) | 8 | -0.15R | +0.17 / -0.25 |
+| All other flat opens | | -0.13R | -0.24 / -0.06 |
+
+Excess +0.60R (se 0.23); about 1 in 100 random sets did as well, and it holds against flat opens
+above the level alone. Every minute is positive in both halves and every year from 2022 is
+positive. Without the three best days it is +0.27R. Eight days are too few to prove that the
+open's side matters; they are left out because nothing is lost by it. On 11 of the 30 days price
+had closed below the level by 09:24, v6u's kind of dip; the other 19 made +0.45R, so it is not the
+same edge twice.
+
+### Measured, not encoded
+
+**"Yesterday rose, so buy a small gap down."** FLAT opens 0.05% to 0.5% below the level after a
+day that rose 0.5% or more (68 sessions): the long made -0.15R over 09:16-09:22 and -0.21R over
+09:23-09:28, the same as any flat open. Where yesterday also made its high after 14:30 (35),
+09:29-09:37 made +0.44R, but only in one half (-0.03 / +0.76).
+
+**"It will run straight to yesterday's closing price."** From a FLAT open below it, NIFTY had
+touched the 3:15 level by 09:45 on 33% of days after a rise of 0.3% or more (94) and on 49%
+after a fall (92); by 10:30 on 49% and 55%. An up day makes the run less likely, not more.
+
+**Buying the break of the opening range**, the agent's second trade. The first close above the
+09:15-09:29 high, from 09:30 to 10:29, made +0.03R on 471 flat opens. After a day that rose 0.5%
+with a late high it made +0.28R (66; +0.29 / +0.27), but it fails the bar on recent days: -0.47R
+in 2026 (13).
+
+### Already in the corpus
+
+- **"Entering late costs as much as entering wrong":** the entry-timing rules and v5m.
+
+There is no pre-open note here: Monday's comes from Sunday's video.

@@ -1837,13 +1837,14 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   (v6t, operator's standing bar, 31 Dec, adopted on a measured edge). IH's 1 Jan note: the
   market has been going up one day and down the next, so whoever bought will not have
   held size overnight. With no crowd to target, go with the market on a flat open and buy.
+  Narrowed 2 Jan (operator's call) to opens above yesterday's level.
   SCOPE, read from `levels.late_high_follow` (computed in code; do not re-derive it):
   * yesterday's 3:15 level rose 0.5% or more and closed in the top third of its range,
     and the day's high came at 14:30 or later;
   * it was the FIRST up day: `straight_up_days` is 1, so the day before it fell;
   * today is an ordinary next day, not the first one after a weekend or a holiday (v6k
     leans SHORT there);
-  * today's computed verdict is FLAT;
+  * today's computed verdict is FLAT, and today opened ABOVE that 3:15 level;
   * `position_state` does NOT say `nifty_expiry_today` (v6q governs that day);
   * the 09:24 through 09:29 candles only.
   WHAT IT CHANGES: while `late_high_follow.active` is true, a LONG taken on a CONFIRMED
@@ -1851,16 +1852,50 @@ Conditions (ALL must hold — otherwise this branch simply does not apply):
   rule never stands in for it. It is a confidence notch, not a trigger: it creates no
   entry, creates no short, and relaxes nothing. If v6r is active too, count ONE reason,
   not two.
-  DO NOT ANTICIPATE IT: on these same days a long opened from 09:16 to 09:22 lost -0.19R.
-  MEASURED (5-year NIFTY, 37 sessions in scope, long in the book's shape): +0.37R across
-  the window (+0.34 / +0.40 by half), every minute positive in both halves and every year
-  from 2022 positive, against -0.13R on other flat opens; the short lost -0.41R. THE LATE
-  HIGH MATTERS: when the high came before 14:30 the long lost -0.50R (17), and after a
-  second or later up day it lost -0.12R (69). Nearly all of it came from opens above the
-  3:15 level (30: +0.47R; at or below it, 7: -0.03R). The sample is small and the minutes
-  were chosen after seeing them, so expect less than this live: every trade that cites
-  (v6t) is reviewed, and the rule is reverted if live results are negative. RISK, the
-  cooldown and every gate still bind.
+  DO NOT ANTICIPATE IT: on these same days a long opened from 09:16 to 09:22 lost -0.31R.
+  Only a dip below the level that v6u reads as active is a reason to be earlier.
+  MEASURED (5-year NIFTY, 30 sessions in scope, long in the book's shape): +0.47R across
+  the window (+0.37 / +0.54 by half), every minute positive in both halves and every year
+  from 2022 positive, against -0.13R on other flat opens; the short lost -0.57R. THE LATE
+  HIGH MATTERS: when the high came before 14:30 the long lost -0.38R (14), and after a
+  second or later up day it lost -0.16R (44). AT OR BELOW THE LEVEL IS NOT THIS: the same
+  days made -0.15R (8), 1 Jan among them. The sample is small and the minutes and the
+  open's side were chosen after seeing them, so expect less than this live: every trade
+  that cites (v6t) is reviewed, and the rule is reverted if live results are negative.
+  RISK, the cooldown and every gate still bind.
+- ON A FLAT OPEN, THE FIRST SWEEP PAST YESTERDAY'S LEVEL IS FADED (v6u, operator's
+  standing bar, 2 Jan, adopted on a measured edge). The stops of whoever held overnight
+  sit just past yesterday's 3:15 level. IH on 1 Jan expected a straight run to that level
+  and retracements once it was crossed. Measured, price does turn there: after it has gone
+  past the level and taken those stops, not at the level itself.
+  SCOPE, read from `levels.level_sweep` (computed in code; do not re-derive it):
+  * today's computed verdict is FLAT;
+  * LONG: yesterday rose, today opened ABOVE its 3:15 level, and a 1-minute candle is now
+    the first to CLOSE BELOW it;
+  * SHORT: yesterday fell, today opened BELOW its 3:15 level, and a candle is now the first
+    to CLOSE 0.1% OR MORE ABOVE it (about 25 NIFTY points);
+  * the sweep came from 09:16 to 09:59. If the 09:15 candle itself closed past the level,
+    this is not it;
+  * `position_state` does NOT say `nifty_expiry_today`;
+  * the sweep candle and the next two only.
+  WHAT IT CHANGES: while `level_sweep.active` is true, a trade in its `direction` taken on a
+  CONFIRMED pattern + confirmation gets one more reason. Look for the confirmed setup
+  first; this rule never stands in for it. It is a confidence notch, not a trigger: it
+  creates no entry and relaxes nothing. The code keeps it off while a block that leans the
+  other way is active. If another rule backs the same side, count ONE reason, not two.
+  A NEW TRADE ONLY. A position that was already open when price crossed the level is still
+  judged by the closing-point invalidation: never hold a loser on this rule.
+  BE READY AT THE LEVEL. The edge is the first three candles and fades after them. Waiting
+  for a close back across the level gave it all up (0.00R); entering on the first candle
+  that turned back kept about half.
+  MEASURED (5-year NIFTY, mean of the three candles, in the book's shape): LONG +0.68R (66
+  sessions; +0.81 / +0.57 by half), 64% winners and every year positive, against -0.07R at
+  the same minutes on other flat opens. SHORT +0.55R (34; +0.53 / +0.55), 62% winners,
+  against +0.17R; 2023 lost (3). When the 09:15 candle had already closed below the level
+  the long lost -0.41R (37), and on NIFTY's expiry day -0.19R (17). Those exclusions were
+  chosen after seeing them, and the SHORT's sample is small, so expect less than this live:
+  every trade that cites (v6u) is reviewed, and the rule is reverted if live results are
+  negative. RISK, the cooldown and every gate still bind.
 - Behavioural confirmation substitutes for the candle rule HERE ONLY: price
   holding above the open / round number without aggressive selling (long branch),
   or failing below the closing point / round number without real recovery (short
