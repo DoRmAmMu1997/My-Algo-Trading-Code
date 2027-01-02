@@ -175,9 +175,11 @@ GAP_DAY_FADE_LAST_CANDLE = dt_time(9, 37)
 
 # v6t (2026-12-31): the first strong up day after a fall, with its high at 14:30 or later;
 # a FLAT open the next day leans LONG once the first minutes are over. Five years of
-# NIFTY, 37 non-expiry sessions: long +0.37R over 09:24-09:29 (+0.34 / +0.40 by half)
-# against -0.13R on other flat opens. After a high made before 14:30 it lost -0.50R (17),
-# and from 09:16 to 09:23 it lost even in scope, so the window does not start earlier.
+# NIFTY, 30 non-expiry sessions: long +0.47R over 09:24-09:29 (+0.37 / +0.54 by half)
+# against -0.13R on other flat opens. After a high made before 14:30 it lost -0.38R (14),
+# and from 09:16 to 09:22 it lost even in scope, so the window does not start earlier.
+# Narrowed 2027-01-02: today must open ABOVE yesterday's 3:15 level. At or below it the
+# same days made -0.15R (8), no better than any flat open.
 LATE_HIGH_FOLLOW_MIN_RISE_PCT = 0.5
 LATE_HIGH_FOLLOW_MIN_POSITION = 2 / 3
 LATE_HIGH_FOLLOW_HIGH_FROM = dt_time(14, 30)
@@ -1038,9 +1040,10 @@ def _late_high_follow(
 
     Worked example (31 Dec 2026): the 3:15 level rose 0.73% to 25,243.00 after two
     falling days, the high came at 15:13 and the level sat at 0.96 of the range. A FLAT
-    open on 1 Jan reads active from the 09:24 through the 09:29 candle. A high made
-    before 14:30 is a different day: the buying had already stopped, and there the long
-    lost. Deterministic: the model reads it, it does not re-derive it.
+    open on 1 Jan ABOVE 25,243.00 would have read active from the 09:24 through the 09:29
+    candle; it opened below, at 25,206.30, so the block is off. A high made before 14:30
+    is a different day: the buying had already stopped, and there the long lost.
+    Deterministic: the model reads it, it does not re-derive it.
     """
     window = "the 09:24 through 09:29 candles only"
     if (
@@ -1060,6 +1063,7 @@ def _late_high_follow(
     gap_days = (dates[-1] - dates[-2]).days
     change = cast(float, up_run.get("yesterday_change_pct"))
     up_days = up_run.get("straight_up_days")
+    gap_points = cast(float, open_classification.get("gap_points"))
     verdict = open_classification.get("verdict")
     last_time = today_df["timestamp"].iloc[-1].time()
     if gap_days >= WEEKEND_FADE_MIN_GAP_DAYS:
@@ -1076,6 +1080,8 @@ def _late_high_follow(
         reason = f"yesterday's high came at {high_time:%H:%M}, before 14:30"
     elif verdict != "FLAT":
         reason = f"today's open is {verdict}, not FLAT"
+    elif gap_points <= 0:
+        reason = "today opened at or below yesterday's 3:15 level"
     elif last_time < LATE_HIGH_FOLLOW_FIRST_CANDLE:
         reason = "not yet: the window opens with the 09:24 candle"
     elif last_time > LATE_HIGH_FOLLOW_LAST_CANDLE:

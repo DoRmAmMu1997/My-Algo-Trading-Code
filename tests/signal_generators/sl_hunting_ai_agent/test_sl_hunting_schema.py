@@ -4700,7 +4700,8 @@ def test_v6t_after_an_up_day_that_closed_at_its_high_a_flat_open_leans_long_from
     09:24-09:29 candles. Pins the computed block, the scope, that weekends stay with v6k
     and expiry days with v6q, that it is a notch and not a trigger, that v6r is not a
     second reason, that buying earlier lost, the measurement with its contrasts, the
-    caution, the review clause, and its place after v6s.
+    caution, the review clause, and its place after v6s. Also pins the 2 Jan narrowing to
+    opens above yesterday's level, with the measurement that left the others out.
     """
     prompt = build_system_prompt()
     heading = "AFTER AN UP DAY THAT CLOSED AT ITS HIGH, A FLAT OPEN LEANS LONG FROM 09:24 TO 09:29"
@@ -4711,16 +4712,18 @@ def test_v6t_after_an_up_day_that_closed_at_its_high_a_flat_open_leans_long_from
     assert "the day's high came at 14:30 or later" in rule
     assert "`straight_up_days` is 1, so the day before it fell" in rule
     assert "not the first one after a weekend or a holiday (v6k leans SHORT there)" in rule
-    assert "today's computed verdict is FLAT" in rule
+    assert "today's computed verdict is FLAT, and today opened ABOVE that 3:15 level" in rule
+    assert "Narrowed 2 Jan (operator's call) to opens above yesterday's level." in rule
+    assert "AT OR BELOW THE LEVEL IS NOT THIS: the same days made -0.15R (8)" in rule
     assert "`position_state` does NOT say `nifty_expiry_today` (v6q governs that day)" in rule
     assert "the 09:24 through 09:29 candles only" in rule
     assert "a LONG taken on a CONFIRMED pattern + confirmation gets one more reason" in rule
     assert "Look for the confirmed setup first; this rule never stands in for it." in rule
     assert "it creates no entry, creates no short, and relaxes nothing" in rule
     assert "If v6r is active too, count ONE reason, not two." in rule
-    assert "a long opened from 09:16 to 09:22 lost -0.19R" in rule
-    assert "+0.37R across the window (+0.34 / +0.40 by half)" in rule
-    assert "when the high came before 14:30 the long lost -0.50R (17)" in rule
+    assert "a long opened from 09:16 to 09:22 lost -0.31R" in rule
+    assert "+0.47R across the window (+0.37 / +0.54 by half)" in rule
+    assert "when the high came before 14:30 the long lost -0.38R (14)" in rule
     assert "expect less than this live" in rule
     assert "every trade that cites (v6t) is reviewed" in rule
     v6s = prompt.index("\n- AFTER A GAP-UP DAY THAT SOLD OFF, A FLAT OPEN LEANS SHORT FROM 09:30 TO 09:37")

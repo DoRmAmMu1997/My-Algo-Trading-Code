@@ -17875,7 +17875,7 @@ flushed to 25,138.80 in the first candle, which stayed the low of the day, and s
 held, because NIFTY printed no confirmed pattern. That was right: in the book's shape those
 six longs averaged -0.95R. With 1 Jan added v6t stands at 38 sessions, +0.34R (+0.34 /
 +0.34). NIFTY opened below the level, and on such days it has shown nothing: -0.15R (8)
-against +0.47R (30) when it opens above. Recorded for its review.
+against +0.47R (30) when it opens above. Narrowed on that, below.
 
 **IH: one long, about +2,46,200 on very large size.** He bought calls at 09:26, near 25,195,
 with his note: 2,340 BankNIFTY, 1,430 NIFTY and 900 Sensex. He sat through a pullback at 09:41
@@ -17917,6 +17917,25 @@ of the sweep candle and the next two, non-expiry days, scope read by the product
 Several claims were tested to find this, and the exclusions came after seeing the splits. The LONG
 is strong enough to survive that; the SHORT is a slight edge. 1 Jan itself was out of scope: NIFTY
 opened below the level after an up day.
+
+### Narrowed: v6t, to opens above yesterday's level
+
+The operator's call on 2 Jan. v6t already noted that nearly all its edge came from opens above the
+3:15 level; 1 Jan, its first live session, opened below and added a losing day to the rest. Long
+in the book's shape over 09:24-09:29, scope read by the production block:
+
+| Today opens | Sessions | Long | 2021-23 / 2024-26 |
+|---|---|---|---|
+| FLAT and above the level (**v6t now**) | 30 | +0.47R | +0.37 / +0.54 |
+| FLAT, at or below the level (left out) | 8 | -0.15R | +0.17 / -0.25 |
+| All other flat opens | | -0.13R | -0.24 / -0.06 |
+
+Excess +0.60R (se 0.23); about 1 in 100 random sets did as well, and it holds against flat opens
+above the level alone. Every minute is positive in both halves and every year from 2022 is
+positive. Without the three best days it is +0.27R. Eight days are too few to prove that the
+open's side matters; they are left out because nothing is lost by it. On 11 of the 30 days price
+had closed below the level by 09:24, v6u's kind of dip; the other 19 made +0.45R, so it is not the
+same edge twice.
 
 ### Measured, not encoded
 

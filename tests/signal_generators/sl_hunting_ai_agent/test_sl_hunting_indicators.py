@@ -387,12 +387,12 @@ def test_v6u_level_sweep_steps_aside_while_an_opposing_block_is_active():
 
 def _v6t_frame(
     minutes, today="2026-06-26", first=100.0, prior=99.5, level=100.1,
-    high_bar="2026-06-25 14:50", today_open=100.1,
+    high_bar="2026-06-25 14:50", today_open=100.2,
 ):
     """Tuesday at `first`, Wednesday at `prior`, Thursday at `level` with its high at `high_bar`.
 
     By default Wednesday falls, Thursday rises 0.6% and closes at the top of its range,
-    and today opens FLAT. `today` moves the last session, to put a weekend in between.
+    and today opens FLAT, 0.1% above Thursday's level. `today` moves the last session, to put a weekend in between.
     """
     today_bars = pd.DataFrame({
         "timestamp": pd.date_range(f"{today} 09:15", periods=minutes, freq="1min"),
@@ -436,6 +436,15 @@ def test_v6t_late_high_follow_needs_a_first_strong_up_day_a_late_high_and_a_flat
         block = pivot_and_levels(_v6t_frame(10, **change))["late_high_follow"]
         assert block["active"] is False
         assert block["reason"].startswith(start), block["reason"]
+
+
+def test_v6t_late_high_follow_needs_an_open_above_yesterdays_level():
+    """Narrowed 2 Jan 2027: at or below the level the same days showed no edge."""
+    for today_open in (100.1, 99.9):
+        block = pivot_and_levels(_v6t_frame(10, today_open=today_open))["late_high_follow"]
+        assert block["active"] is False
+        assert block["open_verdict"] == "FLAT"
+        assert block["reason"] == "today opened at or below yesterday's 3:15 level"
 
 
 def test_v6t_late_high_follow_needs_to_see_the_fall_before_the_up_day():
